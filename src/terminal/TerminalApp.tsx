@@ -773,6 +773,7 @@ export function TerminalApp() {
           refocus={refocus}
           tabTitles={tabTitles}
           tabWhere={tabWhere}
+          terminalBg={theme.terminal.background}
           listOpen={tabListShown}
           setListOpen={setTabListOpen}
           workspaceOf={workspaceOf}

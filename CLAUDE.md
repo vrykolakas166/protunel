@@ -352,7 +352,9 @@ vault, TOFU, jump chain and config export/import with no extra storage.
   elsewhere.
 - Tab strip (`TabBar`, `useTabStrip.ts`): tabs shrink to 96px, then the strip
   scrolls (no scrollbar; wheel, edge fades, active tab revealed by hand, never
-  `scrollIntoView`). The active tab keeps its name. `TabList` (button "N ▾")
+  `scrollIntoView`). The active tab keeps its name. It
+  covers the bar's bottom line (drawn inside the bar) with the terminal background,
+  which pane headers share, so tab and panes read as one block. `TabList` (button "N ▾")
   lists all tabs and owns the keyboard while open (`mayFocus`: no
   pane takes focus under it or a dialog, not even one just shown). Equal titles are numbered in
   tab order (`numberDuplicates`).

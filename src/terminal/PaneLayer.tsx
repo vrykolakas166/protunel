@@ -335,10 +335,11 @@ export function PaneLayer({
             onPointerDown={beginDrag({ kind: "pane", tabKey: tab.key, paneId: id }, tunnel.name)}
             onContextMenu={(e) => onPaneMenu(e, tab.key, id)}
             title={t("dragPaneHint")}
-            className={`flex h-6 shrink-0 cursor-grab items-center gap-1.5 border-b border-border bg-surface px-1.5 text-[11px] ${
+            className={`flex h-6 shrink-0 cursor-grab items-center gap-1.5 border-b border-border px-1.5 text-[11px] ${
               isFocused ? "text-text" : "text-muted"
             }`}
             style={{
+              background: terminalTheme.background, // one block with the active tab
               boxShadow: isFocused && !included ? "inset 0 -2px 0 var(--color-accent)" : undefined,
             }}
           >

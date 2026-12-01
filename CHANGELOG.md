@@ -12,9 +12,11 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 - Terminal: many tabs at once are easier to handle. Tabs shrink before the strip scrolls, the active tab always scrolls into view, the mouse wheel scrolls the strip, and the edges fade when there are more tabs.
 - Terminal: a button at the end of the tab strip lists every open tab, with a filter, each shell's address, the state of the focused one, and a bell when a tab out of view needs attention.
 - Terminal: several tabs on one host are numbered (“web”, “web (2)”), and a tab's tooltip shows user@host of every pane.
+- Terminal: the active tab runs into its panes as one block; the other tabs are dimmed and outlined.
 
 ### Fixes
 - Terminal: with many shells open, a pane could switch to a different text renderer for good, or show characters in the wrong colours until redrawn.
+- Dialogs give the keyboard back to whatever had it when they close, and keystrokes no longer slip into a shell behind one that just opened.
 
 ## [0.11.0] - 2026-11-26
 

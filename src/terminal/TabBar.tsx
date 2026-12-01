@@ -27,6 +27,7 @@ interface Props {
   /** One line per pane: its host and where its shell really is. */
   tabWhere: (tab: Tab) => string;
   listOpen: boolean;
+  terminalBg: string | undefined;
   setListOpen: (open: boolean) => void;
   workspaceOf: (tab: Tab | null) => Workspace | null;
   closeTab: (key: string) => void;
@@ -60,6 +61,7 @@ export function TabBar({
   tabTitles,
   tabWhere,
   listOpen,
+  terminalBg,
   setListOpen,
   workspaceOf,
   closeTab,
@@ -91,7 +93,9 @@ export function TabBar({
   const isAlerting = (id: string) => attention.has(id) || alerted.has(id);
   const hiddenAlert = tabs.some((tab) => hidden.has(tab.key) && offScreenPanes(tab).some(isAlerting));
   return (
-    <div className="flex h-9 shrink-0 items-stretch border-b border-border bg-surface">
+    // The line under the bar is drawn inside it, below the tabs: the active
+    // tab covers its stretch and runs into the panes as one block.
+    <div className="relative flex h-9 shrink-0 items-stretch bg-surface before:pointer-events-none before:absolute before:inset-x-0 before:bottom-0 before:h-px before:bg-border">
       <button
         data-tour="term-sidebar"
         onClick={toggleSidebar}
@@ -117,7 +121,7 @@ export function TabBar({
         data-drop-tabbar
         onScroll={onScroll}
         onWheel={onWheel}
-        className="relative flex min-w-0 flex-1 items-stretch gap-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="relative flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {tabs.map((tab) => {
           const isActive = tab.key === activeKey;
@@ -141,13 +145,15 @@ export function TabBar({
               onAuxClick={(e) => e.button === 1 && closeTab(tab.key)}
               onContextMenu={(e) => tabMenu(e, tab)}
               title={`${workspace ? `${t("workspace.inWorkspace", { name: workspace.name })}\n` : ""}${tabWhere(tab)}`}
+              // The terminals' own background, which a theme may keep apart from the window's.
+              style={isActive ? { background: terminalBg } : undefined}
               // Crowded tabs shrink like a browser's before the strip scrolls;
               // the active one keeps its whole name.
               className={`group relative mt-1 flex min-w-24 cursor-pointer items-center gap-2 rounded-t-lg border-x border-t pl-3 text-xs ${
                 isActive
-                  ? "max-w-[min(20rem,100%)] shrink-0 border-border bg-bg pr-1.5 text-text"
+                  ? "max-w-[min(20rem,100%)] shrink-0 border-border pr-1.5 text-text"
                   : // A faint outline, or neighbours read as one long tab.
-                    "max-w-52 border-border pr-3 text-muted hover:bg-surface-hover hover:text-text"
+                    "mb-px max-w-52 border-border/70 pr-3 text-muted/75 hover:bg-surface-hover hover:text-text"
               } ${joinTarget ? "bg-accent/15 text-text" : ""}`}
             >
               {marker && (
@@ -158,7 +164,7 @@ export function TabBar({
                   }`}
                 />
               )}
-              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${PHASE_DOT[phase]}`} />
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${PHASE_DOT[phase]} ${isActive ? "" : "opacity-60 group-hover:opacity-100"}`} />
               {/* No workspace badge: the title is the workspace's name. */}
               <span className="min-w-0 flex-1 truncate">{label}</span>
               {offScreen.some(isAlerting) ? (
@@ -219,10 +225,10 @@ export function TabBar({
       </div>
         {/* More tabs past this edge. */}
         {edges.left && (
-          <div className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-surface to-transparent" />
+          <div className="pointer-events-none absolute bottom-px left-0 top-0 w-6 bg-gradient-to-r from-surface to-transparent" />
         )}
         {edges.right && (
-          <div className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-surface to-transparent" />
+          <div className="pointer-events-none absolute bottom-px right-0 top-0 w-6 bg-gradient-to-l from-surface to-transparent" />
         )}
       </div>
       {(tabs.length > 1 || listOpen) && (
