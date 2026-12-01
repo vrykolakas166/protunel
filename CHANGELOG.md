@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-01
+
 ### Improvements
 - Terminal: many tabs at once are easier to handle. Tabs shrink before the strip scrolls, the active tab always scrolls into view, the mouse wheel scrolls the strip, and the edges fade when there are more tabs.
 - Terminal: a button at the end of the tab strip lists every open tab, with a filter, each shell's address, the state of the focused one, and a bell when a tab out of view needs attention.
