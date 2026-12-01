@@ -8,6 +8,14 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ## [Unreleased]
 
+### Cải thiện
+- Terminal: dùng nhiều tab cùng lúc dễ hơn. Các tab co lại trước khi thanh tab phải cuộn, tab đang dùng luôn được cuộn vào tầm nhìn, lăn chuột để cuộn thanh tab, và mép mờ dần khi còn tab bị khuất.
+- Terminal: nút ở cuối thanh tab liệt kê mọi tab đang mở, có ô lọc, địa chỉ từng shell, trạng thái của shell đang chọn, kèm chuông khi tab ngoài tầm nhìn có thông báo.
+- Terminal: nhiều tab cùng một máy chủ được đánh số (“web”, “web (2)”), và chú thích của tab hiện user@host của từng khung.
+
+### Sửa lỗi
+- Terminal: khi mở nhiều shell, một khung có thể chuyển hẳn sang kiểu vẽ chữ khác, hoặc hiện ký tự sai màu cho tới khi vẽ lại.
+
 ## [0.11.0] - 2026-11-26
 
 ### Cải thiện

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { addTunnel, listTunnels, terminalWindowHide, terminalWrite, terminalWriteMany, updateSettings, updateTunnel } from "../api";
 import { AddTunnelForm } from "../components/AddTunnelForm";
@@ -26,7 +26,7 @@ import {
 import { TourOfferToast } from "./TourOfferToast";
 import { useDragDrop } from "./useDragDrop";
 import { broadcastPanes, pruneTabs } from "./tabs";
-import { panesPerHost as countPanesPerHost, tabHostsLabel, toggleId, workspaceTabTitle } from "./tabTitle";
+import { numberDuplicates, panesPerHost as countPanesPerHost, tabHostsLabel, toggleId, workspaceTabTitle } from "./tabTitle";
 import { EmptyState } from "./EmptyState";
 import { FilePanelsLayer } from "./FilePanelsLayer";
 import { LayoutUndoToast } from "./LayoutUndoToast";
@@ -86,6 +86,10 @@ export function TerminalApp() {
   const [sidebarHidden, setSidebarHidden] = useState(loadSidebarHidden);
   /** The save-workspace dialog: a new name, or the workspace being updated. */
   const [naming, setNaming] = useState<Naming | null>(null);
+  const [tabListOpen, setTabListOpen] = useState(false);
+  /** A dialog or the tab list has the keyboard: no shell takes it, not even one just shown. */
+  const keyboardHeld = useRef(false);
+  const mayFocus = useCallback(() => !keyboardHeld.current, []);
   /** Pane id → its terminal's handle for synchronized scrolling and tour focus restoration. */
   const paneHandles = useRef(new Map<string, PaneHandle>());
   const paneAreaRef = useRef<HTMLDivElement>(null);
@@ -519,7 +523,12 @@ export function TerminalApp() {
   useShortcutHandler((e) => {
     const shortcut = matchShortcut(e);
     if (!shortcut) return;
-    // A dialog owns the keyboard while it is open.
+    // A dialog (or the tab list) owns the keyboard while it is open.
+    if (tabListShown) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (tourOpen || pendingPaste || pendingUnsaved || adding || editingId || naming || hostKeyQueue.length > 0) return;
     // The file panel keeps its keys; only its own toggle reaches the window.
     const inPanel = (e.target as HTMLElement | null)?.closest?.("[data-file-panel]");
@@ -578,6 +587,25 @@ export function TerminalApp() {
     }
   });
   useNativeWindowGuards(refocus);
+
+  // The tab list gives way to any question, and has nothing to list without tabs.
+  const questionOpen =
+    tourOpen || !!pendingPaste || !!pendingUnsaved || adding || !!editingId || !!naming || hostKeyQueue.length > 0;
+  const tabListShown = tabListOpen && !questionOpen && hasTabs;
+  useEffect(() => {
+    if (tabListOpen && !tabListShown) setTabListOpen(false);
+  }, [tabListOpen, tabListShown]);
+  const held = questionOpen || tabListShown;
+  keyboardHeld.current = held;
+  // Released with nothing focused (what had it is gone): the shell takes it.
+  // Whatever got the focus back, a file panel say, keeps it.
+  useEffect(() => {
+    if (held) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === document.body) refocus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [held]);
 
   const toggleCollapsed = (id: string) =>
     setCollapsed((prev) => {
@@ -676,6 +704,23 @@ export function TerminalApp() {
     const linked = linkedTabs(workspace);
     return workspaceTabTitle(workspace.name, linked.length, linked.indexOf(tab));
   };
+  /** The same names told apart ("web (2)"), since two shells on one host are common. */
+  const tabTitleList = numberDuplicates(tabs.map(tabTitle));
+  const tabTitles = Object.fromEntries(tabs.map((tab, i) => [tab.key, tabTitleList[i]]));
+  /** Where each of the tab's shells really is (the saved host may have been edited since). */
+  const tabWhere = (tab: Tab) => {
+    const { panes } = computeLayout(tab.root);
+    const named = panes.length > 1; // a lone shell's host is the tab's title
+    return panes
+      .map(({ id, tunnelId }) => {
+        const tun = byId[tunnelId];
+        if (!tun) return "";
+        const where = infos[id]?.target ?? `${tun.username}@${tun.host}:${tun.port}`;
+        return named || workspaceOf(tab) ? `${tun.name} — ${where}` : where;
+      })
+      .filter(Boolean)
+      .join("\n");
+  };
   return (
     <main data-pin-scroll className="flex h-screen overflow-hidden bg-bg text-text">
       <TerminalSidebar
@@ -726,8 +771,10 @@ export function TerminalApp() {
           drag={drag}
           beginDrag={beginDrag}
           refocus={refocus}
-          tabTitle={tabTitle}
-          tabHosts={tabHosts}
+          tabTitles={tabTitles}
+          tabWhere={tabWhere}
+          listOpen={tabListShown}
+          setListOpen={setTabListOpen}
           workspaceOf={workspaceOf}
           closeTab={closeTab}
           tabMenu={tabMenu}
@@ -753,6 +800,7 @@ export function TerminalApp() {
           appMouse={settings?.terminalAppMouse ?? false}
           webgl={settings?.terminalWebgl ?? true}
           focusSignal={focusSignal}
+          mayFocus={mayFocus}
           infos={infos}
           drag={drag}
           beginDrag={beginDrag}

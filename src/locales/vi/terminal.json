@@ -8,6 +8,12 @@
   "noHosts": "Chưa có máy chủ nào.",
   "noMatches": "Không có máy chủ phù hợp.",
   "closeTab": "Đóng tab",
+  "tabList": {
+    "title": "Các tab đang mở",
+    "filter": "Lọc tab…",
+    "none": "Không có tab phù hợp.",
+    "hiddenAlert": "Các tab đang mở · có thông báo ở tab ngoài tầm nhìn"
+  },
   "emptyTitle": "Chưa có phiên nào",
   "emptyBody": "Chọn một máy chủ bên trái để mở shell.",
   "emptyNoHosts": "Thêm máy chủ để mở shell đầu tiên. Máy chủ được lưu cùng tunnel và đi kèm khi xuất/nhập cấu hình.",

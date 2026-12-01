@@ -4,9 +4,11 @@ import { openMenu, type MenuEntry } from "../contextMenu";
 import type { Workspace } from "../types";
 import { paneIds } from "./layout";
 import { PHASE_DOT, icons } from "./PaneLayer";
+import { TabList } from "./TabList";
 import type { DragState, useDragDrop } from "./useDragDrop";
 import type { Tab } from "./tabs";
 import type { SessionInfo } from "./TerminalView";
+import { useTabStrip } from "./useTabStrip";
 
 interface Props {
   sidebarHidden: boolean;
@@ -20,8 +22,12 @@ interface Props {
   drag: DragState | null;
   beginDrag: ReturnType<typeof useDragDrop>["beginDrag"];
   refocus: () => void;
-  tabTitle: (tab: Tab) => string;
-  tabHosts: (tab: Tab) => string;
+  /** By tab key, told apart when several read the same. */
+  tabTitles: Record<string, string>;
+  /** One line per pane: its host and where its shell really is. */
+  tabWhere: (tab: Tab) => string;
+  listOpen: boolean;
+  setListOpen: (open: boolean) => void;
   workspaceOf: (tab: Tab | null) => Workspace | null;
   closeTab: (key: string) => void;
   tabMenu: (e: ReactMouseEvent, tab: Tab) => void;
@@ -38,7 +44,7 @@ interface Props {
   watchEntries: (paneId: string, focusedPane: boolean) => MenuEntry[];
 }
 
-/** The tab strip (sidebar toggle, tabs, new-tab) and the toolbar on its right. */
+/** The tab strip (sidebar toggle, tabs, tab list) and the toolbar on its right. */
 export function TabBar({
   sidebarHidden,
   toggleSidebar,
@@ -51,8 +57,10 @@ export function TabBar({
   drag,
   beginDrag,
   refocus,
-  tabTitle,
-  tabHosts,
+  tabTitles,
+  tabWhere,
+  listOpen,
+  setListOpen,
   workspaceOf,
   closeTab,
   tabMenu,
@@ -70,6 +78,18 @@ export function TabBar({
 }: Props) {
   const { t } = useTranslation("terminal");
   const tabTarget = drag?.target?.kind === "tab" ? drag.target : null;
+  const layoutKey = tabs.map((tab) => `${tab.key}:${tabTitles[tab.key]}`).join("|");
+  const { stripRef, edges, hidden, onScroll, onWheel } = useTabStrip(activeKey, layoutKey, drag);
+  // Panes out of sight: the whole tab when it is not active, the panes a
+  // zoom hides when it is.
+  const offScreenPanes = (tab: Tab) =>
+    tab.key !== activeKey
+      ? paneIds(tab.root)
+      : tab.zoomed
+        ? paneIds(tab.root).filter((id) => id !== tab.zoomed)
+        : [];
+  const isAlerting = (id: string) => attention.has(id) || alerted.has(id);
+  const hiddenAlert = tabs.some((tab) => hidden.has(tab.key) && offScreenPanes(tab).some(isAlerting));
   return (
     <div className="flex h-9 shrink-0 items-stretch border-b border-border bg-surface">
       <button
@@ -90,20 +110,23 @@ export function TabBar({
           )}
         </svg>
       </button>
-      <div data-tour="term-tabs" data-drop-tabbar className="relative flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto px-1">
+      <div className="relative flex min-w-0 flex-1">
+      <div
+        ref={stripRef}
+        data-tour="term-tabs"
+        data-drop-tabbar
+        onScroll={onScroll}
+        onWheel={onWheel}
+        className="relative flex min-w-0 flex-1 items-stretch gap-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         {tabs.map((tab) => {
           const isActive = tab.key === activeKey;
           const phase = infos[tab.focused]?.phase ?? "connecting";
           const marker = tabTarget?.tabKey === tab.key && drag?.source.kind === "tab";
           const joinTarget = tabTarget?.tabKey === tab.key && drag?.source.kind !== "tab";
-          const label = tabTitle(tab);
-          // Panes out of sight: the whole tab when it is not active, the
-          // panes a zoom hides when it is.
-          const offScreen = isActive
-            ? tab.zoomed
-              ? paneIds(tab.root).filter((id) => id !== tab.zoomed)
-              : []
-            : paneIds(tab.root);
+          const label = tabTitles[tab.key];
+          const workspace = workspaceOf(tab);
+          const offScreen = offScreenPanes(tab);
           return (
             <div
               key={tab.key}
@@ -117,10 +140,14 @@ export function TabBar({
               }}
               onAuxClick={(e) => e.button === 1 && closeTab(tab.key)}
               onContextMenu={(e) => tabMenu(e, tab)}
-              className={`group relative mt-1 flex max-w-52 shrink-0 cursor-pointer items-center gap-2 rounded-t-lg pl-3 pr-1.5 text-xs ${
+              title={`${workspace ? `${t("workspace.inWorkspace", { name: workspace.name })}\n` : ""}${tabWhere(tab)}`}
+              // Crowded tabs shrink like a browser's before the strip scrolls;
+              // the active one keeps its whole name.
+              className={`group relative mt-1 flex min-w-24 cursor-pointer items-center gap-2 rounded-t-lg border-x border-t pl-3 text-xs ${
                 isActive
-                  ? "border-x border-t border-border bg-bg text-text"
-                  : "text-muted hover:bg-surface-hover hover:text-text"
+                  ? "max-w-[min(20rem,100%)] shrink-0 border-border bg-bg pr-1.5 text-text"
+                  : // A faint outline, or neighbours read as one long tab.
+                    "max-w-52 border-border pr-3 text-muted hover:bg-surface-hover hover:text-text"
               } ${joinTarget ? "bg-accent/15 text-text" : ""}`}
             >
               {marker && (
@@ -133,17 +160,8 @@ export function TabBar({
               )}
               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${PHASE_DOT[phase]}`} />
               {/* No workspace badge: the title is the workspace's name. */}
-              <span
-                className="truncate"
-                title={
-                  workspaceOf(tab)
-                    ? `${t("workspace.inWorkspace", { name: workspaceOf(tab)!.name })} · ${tabHosts(tab)}`
-                    : undefined
-                }
-              >
-                {label}
-              </span>
-              {offScreen.some((id) => attention.has(id) || alerted.has(id)) ? (
+              <span className="min-w-0 flex-1 truncate">{label}</span>
+              {offScreen.some(isAlerting) ? (
                 // A static bell, not an amber pulse: a pulsing amber dot
                 // before the name means "connecting".
                 <span
@@ -180,8 +198,11 @@ export function TabBar({
                 }}
                 aria-label={t("closeTab")}
                 title={t("closeTab")}
-                className={`rounded p-0.5 text-muted hover:bg-surface-hover hover:text-text ${
-                  isActive ? "" : "opacity-0 group-hover:opacity-100"
+                className={`shrink-0 rounded p-0.5 text-muted hover:text-text ${
+                  // Over the name's end on other tabs: no room kept for it while hidden.
+                  isActive
+                    ? "hover:bg-surface-hover"
+                    : "absolute right-1 bg-surface-hover opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
                 }`}
               >
                 {icons.close}
@@ -196,6 +217,59 @@ export function TabBar({
           </div>
         ) : null}
       </div>
+        {/* More tabs past this edge. */}
+        {edges.left && (
+          <div className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-surface to-transparent" />
+        )}
+        {edges.right && (
+          <div className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-surface to-transparent" />
+        )}
+      </div>
+      {(tabs.length > 1 || listOpen) && (
+        <div className="relative flex shrink-0 items-center border-l border-border px-1">
+          <button
+            onClick={() => setListOpen(!listOpen)}
+            title={hiddenAlert ? t("tabList.hiddenAlert") : t("tabList.title")}
+            aria-label={hiddenAlert ? t("tabList.hiddenAlert") : t("tabList.title")}
+            aria-haspopup="dialog"
+            aria-expanded={listOpen}
+            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] tabular-nums hover:bg-surface-hover ${
+              listOpen ? "text-text" : "text-muted hover:text-text"
+            }`}
+          >
+            {hiddenAlert && <span className="text-amber">{icons.bell}</span>}
+            {tabs.length}
+            <svg width="8" height="8" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3 6l5 5 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+          {listOpen && (
+            <TabList
+              rows={tabs.map((tab) => ({
+                key: tab.key,
+                title: tabTitles[tab.key],
+                where: tabWhere(tab),
+                phase: infos[tab.focused]?.phase ?? "connecting",
+                alert: offScreenPanes(tab).some((id) => alerted.has(id))
+                  ? t("watch.firedTab")
+                  : offScreenPanes(tab).some(isAlerting)
+                    ? t("smart.finishedHere")
+                    : null,
+                unread: offScreenPanes(tab).filter((id) => unread.has(id)).length,
+                broadcast: tab.broadcast,
+              }))}
+              activeKey={activeKey}
+              onPick={(key) => {
+                setListOpen(false);
+                setActiveKey(key);
+                refocus();
+              }}
+              onCloseTab={closeTab}
+              onClose={() => setListOpen(false)}
+            />
+          )}
+        </div>
+      )}
       <div className="flex shrink-0 items-center gap-0.5 border-l border-border px-1.5">
         <button
           data-tour="term-workspaces"

@@ -342,6 +342,20 @@ vault, TOFU, jump chain and config export/import with no extra storage.
   (`commands::harden_webview`).
 - Selection copies on a mouseup watched on the window, not the pane: drags
   usually end past the pane edge.
+- WebGL contexts go through `webglPool.ts` (`tests/webglPool.test.ts`): a webview
+  keeps few, so panes on screen always have one and hidden panes keep theirs only
+  while ≤8 are live (the one hidden longest gives way); a dropped context is freed
+  with `WEBGL_lose_context`. A lost one, or a failed
+  attempt, is retried (3 failures; a minute without one starts over). When the shared
+  glyph atlas merges pages (`onRemoveTextureAtlasCanvas`) all contexts are rebuilt
+  after the frame, else glyphs take wrong colours. Never `loadAddon(new WebglAddon())`
+  elsewhere.
+- Tab strip (`TabBar`, `useTabStrip.ts`): tabs shrink to 96px, then the strip
+  scrolls (no scrollbar; wheel, edge fades, active tab revealed by hand, never
+  `scrollIntoView`). The active tab keeps its name. `TabList` (button "N ▾")
+  lists all tabs and owns the keyboard while open (`mayFocus`: no
+  pane takes focus under it or a dialog, not even one just shown). Equal titles are numbered in
+  tab order (`numberDuplicates`).
 - Light backgrounds get font weight 500 (`weightsFor`): the WebGL canvas only
   has grayscale antialiasing, which thins dark-on-light text. xterm's
   `minimumContrastRatio: 4.5` lifts faint program colours. `settings.terminal_webgl`

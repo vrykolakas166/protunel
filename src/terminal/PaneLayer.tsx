@@ -166,6 +166,8 @@ interface Props {
   /** GPU rendering for terminals. */
   webgl: boolean;
   focusSignal: number;
+  /** False while a dialog or the tab list has the keyboard. Stable. */
+  mayFocus: () => boolean;
   infos: Record<string, SessionInfo>;
   drag: DragState | null;
   beginDrag: (source: DragSource, label: string) => (e: ReactPointerEvent) => void;
@@ -211,6 +213,7 @@ export function PaneLayer({
   appMouse,
   webgl,
   focusSignal,
+  mayFocus,
   infos,
   drag,
   beginDrag,
@@ -412,6 +415,7 @@ export function PaneLayer({
             tunnel={tunnel}
             visible={shown}
             focused={isFocused}
+            mayFocus={mayFocus}
             theme={terminalTheme}
             appMouse={appMouse}
             webgl={webgl}

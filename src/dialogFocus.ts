@@ -1,4 +1,4 @@
-import { useEffect, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useState, type KeyboardEvent, type RefObject } from "react";
 
 /** What Tab can land on inside a dialog. */
 const FOCUSABLE =
@@ -21,10 +21,11 @@ function focusables(panel: HTMLElement): HTMLElement[] {
  * nothing focusable).
  */
 export function useDialogFocus(panelRef: RefObject<HTMLElement | null>, bodyRef?: RefObject<HTMLElement | null>) {
+  // Read while rendering: a field's autoFocus has moved the focus by the time effects run.
+  const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
   useEffect(() => {
     const panel = panelRef.current;
     if (!panel) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!panel.contains(document.activeElement)) {
       const body = bodyRef?.current;
       const items = focusables(panel);
@@ -34,7 +35,9 @@ export function useDialogFocus(panelRef: RefObject<HTMLElement | null>, bodyRef?
       (first ?? panel).focus();
     }
     return () => {
-      if (opener?.isConnected) opener.focus();
+      // Another dialog that opened as this one closed keeps the focus it took.
+      const holder = document.activeElement?.closest("[role='dialog']");
+      if (opener?.isConnected && (!holder || holder === panel)) opener.focus();
     };
     // Once per opening: the refs are stable.
   }, []);

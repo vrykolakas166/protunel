@@ -8,6 +8,12 @@
   "noHosts": "No hosts yet.",
   "noMatches": "No matching hosts.",
   "closeTab": "Close tab",
+  "tabList": {
+    "title": "Open tabs",
+    "filter": "Filter tabs…",
+    "none": "No matching tabs.",
+    "hiddenAlert": "Open tabs · a tab out of view needs attention"
+  },
   "emptyTitle": "No open sessions",
   "emptyBody": "Pick a host on the left to open a shell.",
   "emptyNoHosts": "Add a host to open your first shell. Hosts are saved with your tunnels and travel with config export and import.",

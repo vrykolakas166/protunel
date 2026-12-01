@@ -66,9 +66,12 @@ export function useDragDrop(options: {
     let target: DropTarget | null = null;
     let hoverTab: string | null = null;
     let hoverTimer = 0;
+    let x = startX;
+    let y = startY;
 
     const finish = () => {
       window.removeEventListener("pointermove", move);
+      window.removeEventListener("scroll", scrolled, true);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("keydown", key, true);
       window.clearTimeout(hoverTimer);
@@ -77,14 +80,21 @@ export function useDragDrop(options: {
       cleanupRef.current = () => {};
     };
 
+    const aim = () => {
+      const found = findTarget(x, y);
+      target = found && optionsRef.current.accepts(source, found) ? found : null;
+      return found;
+    };
+
     const move = (ev: PointerEvent) => {
       if (!active) {
         if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < THRESHOLD_PX) return;
         active = true;
         document.body.classList.add("dragging");
       }
-      const found = findTarget(ev.clientX, ev.clientY);
-      target = found && optionsRef.current.accepts(source, found) ? found : null;
+      x = ev.clientX;
+      y = ev.clientY;
+      const found = aim();
 
       // Panes and hosts can be dragged into another tab by hovering its label.
       const overTab = found?.kind === "tab" && source.kind !== "tab" ? found.tabKey : null;
@@ -93,10 +103,21 @@ export function useDragDrop(options: {
         hoverTab = overTab;
         if (overTab) hoverTimer = window.setTimeout(() => optionsRef.current.onHoverTab(overTab), TAB_HOVER_MS);
       }
-      setDrag({ source, label, x: ev.clientX, y: ev.clientY, target });
+      setDrag({ source, label, x, y, target });
     };
 
-    const up = () => {
+    // The tab strip moved under a resting pointer. Only the target: counting
+    // it as a hover would switch tab after tab as each switch scrolls the strip.
+    const scrolled = () => {
+      if (!active) return;
+      aim();
+      setDrag({ source, label, x, y, target });
+    };
+
+    const up = (ev: PointerEvent) => {
+      x = ev.clientX;
+      y = ev.clientY;
+      if (active) aim();
       const dropped = active ? target : null;
       finish();
       if (dropped) optionsRef.current.onDrop(source, dropped);
@@ -110,6 +131,7 @@ export function useDragDrop(options: {
     };
 
     window.addEventListener("pointermove", move);
+    window.addEventListener("scroll", scrolled, true);
     window.addEventListener("pointerup", up);
     window.addEventListener("keydown", key, true);
     cleanupRef.current = finish;

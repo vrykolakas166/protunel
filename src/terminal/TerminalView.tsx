@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Channel } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -19,6 +19,7 @@ import { SuggestionChip, TabHint } from "./SuggestionChip";
 import { OutputClock } from "./paneWatch";
 import type { ITheme } from "@xterm/xterm";
 import { cwdFromOsc7, cwdFromPrompt } from "./files/paths";
+import { atlasMerged, webglPool, type WebglMember } from "./webglPool";
 
 export type SessionPhase = "connecting" | "open" | "closed";
 
@@ -88,6 +89,9 @@ function formatDuration(ms: number): string {
   return mins < 60 ? `${mins}m ${secs % 60}s` : `${Math.floor(mins / 60)}h ${mins % 60}m`;
 }
 
+/** Context losses and failed attempts before a pane stays on the DOM renderer. */
+const MAX_WEBGL_FAILURES = 3;
+
 const dim = (text: string) => `\x1b[2m${text}\x1b[0m`;
 const red = (text: string) => `\x1b[31m${text}\x1b[0m`;
 
@@ -103,6 +107,8 @@ interface Props {
   appMouse: boolean;
   /** GPU (WebGL) rendering; off uses xterm's DOM renderer and native text. */
   webgl: boolean;
+  /** Asked before taking the keyboard; false while a dialog has it. Stable. */
+  mayFocus: () => boolean;
   /** Bumped by the window to hand keyboard focus back to the focused pane. */
   focusSignal: number;
   onInfo: (info: SessionInfo) => void;
@@ -144,6 +150,7 @@ export function TerminalView({
   theme,
   appMouse,
   webgl,
+  mayFocus,
   focusSignal,
   onInfo,
   onFocus,
@@ -169,8 +176,9 @@ export function TerminalView({
   appMouseRef.current = appMouse;
   const webglRef = useRef(webgl);
   webglRef.current = webgl;
-  /** Switches renderer on a live terminal; set once the terminal is open. */
-  const setRendererRef = useRef<((webgl: boolean) => void) | null>(null);
+  /** Picks the renderer for the setting and visibility; set once the terminal is open. */
+  const syncRendererRef = useRef<(() => void) | null>(null);
+  const memberRef = useRef<WebglMember | null>(null);
   // Everything the xterm callbacks read lives in refs: those callbacks are
   // registered once, at mount, and must not see stale props.
   const tunnelRef = useRef(tunnel);
@@ -570,42 +578,100 @@ export function TerminalView({
       report();
     }, 1000);
 
+    // Disposing the WebGL addon drops xterm back to its DOM renderer, so the
+    // pool (or the setting) can switch a live terminal without reopening it.
+    let opened = false;
+    let webglAddon: WebglAddon | null = null;
+    // Lost contexts and failed attempts; a minute without one starts over.
+    let failures = 0;
+    let failedAt = -Infinity;
+    let retryTimer = 0;
+    const noteFailure = () => {
+      const now = performance.now();
+      failures = now - failedAt > 60_000 ? 1 : failures + 1;
+      failedAt = now;
+    };
+    const glCanvases = () => [...container.querySelectorAll<HTMLCanvasElement>(".xterm-screen canvas")];
+    const freeContext = (canvas: HTMLCanvasElement) =>
+      canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+    const dropAddon = () => {
+      const addon = webglAddon;
+      if (!addon) return;
+      webglAddon = null;
+      const canvases = glCanvases();
+      addon.dispose();
+      // The context would otherwise live until the canvas is collected.
+      for (const canvas of canvases) {
+        if (!canvas.isConnected) freeContext(canvas);
+      }
+      renderer = "dom";
+    };
+    const member: WebglMember = {
+      attach: () => {
+        const before = glCanvases();
+        let addon: WebglAddon | null = null;
+        try {
+          const made = (addon = new WebglAddon());
+          made.onContextLoss(() => {
+            if (webglAddon !== made) return;
+            noteFailure();
+            dropAddon();
+            webglPool.lost(member);
+            syncRenderer();
+          });
+          made.onRemoveTextureAtlasCanvas(atlasMerged);
+          term.loadAddon(made);
+          webglAddon = made;
+          renderer = "webgl";
+          if (!disposed) report();
+          return true;
+        } catch {
+          // xterm registers an addon before activating it.
+          addon?.dispose();
+          for (const canvas of glCanvases().filter((c) => !before.includes(c))) {
+            canvas.remove();
+            freeContext(canvas);
+          }
+          renderer = "dom";
+          noteFailure();
+          window.clearTimeout(retryTimer);
+          if (failures <= MAX_WEBGL_FAILURES) retryTimer = window.setTimeout(() => syncRenderer(), 1000 * failures);
+          return false;
+        }
+      },
+      detach: () => {
+        dropAddon();
+        if (!disposed) report();
+      },
+    };
+    memberRef.current = member;
+    const syncRenderer = () => {
+      if (!opened || disposed) return;
+      // A context lost again and again (a broken driver) stays on the DOM renderer.
+      const givenUp = failures > MAX_WEBGL_FAILURES && performance.now() - failedAt <= 60_000;
+      if (!webglRef.current || givenUp) webglPool.remove(member);
+      else if (!smartRef.current.visible) webglPool.hide(member);
+      else if (webglPool.show(member)) return;
+      // A DOM renderer made while hidden measured a zero-width font; any
+      // option change makes it measure again.
+      if (smartRef.current.visible) {
+        term.options.scrollSensitivity = 1.001;
+        term.options.scrollSensitivity = 1;
+      }
+      report();
+    };
+
     // The WebGL renderer measures glyphs once; measuring before the bundled
     // font has loaded would lock in the fallback font's cell size.
     void document.fonts.load(`${FONT_SIZE}px "IBM Plex Mono"`).finally(() => {
       if (disposed) return;
       term.open(container);
-      // Disposing the WebGL addon drops xterm back to its DOM renderer, so
-      // the setting can flip without reopening the shell.
-      let webglAddon: WebglAddon | null = null;
-      const setRenderer = (useWebgl: boolean) => {
-        if (useWebgl && !webglAddon) {
-          try {
-            const addon = new WebglAddon();
-            addon.onContextLoss(() => {
-              addon.dispose();
-              if (webglAddon === addon) webglAddon = null;
-              renderer = "dom";
-              report();
-            });
-            term.loadAddon(addon);
-            webglAddon = addon;
-            renderer = "webgl";
-          } catch {
-            renderer = "dom";
-          }
-        } else if (!useWebgl && webglAddon) {
-          webglAddon.dispose();
-          webglAddon = null;
-          renderer = "dom";
-        }
-        report();
-      };
-      setRenderer(webglRef.current);
-      setRendererRef.current = setRenderer;
+      opened = true;
+      syncRenderer();
+      syncRendererRef.current = syncRenderer;
       fitIfVisible();
       observer.observe(container);
-      if (focusedRef.current) term.focus();
+      if (focusedRef.current && mayFocus()) term.focus();
       void connect();
     });
 
@@ -633,7 +699,10 @@ export function TerminalView({
       smart.dispose();
       smartSessionRef.current = null;
       gateRef.current = null;
-      setRendererRef.current = null;
+      syncRendererRef.current = null;
+      memberRef.current = null;
+      window.clearTimeout(retryTimer);
+      webglPool.remove(member);
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
@@ -647,9 +716,15 @@ export function TerminalView({
     Object.assign(term.options, weightsFor(theme));
   }, [theme]);
 
-  useEffect(() => {
-    setRendererRef.current?.(webgl);
-  }, [webgl]);
+  // A layout effect, hiding in its cleanup: React runs every cleanup before
+  // any effect, so a tab being left frees its contexts before the one being
+  // shown asks, and the new one never paints a frame with the DOM renderer.
+  useLayoutEffect(() => {
+    syncRendererRef.current?.();
+    return () => {
+      if (visible && memberRef.current) webglPool.hide(memberRef.current);
+    };
+  }, [visible, webgl]);
 
   useEffect(() => {
     gateRef.current?.setAllowed(appMouse);
@@ -671,7 +746,7 @@ export function TerminalView({
     const frame = requestAnimationFrame(() => {
       const container = containerRef.current;
       if (container && container.clientWidth > 0) fitRef.current?.fit();
-      if (focused) termRef.current?.focus();
+      if (focused && mayFocus()) termRef.current?.focus();
     });
     return () => cancelAnimationFrame(frame);
   }, [visible, focused, focusSignal]);

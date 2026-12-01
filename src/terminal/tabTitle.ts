@@ -30,6 +30,30 @@ export function workspaceTabTitle(name: string, linkedCount: number, index: numb
   return linkedCount > 1 ? `${name} ${index + 1}/${linkedCount}` : name;
 }
 
+/** Tab titles told apart: the second "web" reads "web (2)", and so on, in tab order. */
+export function numberDuplicates(titles: string[]): string[] {
+  const taken = new Set(titles);
+  const seen = new Set<string>();
+  return titles.map((title) => {
+    if (!seen.has(title)) {
+      seen.add(title);
+      return title;
+    }
+    // Past names that are really some tab's own ("web (2)" as a host).
+    let n = 2;
+    while (taken.has(`${title} (${n})`)) n++;
+    const numbered = `${title} (${n})`;
+    taken.add(numbered);
+    return numbered;
+  });
+}
+
+/** Whether every word typed appears in the tab's title or where its shells are. */
+export function matchesTab(query: string, title: string, where: string): boolean {
+  const text = `${title}\n${where}`.toLowerCase();
+  return query.toLowerCase().split(/\s+/).every((word) => text.includes(word));
+}
+
 /** Panes split, closed, moved or resized (or tabs added/closed) since the workspace was saved. */
 export function workspaceShapeChanged(openRoots: LayoutNode[], savedRoots: readonly unknown[]): boolean {
   if (openRoots.length === 0) return false;

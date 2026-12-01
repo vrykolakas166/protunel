@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import type { LayoutNode } from "../src/terminal/layout";
 import { broadcastPanes, makeTab, pruneTabs } from "../src/terminal/tabs";
 import {
+  matchesTab,
+  numberDuplicates,
   panesPerHost,
   tabHostsLabel,
   toggleId,
@@ -53,6 +55,21 @@ describe("tab labels", () => {
     expect(workspaceTabTitle("ops", 1, 0)).toBe("ops");
     expect(workspaceTabTitle("ops", 3, 1)).toBe("ops 2/3");
     expect(workspaceTabTitle("ops", 3, 2)).toBe("ops 3/3");
+  });
+});
+
+describe("telling tabs apart", () => {
+  test("only repeats are numbered, in order", () => {
+    expect(numberDuplicates(["web", "db", "web", "web"])).toEqual(["web", "db", "web (2)", "web (3)"]);
+    expect(numberDuplicates([])).toEqual([]);
+  });
+  test("never lands on another tab's own title", () => {
+    expect(numberDuplicates(["web", "web", "web (2)"])).toEqual(["web", "web (3)", "web (2)"]);
+  });
+  test("filter: every word, in title or address, any case", () => {
+    expect(matchesTab("", "web", "root@10.0.0.1:22")).toBe(true);
+    expect(matchesTab("WEB 10.0", "web", "root@10.0.0.1:22")).toBe(true);
+    expect(matchesTab("web db", "web", "root@10.0.0.1:22")).toBe(false);
   });
 });
 
