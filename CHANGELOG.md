@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ## [Unreleased]
 
+### Fixes
+- Windows: installing an update no longer freezes the app with the installer never starting. If something still goes wrong, the app stays usable and shows the error.
+
 ## [0.12.0] - 2026-12-01
 
 ### Improvements

@@ -8,6 +8,9 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ## [Unreleased]
 
+### Sửa lỗi
+- Windows: cài bản cập nhật không còn làm ứng dụng đứng hình mà installer không chạy. Nếu vẫn có lỗi, ứng dụng vẫn dùng được và báo lỗi.
+
 ## [0.12.0] - 2026-12-01
 
 ### Cải thiện

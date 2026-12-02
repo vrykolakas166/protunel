@@ -335,12 +335,175 @@ pub fn install_and_restart(app: &AppHandle) -> Result<(), String> {
         app.restart();
     }
     let (update, bytes) = take_ready(app).ok_or("No update is ready to install")?;
+    log_step(app, &format!("install {} ({} bytes)", update.version, bytes.len()));
     save_resume(app);
     save_whats_new(app, &update);
-    // On Windows this hands over to the installer, which closes this process
-    // (after `before_windows_install`) and starts the new version itself.
-    update.install(bytes).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    if bytes.starts_with(b"MZ") {
+        // Returns only on failure.
+        let err = windows_install::run(app, &update, &bytes).unwrap_err();
+        log_step(app, &format!("failed: {err}"));
+        put_back(app, bytes);
+        return Err(err);
+    }
+    // On Windows (an MSI or zip package) this hands over to the installer,
+    // which closes this process (after `before_windows_install`) and starts
+    // the new version itself.
+    if let Err(e) = update.install(&bytes) {
+        log_step(app, &format!("failed: {e}"));
+        put_back(app, bytes);
+        return Err(e.to_string());
+    }
     app.restart();
+}
+
+/// A failed install keeps the package, so "Restart to update" can be tried
+/// again without downloading it a second time.
+fn put_back(app: &AppHandle, bytes: Vec<u8>) {
+    app.state::<Updates>().0.lock().unwrap().bytes = Some(bytes);
+}
+
+/// Appends one line to `update.log` in the app data folder: the install runs
+/// once, far from any console, and a hang there leaves nothing else behind.
+fn log_step(app: &AppHandle, message: &str) {
+    use std::io::Write;
+    let Some(path) = data_file(app, "update.log") else { return };
+    // Keep it small: a fresh file once it passes 64 KiB.
+    let append = std::fs::metadata(&path).is_ok_and(|m| m.len() < 64 * 1024);
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .append(append)
+        .truncate(!append)
+        .open(&path);
+    if let Ok(mut file) = file {
+        let _ = writeln!(file, "{} {message}", now());
+    }
+}
+
+/// Windows: the restart-to-update command, off the main thread. A sync
+/// command runs on the main thread, so anything in the install that blocks
+/// (writing the installer, the proxy broadcast, launching it, process exit)
+/// froze the window for good, with the installer never started.
+#[cfg(windows)]
+pub async fn install_windows(app: AppHandle) -> Result<(), String> {
+    if is_simulated_ready(&app) {
+        // `restart` tears down the tray icon, which belongs to the main thread.
+        let main = app.clone();
+        return app
+            .run_on_main_thread(move || {
+                let _ = install_and_restart(&main);
+            })
+            .map_err(|e| e.to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || install_and_restart(&app))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Runs the NSIS installer ourselves instead of through the updater plugin,
+/// which launches it with `ShellExecuteW` and then calls `process::exit`;
+/// `ExitProcess` runs every DLL's detach handler (WebView2, COM, ...), and one
+/// waiting on a thread it just killed hangs the process forever.
+#[cfg(windows)]
+mod windows_install {
+    use std::os::windows::process::CommandExt;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    use tauri::AppHandle;
+    use tauri_plugin_updater::Update;
+
+    use super::{before_windows_install, log_step};
+
+    /// The same arguments the plugin passes: passive UI, update mode, relaunch
+    /// with this process's own arguments.
+    const NSIS_ARGS: &str = "/P /UPDATE /R /ARGS";
+
+    /// Never returns on success: the process ends here.
+    pub fn run(app: &AppHandle, update: &Update, bytes: &[u8]) -> Result<std::convert::Infallible, String> {
+        // `download` verified it already; this exe is about to run, so again.
+        update.verify(bytes).map_err(|e| e.to_string())?;
+        let dir = std::env::temp_dir().join(format!("protunel-{}-update", update.version));
+        std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        let path = dir.join(format!("protunel_{}_x64-setup.exe", update.version));
+        std::fs::write(&path, bytes).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        log_step(app, &format!("installer written to {}", path.display()));
+
+        // Close terminals and give the system proxy back. The registry part
+        // is quick; the WinINET broadcast after it is not ours to bound, so it
+        // gets a few seconds and no more.
+        let (done, finished) = mpsc::channel();
+        let cleanup = before_windows_install(app);
+        std::thread::spawn(move || {
+            cleanup();
+            let _ = done.send(());
+        });
+        if finished.recv_timeout(Duration::from_secs(5)).is_err() {
+            log_step(app, "cleanup still running after 5 s, going on");
+        }
+
+        let mut args = String::from(NSIS_ARGS);
+        for arg in std::env::args_os().skip(1) {
+            args.push(' ');
+            args.push_str(&nsis_arg(&arg.to_string_lossy()));
+        }
+        std::process::Command::new(&path)
+            .raw_arg(&args)
+            .spawn()
+            .map_err(|e| format!("cannot start the installer: {e}"))?;
+        log_step(app, &format!("installer started ({args}), exiting"));
+
+        // Not `process::exit`: no DLL detach handlers, nothing left to hang.
+        // Everything that must outlive us is on disk already.
+        unsafe {
+            use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+            TerminateProcess(GetCurrentProcess(), 0);
+        }
+        std::process::exit(0)
+    }
+
+    /// One argument for the NSIS command line. Like std's quoting, but `/`
+    /// also quotes, or NSIS would read it as one of its own switches (the
+    /// plugin does the same).
+    pub(super) fn nsis_arg(arg: &str) -> String {
+        if !arg.is_empty() && !arg.contains([' ', '\t', '/', '"']) {
+            return arg.to_string();
+        }
+        let mut out = String::from('"');
+        let mut backslashes = 0;
+        for c in arg.chars() {
+            match c {
+                '\\' => backslashes += 1,
+                '"' => {
+                    // 2n+1 backslashes before an inner quote.
+                    out.extend(std::iter::repeat_n('\\', backslashes + 1));
+                    backslashes = 0;
+                }
+                _ => backslashes = 0,
+            }
+            out.push(c);
+        }
+        // 2n before the closing quote.
+        out.extend(std::iter::repeat_n('\\', backslashes));
+        out.push('"');
+        out
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::nsis_arg;
+
+        #[test]
+        fn win_nsis_arg_quotes_like_the_plugin() {
+            assert_eq!(nsis_arg("--autostart"), "--autostart");
+            assert_eq!(nsis_arg("a b"), "\"a b\"");
+            assert_eq!(nsis_arg("/S"), "\"/S\"");
+            assert_eq!(nsis_arg(""), "\"\"");
+            assert_eq!(nsis_arg("C:\\dir \\"), "\"C:\\dir \\\\\"");
+            assert_eq!(nsis_arg("say \"hi\""), "\"say \\\"hi\\\"\"");
+        }
+    }
 }
 
 /// Called from `RunEvent::Exit`: on AppImage builds a ready update is applied

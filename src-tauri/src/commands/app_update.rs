@@ -20,6 +20,15 @@ pub async fn download_update(app: AppHandle) -> updates::UpdateSnapshot {
 }
 
 /// Installs the downloaded update and restarts; returns only on failure.
+/// On Windows it runs off the main thread (see `updates::install_windows`).
+#[cfg(windows)]
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> Result<(), String> {
+    updates::install_windows(app).await
+}
+
+/// Installs the downloaded update and restarts; returns only on failure.
+#[cfg(not(windows))]
 #[tauri::command]
 pub fn install_update(app: AppHandle) -> Result<(), String> {
     updates::install_and_restart(&app)

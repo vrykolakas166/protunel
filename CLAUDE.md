@@ -105,8 +105,14 @@ in the tray (`tray::build_menu`) and a banner. `install_and_restart` writes
 which also handles per-tunnel "connect on startup") and `whats_new.json` (shown
 once by the new version via `take_whats_new`). AppImage builds also install a
 ready update in `RunEvent::Exit`; Windows does not, because its installer
-relaunches the app. The Windows installer ends the process with
-`std::process::exit`, so `on_before_exit` repeats the exit cleanup (system proxy).
+relaunches the app. On Windows `install_update` is async and runs off the main
+thread (`updates::install_windows`): a sync command runs on the main thread, and
+a blocked install there froze the window for good. An NSIS package is launched
+by `updates::windows_install` itself (signature checked again, cleanup bounded
+to 5 s, then `TerminateProcess`, never `process::exit`, whose DLL detach
+handlers can hang); MSI/zip still go through the plugin, whose `on_before_exit`
+repeats the exit cleanup (system proxy). Each step is appended to `update.log`
+in `app_data_dir`.
 
 A `v*.*.*` tag triggers the `Release` workflow: signed installers, a **draft**
 GitHub release, and the `latest.json` the in-app updater polls. Needs repo secrets
