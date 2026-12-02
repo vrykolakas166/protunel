@@ -58,6 +58,27 @@ export function TerminalPage({
           }
         />
       </Group>
+      <Group title={t("groups.panes")}>
+        <Row
+          title={t("terminalFocusEnlarge")}
+          description={t("terminalFocusEnlargeHint")}
+          control={
+            <Switch
+              label={t("terminalFocusEnlarge")}
+              checked={settings.terminalFocusEnlarge}
+              disabled={busy}
+              onChange={(on) => save({ ...settings, terminalFocusEnlarge: on })}
+            />
+          }
+        />
+        {settings.terminalFocusEnlarge && (
+          <Row
+            title={t("terminalFocusEnlargePercent")}
+            description={t("terminalFocusEnlargePercentHint")}
+            control={numberControl("terminalFocusEnlargePercent", t("terminalFocusEnlargePercentHint"))}
+          />
+        )}
+      </Group>
       <Group title={t("groups.smart")} tour="settings-smart">
         <Row
           title={t("terminalSuggestions")}

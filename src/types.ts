@@ -283,6 +283,10 @@ export interface Settings {
   trayRecent?: string[];
   /** Dim the panes without focus in a tab with several panes. */
   terminalDimInactive: boolean;
+  /** Focus enlarge: the focused pane of a multi-pane tab grows (broadcast off). */
+  terminalFocusEnlarge: boolean;
+  /** How much it grows along each axis, 10–100 (%). */
+  terminalFocusEnlargePercent: number;
 }
 
 /** `terminal_memory.json`: learned per host, never exported. */

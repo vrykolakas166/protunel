@@ -288,3 +288,82 @@ export function sideAt(fx: number, fy: number): DropSide {
   if (min === fromTop) return "top";
   return "bottom";
 }
+
+// --- Focus enlarge -------------------------------------------------------------
+// The focused pane of a multi-pane tab drawn larger, without touching the
+// tree: each axis the pane does not span whole is remapped piecewise
+// linearly, its own band stretched and the bands before and after it
+// squeezed by one common factor. A monotone map of the coordinates keeps the
+// panes tiled (shared edges stay shared, nothing overlaps) and maps the
+// dividers along with them; turning it off is the tree's own layout again.
+
+/** One axis of focus enlarge: base fraction to drawn fraction, and back. */
+export interface AxisMap {
+  to: (v: number) => number;
+  from: (v: number) => number;
+}
+
+export interface FocusMap {
+  x: AxisMap;
+  y: AxisMap;
+}
+
+const IDENTITY: AxisMap = { to: (v) => v, from: (v) => v };
+
+/** Least share of its size the rest of an axis keeps while a pane is zoomed. */
+export const FOCUS_ENLARGE_MIN_KEEP = 0.3;
+
+export const FOCUS_ENLARGE_MIN = 10;
+export const FOCUS_ENLARGE_MAX = 100;
+export const FOCUS_ENLARGE_DEFAULT = 50;
+
+export function clampFocusEnlarge(percent: number): number {
+  if (!Number.isFinite(percent)) return FOCUS_ENLARGE_DEFAULT;
+  return Math.min(FOCUS_ENLARGE_MAX, Math.max(FOCUS_ENLARGE_MIN, Math.round(percent)));
+}
+
+/** Stretches [a0, a1] by `grow` (0.5 = half again), the rest squeezed evenly. */
+function axisMap(a0: number, a1: number, grow: number): AxisMap | null {
+  const w = a1 - a0;
+  const rest = 1 - w;
+  if (w <= 0 || rest <= 1e-6) return null;
+  const W = Math.min(w * (1 + grow), 1 - rest * FOCUS_ENLARGE_MIN_KEEP);
+  if (W <= w) return null;
+  const k = (1 - W) / rest;
+  const b0 = a0 * k;
+  const b1 = b0 + W;
+  return {
+    to: (v) => (v <= a0 ? v * k : v >= a1 ? b1 + (v - a1) * k : b0 + ((v - a0) * W) / w),
+    from: (v) => (v <= b0 ? v / k : v >= b1 ? a1 + (v - b1) / k : a0 + ((v - b0) * w) / W),
+  };
+}
+
+/**
+ * Focus enlarge for `focusedId` among a tab's computed panes, or null when there is
+ * nothing to enlarge (one pane, unknown id, a pane already spanning both axes).
+ */
+export function focusMap(panes: PaneRect[], focusedId: string, percent: number): FocusMap | null {
+  if (panes.length < 2) return null;
+  const pane = panes.find((p) => p.id === focusedId);
+  if (!pane) return null;
+  const grow = clampFocusEnlarge(percent) / 100;
+  const { x, y, w, h } = pane.rect;
+  const mx = axisMap(x, x + w, grow);
+  const my = axisMap(y, y + h, grow);
+  if (!mx && !my) return null;
+  return { x: mx ?? IDENTITY, y: my ?? IDENTITY };
+}
+
+export function mapRect(rect: Rect, map: FocusMap): Rect {
+  const x = map.x.to(rect.x);
+  const y = map.y.to(rect.y);
+  return { x, y, w: map.x.to(rect.x + rect.w) - x, h: map.y.to(rect.y + rect.h) - y };
+}
+
+export function mapDivider(divider: DividerRect, map: FocusMap): DividerRect {
+  return {
+    ...divider,
+    parent: mapRect(divider.parent, map),
+    at: (divider.dir === "row" ? map.x : map.y).to(divider.at),
+  };
+}

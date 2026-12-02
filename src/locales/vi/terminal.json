@@ -441,5 +441,13 @@
     "accept": "Xem",
     "dismiss": "Để sau"
   },
-  "dropOpenHere": "Thả để mở"
+  "dropOpenHere": "Thả để mở",
+  "tip": {
+    "dismiss": "Đã hiểu",
+    "focusEnlarge": {
+      "title": "Phóng khung đang dùng",
+      "text": "Khung bạn đang gõ sẽ to lên khi bạn chuyển qua lại giữa các khung. Chỉnh mức phóng trong Cài đặt › Terminal.",
+      "action": "Bật"
+    }
+  }
 }

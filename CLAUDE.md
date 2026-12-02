@@ -323,6 +323,24 @@ vault, TOFU, jump chain and config export/import with no extra storage.
   loop. The sidebar's select mode (or Ctrl/Shift+click, or a jump host's
   "open with its children") opens hosts as one tiled tab with broadcast off.
   `settings.terminal_dim_inactive` (default off) dims unfocused panes 15%.
+- Focus enlarge (`settings.terminal_focus_enlarge`, off by default;
+  `terminal_focus_enlarge_percent` 10–100, default 50): in the active tab,
+  with broadcast off and no pane zoomed, the focused pane is drawn larger.
+  The tree is untouched: `layout.ts` `focusMap` remaps each axis the pane
+  does not span piecewise linearly (its band stretched, the rest squeezed by
+  one factor, never below `FOCUS_ENLARGE_MIN_KEEP`), so panes stay tiled and
+  dividers follow; a divider drag maps the pointer back with `from`.
+  `useSettledFocus` applies a focus after 150 ms and only with no mouse
+  button down (a selection drag never has its pane move under it). Panes
+  glide (`GLIDE`, 200 ms) only while the enlarged pane changes, never on a
+  divider drag or window resize; meanwhile `PaneLayer` sets
+  `data-pane-animating` and `TerminalView` refits once after, not per frame.
+- Tips on action (`src/tips.ts`, `ActionTip.tsx`): a new feature explains
+  itself once, when its condition first holds (pure, tested: focus enlarge
+  after 2 focus moves in a multi-pane tab, broadcast off), as a toast that
+  never takes focus, with an action and a dismiss; hidden after 30 s. Seen
+  ids are in localStorage (`protunel.tipsSeen`, both windows); Settings ›
+  About clears them. Add a new feature's tip there rather than a tour step.
 - Both windows hide on close. Closing the terminal window also runs
   `Terminals::close_all` and emits `terminal-hidden`, on which the page drops
   every tab; the webview itself survives, so reopening is instant (rebuilding it

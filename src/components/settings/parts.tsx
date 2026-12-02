@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Settings } from "../../types";
+import { clampFocusEnlarge } from "../../terminal/layout";
 
 export type SaveSettings = (next: Settings, base?: Settings) => Promise<void>;
 
@@ -15,7 +16,8 @@ export type NumericSetting =
   | "reconnectMaxAttempts"
   | "portRangeMin"
   | "portRangeMax"
-  | "terminalLongCommandSecs";
+  | "terminalLongCommandSecs"
+  | "terminalFocusEnlargePercent";
 
 export interface NumberDraft {
   key: NumericSetting;
@@ -61,7 +63,12 @@ export function NumberControl({
       disabled={busy}
       onChange={(e) => {
         const input = Number(e.target.value);
-        const value = key === "terminalLongCommandSecs" ? Math.max(0, Math.round(input)) : input;
+        const value =
+          key === "terminalLongCommandSecs"
+            ? Math.max(0, Math.round(input))
+            : key === "terminalFocusEnlargePercent"
+              ? clampFocusEnlarge(input)
+              : input;
         setNumberDraft({ key, value, base: draft?.base ?? settings });
       }}
       onBlur={() => {

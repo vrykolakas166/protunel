@@ -86,6 +86,17 @@ pub struct Settings {
     /// little. Off by default: it makes watched panes harder to read.
     #[serde(default)]
     pub terminal_dim_inactive: bool,
+    /// Focus enlarge: in a tab with several panes (broadcast off), the focused
+    /// one grows by `terminal_focus_enlarge_percent` along each axis it shares.
+    #[serde(default)]
+    pub terminal_focus_enlarge: bool,
+    /// How much the focused pane grows, 10–100 (%).
+    #[serde(default = "default_focus_enlarge_percent")]
+    pub terminal_focus_enlarge_percent: u32,
+}
+
+fn default_focus_enlarge_percent() -> u32 {
+    50
 }
 
 fn default_long_command_secs() -> u32 {
@@ -150,6 +161,8 @@ impl Default for Settings {
             files_download_dir: None,
             tray_recent: Vec::new(),
             terminal_dim_inactive: false,
+            terminal_focus_enlarge: false,
+            terminal_focus_enlarge_percent: default_focus_enlarge_percent(),
         }
     }
 }

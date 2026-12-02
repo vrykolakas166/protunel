@@ -563,10 +563,22 @@ export function TerminalView({
     container.addEventListener("contextmenu", onContextMenu);
     container.addEventListener("focusin", onFocusIn);
 
+    // While focus enlarge glides the panes, the terminal keeps its size and is
+    // refitted once when they stop: refitting every frame would reflow the
+    // scrollback each frame and stutter.
     let frame = 0;
+    let glideTimer = 0;
+    const fitWhenSettled = () => {
+      window.clearTimeout(glideTimer);
+      if (container.closest("[data-pane-animating]")) {
+        glideTimer = window.setTimeout(fitWhenSettled, 50);
+        return;
+      }
+      fitIfVisible();
+    };
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(fitIfVisible);
+      frame = requestAnimationFrame(fitWhenSettled);
     });
 
     const ticker = window.setInterval(() => {
@@ -680,6 +692,7 @@ export function TerminalView({
       window.clearTimeout(copiedTimer.current);
       window.clearTimeout(tabHintTimer.current);
       cancelAnimationFrame(frame);
+      window.clearTimeout(glideTimer);
       window.clearInterval(ticker);
       observer.disconnect();
       container.removeEventListener("mousedown", onMouseDown, true);

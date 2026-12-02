@@ -441,5 +441,13 @@
     "accept": "Show me",
     "dismiss": "Not now"
   },
-  "dropOpenHere": "Drop to open"
+  "dropOpenHere": "Drop to open",
+  "tip": {
+    "dismiss": "Got it",
+    "focusEnlarge": {
+      "title": "Focus enlarge",
+      "text": "Make the pane you are typing into larger while you move between panes. Change the size in Settings › Terminal.",
+      "action": "Turn on"
+    }
+  }
 }

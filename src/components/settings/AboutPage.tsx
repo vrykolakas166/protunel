@@ -1,9 +1,10 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { checkForUpdates, downloadUpdate } from "../../api";
 import type { UpdateSnapshot } from "../../types";
 import { REPO_URL } from "../../updates";
+import { resetTips } from "../../tips";
 import { ReleaseNotes } from "../ReleaseNotes";
 import logo from "../../assets/logo.png";
 import { Group, Row, Switch, timeAgo, type PageProps } from "./parts";
@@ -39,6 +40,7 @@ export function AboutPage({
   onShowTerminalTour?: () => void;
 }) {
   const { t, i18n } = useTranslation("settingsPanel");
+  const [tipsReset, setTipsReset] = useState(false);
   const simple = settings.uiMode === "simple";
 
   const checkNow = async () => {
@@ -181,6 +183,16 @@ export function AboutPage({
               </button>
             ) : null,
           )}
+          <button
+            onClick={() => {
+              resetTips();
+              setTipsReset(true);
+            }}
+            disabled={tipsReset}
+            className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-sm text-text hover:bg-surface-hover disabled:pointer-events-none disabled:text-muted"
+          >
+            {tipsReset ? t("tipsReset") : t("tipsShowAgain")}
+          </button>
         </Group>
       )}
 

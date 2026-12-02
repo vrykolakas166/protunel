@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
+  FOCUS_ENLARGE_MIN_KEEP,
+  clampFocusEnlarge,
   computeLayout,
   equalizeLayout,
+  focusMap,
+  mapDivider,
+  mapRect,
   gridColumns,
   gridOf,
   newPane,
@@ -110,4 +115,60 @@ test("subtree: a host and everything jumping through it", () => {
   expect(subtreeIds(list, "a")).toEqual(["a", "b", "c", "e"]);
   expect(subtreeIds(list, "d")).toEqual(["d"]);
   expect(subtreeIds(list, "zz")).toEqual([]);
+});
+
+describe("focus enlarge", () => {
+  const two = (dir: "row" | "col") => {
+    const [a, b] = panes(2);
+    return { a, b, root: { kind: "split", id: "s", dir, ratio: 0.5, a, b } as LayoutNode };
+  };
+  const close = (got: number, want: number) => expect(got).toBeCloseTo(want, 6);
+
+  test("grows the focused pane by the percentage, the other takes the rest", () => {
+    const { a, root } = two("row");
+    const { panes: rects } = computeLayout(root);
+    const map = focusMap(rects, a.id, 50)!;
+    const [ra, rb] = rects.map((p) => mapRect(p.rect, map));
+    close(ra.w, 0.75);
+    close(rb.x, 0.75);
+    close(rb.w, 0.25);
+    close(ra.h, 1); // the shared axis is untouched
+  });
+
+  test("keeps the panes tiled and round-trips coordinates", () => {
+    const root = gridOf(panes(4), 1); // 2 x 2
+    const { panes: rects, dividers } = computeLayout(root);
+    const map = focusMap(rects, rects[3].id, 50)!;
+    const drawn = rects.map((p) => mapRect(p.rect, map));
+    const area = drawn.reduce((sum, r) => sum + r.w * r.h, 0);
+    close(area, 1);
+    for (const r of drawn) {
+      expect(r.x).toBeGreaterThanOrEqual(-1e-9);
+      expect(r.x + r.w).toBeLessThanOrEqual(1 + 1e-9);
+    }
+    for (const v of [0, 0.1, 0.5, 0.7, 1]) close(map.x.from(map.x.to(v)), v);
+    // Dividers follow the panes' edges.
+    const d = dividers.map((x) => mapDivider(x, map));
+    expect(d.some((x) => x.dir === "row" && Math.abs(x.at - drawn[3].x) < 1e-9)).toBe(true);
+  });
+
+  test("never squeezes the others below their floor, even at 100%", () => {
+    const { a, root } = two("col");
+    const { panes: rects } = computeLayout(root);
+    const map = focusMap(rects, a.id, 100)!;
+    const rb = mapRect(rects[1].rect, map);
+    close(rb.h, 0.5 * FOCUS_ENLARGE_MIN_KEEP);
+  });
+
+  test("nothing to enlarge: one pane, unknown id", () => {
+    const one = computeLayout(newPane("h")).panes;
+    expect(focusMap(one, one[0].id, 50)).toBeNull();
+    expect(focusMap(computeLayout(two("row").root).panes, "missing", 50)).toBeNull();
+  });
+
+  test("percent is clamped to 10–100", () => {
+    expect(clampFocusEnlarge(0)).toBe(10);
+    expect(clampFocusEnlarge(250)).toBe(100);
+    expect(clampFocusEnlarge(Number.NaN)).toBe(50);
+  });
 });

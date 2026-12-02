@@ -1,6 +1,8 @@
 import {
+  useEffect,
   useMemo,
   useRef,
+  useState,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -8,7 +10,18 @@ import {
 import { useTranslation } from "react-i18next";
 import type { ITheme } from "@xterm/xterm";
 import type { Tunnel } from "../types";
-import { computeLayout, type DividerRect, type DropSide, type PaneRect, type Rect } from "./layout";
+import {
+  computeLayout,
+  focusMap,
+  mapDivider,
+  mapRect,
+  type DividerRect,
+  type DropSide,
+  type FocusMap,
+  type PaneRect,
+  type Rect,
+} from "./layout";
+import { useSettledFocus } from "./useSettledFocus";
 import type { DragSource, Tab } from "./tabs";
 import { TerminalView, type PaneHandle, type SessionInfo, type SessionPhase } from "./TerminalView";
 import type { WatchMode } from "./paneWatch";
@@ -24,6 +37,12 @@ export const PHASE_DOT: Record<SessionPhase, string> = {
 const MIN_PANE_PX = 120;
 const FULL: Rect = { x: 0, y: 0, w: 1, h: 1 };
 const pct = (n: number) => `${n * 100}%`;
+
+/** How long focus enlarge moves the panes; terminals refit once it ends. */
+export const FOCUS_ENLARGE_ANIMATION_MS = 200;
+/** Panes and dividers glide only while focus enlarge changes, never on a drag. */
+const GLIDE =
+  "transition-[left,top,width,height] duration-200 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none";
 
 /** The half of a pane a drop on `side` would occupy. */
 const PREVIEW_INSET: Record<DropSide, string> = {
@@ -198,6 +217,8 @@ interface Props {
   /** Panes with an open file panel: framed while it is open. */
   filesPanes: Set<string>;
   onOpenFiles: (tabKey: string, paneId: string) => void;
+  /** Focus enlarge's growth in percent, or null when it is off. */
+  focusEnlarge: number | null;
 }
 
 /**
@@ -240,6 +261,7 @@ export function PaneLayer({
   onHandle,
   filesPanes,
   onOpenFiles,
+  focusEnlarge,
 }: Props) {
   const { t } = useTranslation("terminal");
   const areaRef = useRef<HTMLDivElement>(null);
@@ -250,7 +272,26 @@ export function PaneLayer({
   );
   const active = layouts.find((l) => l.tab.key === activeKey);
 
-  const startResize = (tabKey: string, divider: DividerRect) => (e: ReactPointerEvent<HTMLDivElement>) => {
+  // Focus enlarge: only the tab on screen, only while one pane is typed into
+  // (broadcast types into all of them; a zoomed pane already has the tab).
+  const enlargeable =
+    focusEnlarge !== null && active && !active.tab.broadcast && active.tab.zoomed === null && active.panes.length > 1;
+  const enlargedPane = useSettledFocus(enlargeable ? active.tab.focused : null);
+  const enlarge: FocusMap | null =
+    enlargeable && enlargedPane ? focusMap(active.panes, enlargedPane, focusEnlarge) : null;
+  // The panes glide for one animation after the enlarged pane changes. Derived in
+  // render, so the transition is on the very frame the boxes move; terminals
+  // inside wait for `data-pane-animating` to go before they refit.
+  const enlargeKey = enlarge ? `${active?.tab.key}|${enlargedPane}|${focusEnlarge}` : "";
+  const [glidedKey, setGlidedKey] = useState(enlargeKey);
+  const gliding = enlargeKey !== glidedKey;
+  useEffect(() => {
+    if (!gliding) return;
+    const timer = window.setTimeout(() => setGlidedKey(enlargeKey), FOCUS_ENLARGE_ANIMATION_MS + 30);
+    return () => window.clearTimeout(timer);
+  }, [gliding, enlargeKey]);
+
+  const startResize = (tabKey: string, divider: DividerRect, map: FocusMap | null) => (e: ReactPointerEvent<HTMLDivElement>) => {
     const area = areaRef.current;
     if (!area || e.button !== 0) return;
     e.preventDefault();
@@ -261,10 +302,16 @@ export function PaneLayer({
     const spanPx = dir === "row" ? parent.w * bounds.width : parent.h * bounds.height;
     const min = Math.min(0.45, MIN_PANE_PX / Math.max(spanPx, 1));
     const move = (ev: PointerEvent) => {
+      // The pointer is over the drawn (maybe zoomed) layout; the ratio is the
+      // tree's, so take the point back to the tree's coordinates first.
       const fraction =
         dir === "row"
-          ? ((ev.clientX - bounds.left) / bounds.width - parent.x) / parent.w
-          : ((ev.clientY - bounds.top) / bounds.height - parent.y) / parent.h;
+          ? ((map?.x.from((ev.clientX - bounds.left) / bounds.width) ?? (ev.clientX - bounds.left) / bounds.width) -
+              parent.x) /
+            parent.w
+          : ((map?.y.from((ev.clientY - bounds.top) / bounds.height) ?? (ev.clientY - bounds.top) / bounds.height) -
+              parent.y) /
+            parent.h;
       onRatio(tabKey, splitId, Math.min(1 - min, Math.max(min, fraction)));
     };
     const end = () => {
@@ -285,7 +332,7 @@ export function PaneLayer({
     const tabVisible = tab.key === activeKey;
     const hiddenByZoom = tab.zoomed !== null && tab.zoomed !== id;
     const shown = tabVisible && !hiddenByZoom;
-    const box = tab.zoomed === id ? FULL : rect;
+    const box = tab.zoomed === id ? FULL : enlarge && tab.key === activeKey ? mapRect(rect, enlarge) : rect;
     const isFocused = tab.focused === id;
     // Broadcast pauses while a pane is zoomed: the hidden panes must not
     // take keystrokes nobody can see landing.
@@ -314,7 +361,7 @@ export function PaneLayer({
         data-drop-pane={shown ? id : undefined}
         data-tab-key={tab.key}
         data-pin-scroll
-        className={shown ? "absolute flex flex-col overflow-hidden" : "hidden"}
+        className={shown ? `absolute flex flex-col overflow-hidden ${gliding ? GLIDE : ""}` : "hidden"}
         style={{ left: pct(box.x), top: pct(box.y), width: pct(box.w), height: pct(box.h) }}
         onMouseDownCapture={(e) => {
           if (isFocused) return;
@@ -461,7 +508,12 @@ export function PaneLayer({
   };
 
   return (
-    <div ref={areaRef} data-pin-scroll className="absolute inset-0 overflow-hidden">
+    <div
+      ref={areaRef}
+      data-pin-scroll
+      data-pane-animating={gliding ? "" : undefined}
+      className="absolute inset-0 overflow-hidden"
+    >
       {layouts
         .flatMap(({ tab, panes }) => panes.map((pane) => ({ tab, pane, multi: panes.length > 1 })))
         // A fixed DOM order: rearranging panes only changes their coordinates,
@@ -471,15 +523,16 @@ export function PaneLayer({
 
       {active &&
         active.tab.zoomed === null &&
-        active.dividers.map((d) => {
+        active.dividers.map((base) => {
+          const d = enlarge ? mapDivider(base, enlarge) : base;
           const row = d.dir === "row";
           return (
             <div
               key={d.splitId}
-              onPointerDown={startResize(active.tab.key, d)}
+              onPointerDown={startResize(active.tab.key, base, enlarge)}
               onDoubleClick={() => onRatio(active.tab.key, d.splitId, 0.5)}
               title={t("dividerHint")}
-              className={`group absolute z-10 flex justify-center ${
+              className={`group absolute z-10 flex justify-center ${gliding ? GLIDE : ""} ${
                 row ? "w-2 -translate-x-1/2 cursor-col-resize" : "h-2 -translate-y-1/2 cursor-row-resize flex-col"
               }`}
               style={

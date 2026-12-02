@@ -10,7 +10,7 @@ import { useTunnelEvents } from "../hooks/useTunnelEvents";
 import type { Settings, Tunnel, TunnelInput } from "../types";
 import { hostTree } from "./HostTree";
 import { useCollapsedGroups } from "../hooks/useCollapsedGroups";
-import { MAX_PANES, computeLayout, findPane, neighbor, newPane, paneIds, setRatio, splitPane, type SplitDir } from "./layout";
+import { MAX_PANES, clampFocusEnlarge, computeLayout, findPane, neighbor, newPane, paneIds, setRatio, splitPane, type SplitDir } from "./layout";
 import { loadMemory, pruneHosts } from "./memory";
 import { PaneLayer } from "./PaneLayer";
 import { matchShortcut } from "./shortcuts";
@@ -24,6 +24,8 @@ import {
   TerminalTour,
 } from "./TerminalTour";
 import { TourOfferToast } from "./TourOfferToast";
+import { ActionTip } from "./ActionTip";
+import { markTipSeen, offerFocusEnlargeTip, tipSeen, type TipId } from "../tips";
 import { useDragDrop } from "./useDragDrop";
 import { broadcastPanes, pruneTabs } from "./tabs";
 import { numberDuplicates, panesPerHost as countPanesPerHost, tabHostsLabel, toggleId, workspaceTabTitle } from "./tabTitle";
@@ -283,6 +285,51 @@ export function TerminalApp() {
   useEffect(() => {
     if (hasTabs && !showTour && shouldOfferPanesTour()) setOfferPanesTour(true);
   }, [hasTabs, showTour]);
+
+  // Tips on action (`src/tips.ts`): focus enlarge is offered once you move
+  // between the panes of a tab, the moment it would have helped.
+  const [tip, setTip] = useState<TipId | null>(null);
+  const focusMoves = useRef({ tabKey: "", paneId: "", count: 0 });
+  const activeFocused = activeTab?.focused ?? "";
+  useEffect(() => {
+    if (!activeTab || !settings) return;
+    const moves = focusMoves.current;
+    if (moves.tabKey !== activeTab.key) {
+      focusMoves.current = { tabKey: activeTab.key, paneId: activeTab.focused, count: 0 };
+      return;
+    }
+    if (moves.paneId === activeTab.focused) return;
+    moves.paneId = activeTab.focused;
+    moves.count += 1;
+    if (tip || showTour || offerPanesTour || tipSeen("focusEnlarge")) return;
+    const offer = offerFocusEnlargeTip({
+      enabled: settings.terminalFocusEnlarge,
+      panes: paneIds(activeTab.root).length,
+      broadcast: activeTab.broadcast,
+      zoomed: activeTab.zoomed !== null,
+      focusMoves: moves.count,
+    });
+    if (offer) {
+      markTipSeen("focusEnlarge");
+      setTip("focusEnlarge");
+    }
+    // Only a focus change counts as a move; the rest is read as it is then.
+  }, [activeKey, activeFocused]);
+
+  const dismissTip = () => {
+    setTip(null);
+    refocus();
+  };
+
+  const enableFocusEnlarge = async () => {
+    setTip(null);
+    try {
+      setSettings(await updateSettings({ terminalFocusEnlarge: true }));
+    } catch {
+      // Still off; Settings › Terminal has the switch.
+    }
+    refocus();
+  };
 
   const closeTour = (basicOnly: boolean) => {
     markTerminalTourSeen(basicOnly);
@@ -823,6 +870,7 @@ export function TerminalApp() {
           longCommandSecs={settings?.terminalLongCommandSecs ?? 15}
           onAttention={(paneId) => setAttention((prev) => new Set(prev).add(paneId))}
           dimInactive={settings?.terminalDimInactive ?? false}
+          focusEnlarge={settings?.terminalFocusEnlarge ? clampFocusEnlarge(settings.terminalFocusEnlargePercent) : null}
           unread={unread}
           alerted={alerted}
           watches={watches}
@@ -849,6 +897,15 @@ export function TerminalApp() {
                 markTerminalTourSeen();
                 refocus();
               }}
+            />
+          )}
+          {tip === "focusEnlarge" && !showTour && !(layoutUndo && layoutUndo.tabKey === activeKey) && (
+            <ActionTip
+              title={t("tip.focusEnlarge.title")}
+              text={t("tip.focusEnlarge.text")}
+              actionLabel={t("tip.focusEnlarge.action")}
+              onAction={() => void enableFocusEnlarge()}
+              onDismiss={dismissTip}
             />
           )}
           {layoutUndo && layoutUndo.tabKey === activeKey && (

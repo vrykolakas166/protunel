@@ -90,6 +90,7 @@
     "updates": "Updates",
     "links": "Links",
     "mode": "Mode",
+    "panes": "Panes",
     "smart": "Suggestions & alerts",
     "tours": "Guided tours"
   },
@@ -102,6 +103,10 @@
   "terminalWebglHint": "Faster with heavy output. Turn off for the system's own text rendering, often sharper on standard-DPI screens.",
   "terminalDimInactive": "Dim panes without focus",
   "terminalDimInactiveHint": "In a tab with several panes, the ones you are not typing into are slightly dimmed. Broadcast panes and their headers stay bright.",
+  "terminalFocusEnlarge": "Focus enlarge",
+  "terminalFocusEnlargeHint": "In a tab with several panes, the one you are typing into grows and the others make room. Broadcast keeps every pane at its size.",
+  "terminalFocusEnlargePercent": "Enlarge by",
+  "terminalFocusEnlargePercentHint": "How much larger the focused pane gets, in percent (10–100).",
   "knownHostsTitle": "Known hosts",
   "tagline": "SSH tunnels, SOCKS routing and terminals in one tray app.",
   "updatesTitle": "protunel updates",
@@ -137,6 +142,8 @@
   "terminalForgotten": "Forgotten",
   "tourMain": "Main window tour",
   "tourTerminal": "Terminal window tour",
+  "tipsShowAgain": "Show tips again",
+  "tipsReset": "Tips will show again when they apply",
   "closeToTray": "Close to tray",
   "closeToTrayHint": "Closing the window keeps protunel and its tunnels running in the tray. Off: closing the window quits protunel and closes every tunnel and shell."
 }

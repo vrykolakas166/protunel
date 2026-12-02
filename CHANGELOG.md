@@ -8,6 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ## [Unreleased]
 
+### Highlights
+- Terminal: **Focus enlarge**. In a tab with several shells, the one you are typing into grows (50% by default) and the others make room, gliding smoothly as you move between them. Broadcast keeps every shell at its size. Turn it on and pick the size in Settings › Terminal.
+- New features now introduce themselves once, at the moment they would help, with a short tip you can act on or dismiss. Settings › About shows them again.
+
 ### Fixes
 - Windows: installing an update no longer freezes the app with the installer never starting. If something still goes wrong, the app stays usable and shows the error.
 

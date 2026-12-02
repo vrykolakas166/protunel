@@ -8,6 +8,10 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ## [Unreleased]
 
+### Điểm nổi bật
+- Terminal: **Phóng khung đang dùng**. Trong tab có nhiều shell, khung bạn đang gõ sẽ to lên (mặc định 50%), các khung khác thu lại nhường chỗ, chuyển động mượt khi bạn chuyển qua lại. Khi gõ đồng thời, các khung giữ nguyên kích thước. Bật và chỉnh mức phóng trong Cài đặt › Terminal.
+- Tính năng mới tự giới thiệu một lần, đúng lúc nó có ích, bằng một gợi ý ngắn để bật ngay hoặc bỏ qua. Cài đặt › Giới thiệu cho hiện lại các gợi ý.
+
 ### Sửa lỗi
 - Windows: cài bản cập nhật không còn làm ứng dụng đứng hình mà installer không chạy. Nếu vẫn có lỗi, ứng dụng vẫn dùng được và báo lỗi.
 
