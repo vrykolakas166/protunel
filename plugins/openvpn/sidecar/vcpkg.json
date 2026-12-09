@@ -1,0 +1,6 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg/master/scripts/vcpkg.schema.json",
+  "name": "protunel-vpn-openvpn",
+  "version-string": "0",
+  "dependencies": ["fmt", "lz4", "openssl", "tap-windows6"]
+}

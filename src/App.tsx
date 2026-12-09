@@ -31,9 +31,13 @@ import { useLanguage } from "./hooks/useLanguage";
 import { usedLocalPorts } from "./hostRange";
 import { useTheme } from "./themes";
 import { useTunnelEvents } from "./hooks/useTunnelEvents";
+import { useVpns } from "./hooks/useVpns";
+import { VpnSection } from "./components/VpnSection";
 import { hostKeyId, useHostKeyMismatches } from "./hooks/useHostKeyMismatches";
 import { HostKeyChangedDialog } from "./components/HostKeyChangedDialog";
 import { SimpleHome } from "./components/SimpleHome";
+import { VpnPromptDialog } from "./components/VpnPromptDialog";
+import { useVpnPrompts } from "./hooks/useVpnPrompts";
 import { ModeChooser } from "./components/ModeChooser";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { MainFooter } from "./components/MainFooter";
@@ -136,6 +140,8 @@ function App() {
   const tunnelsRef = useRef(tunnels);
   tunnelsRef.current = tunnels;
   simpleRef.current = settings?.uiMode === "simple";
+  const vpnState = useVpns();
+  const vpnPrompts = useVpnPrompts();
   const { statuses, stats, throughput, hostKeyQueue, dismissHostKey } = useTunnelEvents(
     (tunnelId, text) => {
       if (simpleRef.current) return;
@@ -501,6 +507,15 @@ function App() {
 
       <SetupNotice tunnels={tunnels} />
 
+      {vpnPrompts.prompts[0] && (
+        <VpnPromptDialog
+          key={vpnPrompts.prompts[0].vpnId + vpnPrompts.prompts[0].promptId}
+          prompt={vpnPrompts.prompts[0]}
+          onDone={() => vpnPrompts.dismiss(vpnPrompts.prompts[0].vpnId)}
+          onError={(text) => setMessage({ text, isError: true })}
+        />
+      )}
+
       <UpdateBanner
         updates={updates}
         restarting={restart.restarting}
@@ -515,6 +530,8 @@ function App() {
           router={router}
           hostKeyMismatches={hostKeyMismatches}
           onImport={() => openSettings("backup")}
+          vpns={vpnState.vpns}
+          vpnStatuses={vpnState.statuses}
           onError={(text) => setMessage({ text, isError: true })}
         />
       ) : (
@@ -541,6 +558,7 @@ function App() {
               openMenu(e, [
                 { label: t("addTunnel"), action: () => setFormState({ mode: "add" }) },
                 { label: t("importConfig"), action: () => openSettings("backup") },
+                { label: t("importVpn"), action: () => openSettings("plugins") },
               ]);
             }}
           >
@@ -571,6 +589,12 @@ function App() {
                 </button>
               </div>
             )}
+            <VpnSection
+              vpns={vpnState.vpns}
+              statuses={vpnState.statuses}
+              onImport={() => openSettings("plugins")}
+              onError={(text) => setMessage({ text, isError: true })}
+            />
             <TunnelList
               tunnels={search.filtered}
               statuses={statuses}
@@ -624,7 +648,7 @@ function App() {
       )}
 
       {panel?.kind === "router" && (
-        <RouterPanel tunnels={tunnels} runtime={router} tab={panel.tab} onClose={closePanel} />
+        <RouterPanel tunnels={tunnels} vpns={vpnState.vpns} runtime={router} tab={panel.tab} onClose={closePanel} />
       )}
       {panel?.kind === "capture" && <CapturePanel runtime={router} onClose={closePanel} />}
       {panel?.kind === "preferences" && settings && (

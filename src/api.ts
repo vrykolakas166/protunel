@@ -39,6 +39,12 @@ import type {
   WinscpImportRequest,
   WinscpOutcome,
   WinscpPreview,
+  VpnConnection,
+  VpnStatusEvent,
+  VpnImported,
+  PluginList,
+  VpnPrompt,
+  VpnForm,
 } from "./types";
 
 export const listTunnels = () => invoke<Tunnel[]>("list_tunnels");
@@ -317,3 +323,31 @@ export const filesSaveDraft = (name: string, text: string) => invoke<string | nu
 /** Animates the window to an inner size and outer position (logical px) in Rust (`window_anim.rs`). */
 export const animateWindow = (frame: { width: number; height: number; x: number; y: number }, durationMs: number) =>
   invoke<void>("animate_window", { ...frame, durationMs });
+
+// VPN connections and plugins (src-tauri/src/commands/vpns.rs).
+export const listVpns = () => invoke<VpnConnection[]>("list_vpns");
+export const listVpnStatuses = () => invoke<VpnStatusEvent[]>("list_vpn_statuses");
+export const connectVpn = (id: string) => invoke<void>("connect_vpn", { id });
+export const disconnectVpn = (id: string) => invoke<void>("disconnect_vpn", { id });
+export const renameVpn = (id: string, name: string, group: string | null) =>
+  invoke<VpnConnection>("rename_vpn", { id, name, group });
+export const deleteVpn = (id: string) => invoke<void>("delete_vpn", { id });
+/** Opens the file dialog in Rust; null when the user cancelled. */
+export const importVpn = (pluginId: string, addRules: boolean) =>
+  invoke<VpnImported | null>("import_vpn", { pluginId, addRules });
+export const listPlugins = () => invoke<PluginList>("list_plugins");
+export const installPlugin = (id: string) => invoke<string>("install_plugin", { id });
+export const uninstallPlugin = (id: string) => invoke<void>("uninstall_plugin", { id });
+export const importVpnProfile = (id: string) => invoke<VpnConnection | null>("import_vpn_profile", { id });
+export const listVpnPrompts = () => invoke<VpnPrompt[]>("list_vpn_prompts");
+/** `values` null cancels the sign-in. */
+export const answerVpnPrompt = (id: string, promptId: string, values: Record<string, string> | null, remember: boolean) =>
+  invoke<void>("answer_vpn_prompt", { id, promptId, values, remember });
+export const getVpnForm = (id: string) => invoke<VpnForm>("get_vpn_form", { id });
+export const saveVpnForm = (
+  id: string,
+  values: Record<string, unknown>,
+  secrets: Record<string, string>,
+  clearSecrets: string[],
+  dnsServers: string[],
+) => invoke<void>("save_vpn_form", { id, values, secrets, clearSecrets, dnsServers });

@@ -8,6 +8,16 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ## [Unreleased]
 
+### Highlights
+- **VPN plugins.** Connect to an OpenVPN network from protunel itself, without installing an OpenVPN client: install the plugin under Settings › Plugins and import your `.ovpn` profile. Each VPN gets its own switch above the tunnel list, several can run at once, and router rules (added from the profile's networks on import) decide which traffic goes through which VPN. Servers on the VPN's own network are reached through it without any rule. Works on Windows and Linux, and nothing changes on the rest of the system: no network adapter, no admin rights.
+- **VPN sign-in and team configs.** A VPN that asks for a password or one-time code shows a sign-in box, and can remember the password. Internal names resolve through the VPN's own name servers (or ones you set in the VPN's settings). An exported config can carry its plugins and VPNs without anyone's profile or password: whoever imports it gets the plugin installed and adds their own profile with "Set up", also in Simple mode. SSH tunnels to a server on a VPN's network (a router rule sending it to that VPN) connect through the VPN too, even with the router off.
+
+### Improvements
+- protunel now keeps a log of tunnel, VPN and router activity (`logs/protunel.log` in the app's data folder, never with passwords or keys), so a connection problem can be looked into after the fact.
+
+### Fixes
+- Terminal (Linux): middle-clicking a tab to close it no longer pastes into the running shell. A middle click on a shell pastes like a right-click, and still asks before sending several lines to every shell.
+
 ## [0.12.2] - 2026-12-02
 
 ### Highlights

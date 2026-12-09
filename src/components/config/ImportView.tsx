@@ -141,6 +141,27 @@ export function ImportView({ importPath, preview, busy, setBusy, setError, onImp
                   />
                 </div>
               )}
+              {preview.plugins.length > 0 && (
+                <div className="col-span-2">
+                  <OptionCard
+                    checked={toggles.plugins}
+                    onChange={(v) => setToggles({ ...toggles, plugins: v })}
+                    icon={<SlidersIcon />}
+                    title={t("import.plugins")}
+                    detail={preview.plugins
+                      .map((p) =>
+                        [
+                          p.id,
+                          p.installed ? t("import.pluginInstalled") : t("import.pluginWillInstall"),
+                          p.vpnNames.length ? t("import.pluginVpns", { names: p.vpnNames.join(", ") }) : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · "),
+                      )
+                      .join("; ")}
+                  />
+                </div>
+              )}
             </div>
 
             {toggles.tunnels && preview.tunnels.length > 0 && (

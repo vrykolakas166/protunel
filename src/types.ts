@@ -99,7 +99,7 @@ export interface KnownHostEntry {
 
 export type RuleKind = "hostWildcard" | "hostRegex" | "ipCidr" | "all";
 
-export type RuleAction = "tunnel" | "direct" | "block";
+export type RuleAction = "tunnel" | "direct" | "block" | "vpn";
 
 export interface RouterRule {
   id: string;
@@ -110,6 +110,7 @@ export interface RouterRule {
   port: number | null;
   action: RuleAction;
   targetTunnelId: string | null;
+  targetVpnId: string | null;
 }
 
 export interface RouterRuleInput {
@@ -119,6 +120,7 @@ export interface RouterRuleInput {
   port: number | null;
   action: RuleAction;
   targetTunnelId: string | null;
+  targetVpnId: string | null;
 }
 
 export interface RouterConfig {
@@ -145,6 +147,7 @@ export interface RoutingDecision {
   ruleId: string | null;
   action: RuleAction;
   targetTunnelId: string | null;
+  targetVpnId?: string | null;
   outcome: string;
 }
 
@@ -185,6 +188,20 @@ export interface ImportPreview {
   secretCount: number;
   /** The UI mode the file asks for ("simple"), if any. */
   uiMode: UiMode | null;
+  plugins: PluginPreview[];
+}
+
+export interface PluginPreview {
+  id: string;
+  vpnNames: string[];
+  /** Already on this machine; otherwise import installs it. */
+  installed: boolean;
+}
+
+export interface PluginExportChoice {
+  id: string;
+  /** Also its VPNs (shared settings only) and the router rules to them. */
+  includeVpns: boolean;
 }
 
 export interface ExportSections {
@@ -195,6 +212,7 @@ export interface ExportSections {
   knownHosts: boolean;
   /** The file opens protunel in Simple mode on the importing machine. */
   simpleMode: boolean;
+  plugins: PluginExportChoice[];
 }
 
 export interface ImportSections {
@@ -206,6 +224,8 @@ export interface ImportSections {
   overwriteNameConflicts: boolean;
   /** Apply the file's UI mode. */
   uiMode: boolean;
+  /** Install the file's plugins and create its VPNs. */
+  plugins: boolean;
 }
 
 export interface ImportResult {
@@ -214,6 +234,9 @@ export interface ImportResult {
   rulesReplaced: number;
   secretsRestored: number;
   knownHostsAdded: number;
+  pluginsInstalled: string[];
+  pluginErrors: string[];
+  vpnsAdded: number;
 }
 
 export interface CapturedProcess {
@@ -510,4 +533,89 @@ export interface FileTransfer {
   /** The server (`user@host:port`) the job runs against, as when queued; a copy's B is `destEndpoint`. */
   endpoint: string | null;
   destEndpoint: string | null;
+}
+
+/** A VPN connection run by a plugin (`vpn_connections`). */
+export interface VpnConnection {
+  id: string;
+  name: string;
+  pluginId: string;
+  /** The plugin's own settings; never a secret. */
+  config: Record<string, unknown>;
+  group: string | null;
+  /** False until the person adds their own profile or details. */
+  ready: boolean;
+  dnsServers: string[];
+}
+
+export type PromptFieldKind = "password" | "otp" | "text" | "choice";
+
+export interface PromptField {
+  name: string;
+  kind: PromptFieldKind;
+  label: string;
+  options?: { value: string; label: string }[];
+  default?: string;
+  required?: boolean;
+}
+
+/** A plugin asking the person something while connecting. */
+export interface VpnPrompt {
+  vpnId: string;
+  vpnName: string;
+  promptId: string;
+  message: string | null;
+  fields: PromptField[];
+}
+
+export interface VpnConfigField {
+  name: string;
+  target: "config" | "secrets";
+  kind: "text" | "number" | "boolean" | "select" | "password" | "pem";
+  label: string;
+  required?: boolean;
+  placeholder?: string;
+  help?: string;
+  default?: string | number | boolean;
+  options?: { value: string; label: string }[];
+  scope?: "shared" | "personal";
+}
+
+export interface VpnForm {
+  pluginName: string;
+  fields: VpnConfigField[];
+  values: Record<string, unknown>;
+  secretsSet: string[];
+  dnsServers: string[];
+  canImport: boolean;
+}
+
+export interface VpnStatusEvent {
+  vpnId: string;
+  status: TunnelStatus;
+  message: string | null;
+  addresses: string[];
+}
+
+export interface VpnImported {
+  vpn: VpnConnection;
+  rulesAdded: number;
+  warnings: string[];
+}
+
+export interface PluginInfo {
+  id: string;
+  name: string;
+  description: string;
+  installed: string | null;
+  available: string | null;
+  official: boolean;
+  dev: boolean;
+  extensions: string[];
+  importLabel: string | null;
+}
+
+export interface PluginList {
+  plugins: PluginInfo[];
+  libraryError: string | null;
 }

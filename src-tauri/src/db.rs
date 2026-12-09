@@ -151,6 +151,23 @@ const SCHEMA: &str = "
         action TEXT NOT NULL,
         target_tunnel_id TEXT
     );
+    CREATE TABLE IF NOT EXISTS vpn_connections (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        plugin_id TEXT NOT NULL,
+        config TEXT NOT NULL,
+        group_name TEXT,
+        position INTEGER NOT NULL DEFAULT 0,
+        ready INTEGER NOT NULL DEFAULT 1,
+        dns_servers TEXT,
+        networks TEXT
+    );
+    CREATE TABLE IF NOT EXISTS vpn_secrets (
+        vpn_id TEXT PRIMARY KEY,
+        format INTEGER NOT NULL,
+        nonce BLOB NOT NULL,
+        ciphertext BLOB NOT NULL
+    );
 ";
 
 fn migrate(conn: &Connection) {
@@ -167,6 +184,70 @@ fn migrate(conn: &Connection) {
     );
     let _ = conn.execute("ALTER TABLE tunnels ADD COLUMN group_name TEXT", []);
     let _ = conn.execute("ALTER TABLE tunnels ADD COLUMN bookmarks TEXT", []);
+    let _ = conn.execute("ALTER TABLE router_rules ADD COLUMN target_vpn_id TEXT", []);
+    let _ = conn.execute("ALTER TABLE vpn_connections ADD COLUMN ready INTEGER NOT NULL DEFAULT 1", []);
+    let _ = conn.execute("ALTER TABLE vpn_connections ADD COLUMN dns_servers TEXT", []);
+    let _ = conn.execute("ALTER TABLE vpn_connections ADD COLUMN networks TEXT", []);
+}
+
+/// One `vpn_secrets` row: AES-256-GCM ciphertext of a VPN's secret map.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VpnSecretBlob {
+    pub format: i64,
+    pub nonce: Vec<u8>,
+    pub ciphertext: Vec<u8>,
+}
+
+/// A VPN connection run by a plugin (`vpn/`). Not a tunnel: no SSH host, no
+/// host key, no forwards. Its secrets live in `vpn_secrets` (`vpn_secrets.rs`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VpnConnection {
+    pub id: Uuid,
+    pub name: String,
+    pub plugin_id: String,
+    /// The plugin's config object from `--parse`, never any secret.
+    pub config: serde_json::Value,
+    #[serde(default)]
+    pub group: Option<String>,
+    /// False for a VPN made from an administrator's export until the person
+    /// adds their own part (profile, account): it cannot connect before.
+    #[serde(default = "crate::db::yes")]
+    pub ready: bool,
+    /// Name servers typed by the user. Empty: use the ones the VPN pushes.
+    #[serde(default)]
+    pub dns_servers: Vec<String>,
+    /// The networks the server put this VPN on, as of its last connect
+    /// ("10.20.0.0/24"). Written only by the VPN session, never by edits.
+    #[serde(default)]
+    pub networks: Vec<String>,
+}
+
+pub(crate) fn yes() -> bool {
+    true
+}
+
+const VPN_COLUMNS: &str = "id, name, plugin_id, config, group_name, ready, dns_servers, networks";
+
+fn row_to_vpn(row: &rusqlite::Row) -> rusqlite::Result<VpnConnection> {
+    let id: String = row.get(0)?;
+    let config: String = row.get(3)?;
+    Ok(VpnConnection {
+        id: Uuid::parse_str(&id).unwrap_or_else(|_| Uuid::nil()),
+        name: row.get(1)?,
+        plugin_id: row.get(2)?,
+        config: serde_json::from_str(&config).unwrap_or(serde_json::Value::Null),
+        group: row.get(4)?,
+        ready: row.get(5)?,
+        dns_servers: row
+            .get::<_, Option<String>>(6)?
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default(),
+        networks: row
+            .get::<_, Option<String>>(7)?
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default(),
+    })
 }
 
 const FORWARD_COLUMNS: &str = "id, tunnel_id, remote_host, remote_port, local_port";
@@ -184,13 +265,14 @@ fn row_to_forward(row: &rusqlite::Row) -> rusqlite::Result<PortForward> {
 }
 
 const RULE_COLUMNS: &str =
-    "id, position, enabled, kind, pattern, port, action, target_tunnel_id";
+    "id, position, enabled, kind, pattern, port, action, target_tunnel_id, target_vpn_id";
 
 fn row_to_rule(row: &rusqlite::Row) -> rusqlite::Result<RouterRule> {
     let id: String = row.get(0)?;
     let kind: String = row.get(3)?;
     let action: String = row.get(6)?;
     let target_tunnel_id: Option<String> = row.get(7)?;
+    let target_vpn_id: Option<String> = row.get(8)?;
     Ok(RouterRule {
         id: Uuid::parse_str(&id).unwrap_or_else(|_| Uuid::nil()),
         position: row.get(1)?,
@@ -200,6 +282,7 @@ fn row_to_rule(row: &rusqlite::Row) -> rusqlite::Result<RouterRule> {
         port: row.get(5)?,
         action: RuleAction::from_str(&action),
         target_tunnel_id: target_tunnel_id.and_then(|s| Uuid::parse_str(&s).ok()),
+        target_vpn_id: target_vpn_id.and_then(|s| Uuid::parse_str(&s).ok()),
     })
 }
 
@@ -393,6 +476,43 @@ impl Db {
         tx.commit()
     }
 
+    /// Encrypted VPN secret map (`vpn_secrets.rs`). The row holds ciphertext
+    /// only; its key lives in the OS vault.
+    pub fn put_vpn_secret_blob(&self, vpn_id: Uuid, blob: &VpnSecretBlob) -> rusqlite::Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO vpn_secrets (vpn_id, format, nonce, ciphertext) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(vpn_id) DO UPDATE SET format = ?2, nonce = ?3, ciphertext = ?4",
+            params![vpn_id.to_string(), blob.format, blob.nonce, blob.ciphertext],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_vpn_secret_blob(&self, vpn_id: Uuid) -> rusqlite::Result<Option<VpnSecretBlob>> {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row(
+            "SELECT format, nonce, ciphertext FROM vpn_secrets WHERE vpn_id = ?1",
+            params![vpn_id.to_string()],
+            |row| {
+                Ok(VpnSecretBlob {
+                    format: row.get(0)?,
+                    nonce: row.get(1)?,
+                    ciphertext: row.get(2)?,
+                })
+            },
+        )
+        .optional()
+    }
+
+    pub fn delete_vpn_secret_blob(&self, vpn_id: Uuid) -> rusqlite::Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM vpn_secrets WHERE vpn_id = ?1",
+            params![vpn_id.to_string()],
+        )?;
+        Ok(())
+    }
+
     pub fn delete(&self, id: Uuid) -> rusqlite::Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
@@ -456,8 +576,8 @@ impl Db {
     pub fn insert_router_rule(&self, r: &RouterRule) -> rusqlite::Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
-            "INSERT INTO router_rules (id, position, enabled, kind, pattern, port, action, target_tunnel_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO router_rules (id, position, enabled, kind, pattern, port, action, target_tunnel_id, target_vpn_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 r.id.to_string(),
                 r.position,
@@ -467,6 +587,7 @@ impl Db {
                 r.port,
                 r.action.as_str(),
                 r.target_tunnel_id.map(|id| id.to_string()),
+                r.target_vpn_id.map(|id| id.to_string()),
             ],
         )?;
         Ok(())
@@ -477,7 +598,7 @@ impl Db {
     pub fn update_router_rule(&self, r: &RouterRule) -> rusqlite::Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
-            "UPDATE router_rules SET enabled=?2, kind=?3, pattern=?4, port=?5, action=?6, target_tunnel_id=?7
+            "UPDATE router_rules SET enabled=?2, kind=?3, pattern=?4, port=?5, action=?6, target_tunnel_id=?7, target_vpn_id=?8
              WHERE id=?1",
             params![
                 r.id.to_string(),
@@ -487,6 +608,7 @@ impl Db {
                 r.port,
                 r.action.as_str(),
                 r.target_tunnel_id.map(|id| id.to_string()),
+                r.target_vpn_id.map(|id| id.to_string()),
             ],
         )?;
         Ok(())
@@ -531,8 +653,8 @@ impl Db {
         tx.execute("DELETE FROM router_rules", [])?;
         for (position, r) in rules.iter().enumerate() {
             tx.execute(
-                "INSERT INTO router_rules (id, position, enabled, kind, pattern, port, action, target_tunnel_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                "INSERT INTO router_rules (id, position, enabled, kind, pattern, port, action, target_tunnel_id, target_vpn_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 params![
                     r.id.to_string(),
                     position as i64,
@@ -542,6 +664,7 @@ impl Db {
                     r.port,
                     r.action.as_str(),
                     r.target_tunnel_id.map(|id| id.to_string()),
+                    r.target_vpn_id.map(|id| id.to_string()),
                 ],
             )?;
         }
@@ -573,6 +696,84 @@ impl Db {
                 ],
             )?;
         }
+        tx.commit()
+    }
+
+    pub fn list_vpns(&self) -> rusqlite::Result<Vec<VpnConnection>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {VPN_COLUMNS} FROM vpn_connections ORDER BY position, name"
+        ))?;
+        let vpns = stmt.query_map([], row_to_vpn)?.collect::<rusqlite::Result<_>>()?;
+        Ok(vpns)
+    }
+
+    pub fn get_vpn(&self, id: Uuid) -> rusqlite::Result<Option<VpnConnection>> {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row(
+            &format!("SELECT {VPN_COLUMNS} FROM vpn_connections WHERE id = ?1"),
+            params![id.to_string()],
+            row_to_vpn,
+        )
+        .optional()
+    }
+
+    /// Appends at the end of the display order.
+    pub fn insert_vpn(&self, v: &VpnConnection) -> rusqlite::Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO vpn_connections (id, name, plugin_id, config, group_name, ready, dns_servers, position)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT COALESCE(MAX(position), -1) + 1 FROM vpn_connections))",
+            params![
+                v.id.to_string(),
+                v.name,
+                v.plugin_id,
+                v.config.to_string(),
+                clean_group(v.group.clone()),
+                v.ready,
+                serde_json::to_string(&v.dns_servers).unwrap_or_default(),
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Everything but the position.
+    /// Records the networks a VPN was last put on (see `VpnConnection::networks`).
+    pub fn set_vpn_networks(&self, id: Uuid, networks: &[String]) -> rusqlite::Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE vpn_connections SET networks = ?2 WHERE id = ?1",
+            params![id.to_string(), serde_json::to_string(networks).unwrap_or_default()],
+        )?;
+        Ok(())
+    }
+
+    pub fn update_vpn(&self, v: &VpnConnection) -> rusqlite::Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE vpn_connections SET name = ?2, config = ?3, group_name = ?4, ready = ?5, dns_servers = ?6 WHERE id = ?1",
+            params![
+                v.id.to_string(),
+                v.name,
+                v.config.to_string(),
+                clean_group(v.group.clone()),
+                v.ready,
+                serde_json::to_string(&v.dns_servers).unwrap_or_default(),
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Deletes the VPN and disables the rules that routed to it, in one
+    /// transaction, so no rule is left pointing at nothing.
+    pub fn delete_vpn(&self, id: Uuid) -> rusqlite::Result<()> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM vpn_connections WHERE id = ?1", params![id.to_string()])?;
+        tx.execute(
+            "UPDATE router_rules SET enabled = 0, target_vpn_id = NULL WHERE target_vpn_id = ?1",
+            params![id.to_string()],
+        )?;
         tx.commit()
     }
 

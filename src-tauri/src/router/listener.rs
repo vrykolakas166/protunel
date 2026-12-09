@@ -154,7 +154,7 @@ async fn route(app: &AppHandle, state: &AppState, stream: TcpStream) -> anyhow::
         TargetAddr::Ip(addr) => Target::Ip(addr.ip(), addr.port()),
         TargetAddr::Domain(host, port) => Target::Domain(host.clone(), *port),
     };
-    let outcome = state.router.evaluate(&target).await;
+    let outcome = state.router.evaluate(&target, &state.vpns, &state.db).await;
 
     let mut decision = RoutingDecision {
         at: now_secs(),
@@ -163,6 +163,7 @@ async fn route(app: &AppHandle, state: &AppState, stream: TcpStream) -> anyhow::
         rule_id: outcome.rule_id,
         action: outcome.action,
         target_tunnel_id: outcome.target_tunnel_id,
+        target_vpn_id: outcome.target_vpn_id,
         outcome: "ok".to_string(),
     };
 
@@ -178,6 +179,10 @@ async fn route(app: &AppHandle, state: &AppState, stream: TcpStream) -> anyhow::
         RuleAction::Tunnel => match outcome.target_tunnel_id {
             Some(tunnel_id) => serve_via_tunnel(app, state, proto, tunnel_id, &host, port).await,
             None => Err(anyhow::anyhow!("rule routes to a tunnel but names none")),
+        },
+        RuleAction::Vpn => match outcome.target_vpn_id {
+            Some(vpn_id) => serve_via_vpn(app, state, proto, vpn_id, &target_addr).await,
+            None => Err(anyhow::anyhow!("rule routes to a VPN but names none")),
         },
     };
 
@@ -258,6 +263,59 @@ async fn serve_via_tunnel(
     let client = CountingStream::new(client, state.router.bytes_up.clone());
     let remote = CountingStream::new(channel.into_stream(), state.router.bytes_down.clone());
     pipe_streams(client, remote, tunnel_up, tunnel_down).await
+}
+
+/// Dials through a VPN plugin's userspace network stack, connecting the VPN on
+/// demand. The stack only carries IP packets, so a hostname is resolved here:
+/// by the VPN's name servers (through the VPN), else by the OS.
+async fn serve_via_vpn(
+    app: &AppHandle,
+    state: &AppState,
+    proto: Socks5ServerProtocol<TcpStream, fast_socks5::server::states::CommandRead>,
+    vpn_id: Uuid,
+    target: &TargetAddr,
+) -> anyhow::Result<()> {
+    let stack = match crate::vpn::ensure_stack(app, &state.vpns, vpn_id).await {
+        Ok(stack) => stack,
+        Err(e) => {
+            proto.reply_error(&ReplyError::HostUnreachable).await?;
+            return Err(anyhow::anyhow!(e));
+        }
+    };
+    let addr = match target {
+        TargetAddr::Ip(addr) => Some(*addr),
+        // The VPN's own name servers first: an internal name may also exist,
+        // differently, in public DNS. Then the OS resolver.
+        TargetAddr::Domain(host, port) => match state.vpns.resolve(&state.db, host, Some(vpn_id)).await {
+            Some(ip) => Some(std::net::SocketAddr::new(ip, *port)),
+            None => tokio::net::lookup_host((host.as_str(), *port))
+                .await
+                .ok()
+                .and_then(|mut addrs| addrs.find(|a| a.is_ipv4())),
+        },
+    };
+    let Some(addr) = addr else {
+        proto.reply_error(&ReplyError::HostUnreachable).await?;
+        return Err(anyhow::anyhow!("cannot resolve the name for the VPN"));
+    };
+    let remote = match stack.connect_tcp(addr, protunel_netstack::TcpOptions::default()).await {
+        Ok(remote) => remote,
+        Err(e) => {
+            let reply = if e.kind() == std::io::ErrorKind::ConnectionRefused {
+                ReplyError::ConnectionRefused
+            } else {
+                ReplyError::HostUnreachable
+            };
+            proto.reply_error(&reply).await?;
+            return Err(e.into());
+        }
+    };
+    let local_bind = std::net::SocketAddr::from(([127, 0, 0, 1], 0));
+    let client = proto.reply_success(local_bind).await?;
+    let counters = state.vpns.counters(vpn_id);
+    let client = CountingStream::new(client, state.router.bytes_up.clone());
+    let remote = CountingStream::new(remote, state.router.bytes_down.clone());
+    pipe_streams(client, remote, counters.up.clone(), counters.down.clone()).await
 }
 
 /// Returns a live authenticated session for `tunnel_id`, connecting the tunnel

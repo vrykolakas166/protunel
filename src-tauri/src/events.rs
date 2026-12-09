@@ -23,6 +23,31 @@ pub struct StatusEvent {
 
 pub const STATUS_EVENT: &str = "tunnel-status";
 
+/// A VPN connection's state (`vpn/`). Same phases as a tunnel.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VpnStatusEvent {
+    pub vpn_id: Uuid,
+    pub status: TunnelStatus,
+    pub message: Option<String>,
+    /// Interface addresses the server assigned, once connected.
+    pub addresses: Vec<String>,
+}
+
+pub const VPN_STATUS_EVENT: &str = "vpn-status";
+/// VPNs or installed plugins changed; reload the list.
+pub const VPNS_CHANGED_EVENT: &str = "vpns-changed";
+/// A VPN plugin asks the person something (`vpn::VpnPrompt`).
+pub const VPN_PROMPT_EVENT: &str = "vpn-prompt";
+/// That question is gone (answered, cancelled, or the VPN stopped).
+pub const VPN_PROMPT_CLOSED_EVENT: &str = "vpn-prompt-closed";
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VpnPromptClosed {
+    pub vpn_id: Uuid,
+}
+
 /// A file transfer queued, progressed or finished (`ssh::sftp::Transfer`).
 pub const FILE_TRANSFER_EVENT: &str = "file-transfer";
 /// A finished transfer row left the list (its retry replaced it); payload: the id.

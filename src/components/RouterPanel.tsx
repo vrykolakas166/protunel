@@ -20,6 +20,7 @@ import type {
   RuleAction,
   RuleKind,
   Tunnel,
+  VpnConnection,
 } from "../types";
 import type { RouterRuntimeState } from "../hooks/useRouterEvents";
 import { Modal } from "./Modal";
@@ -55,6 +56,7 @@ const ACTION_CHIP: Record<RuleAction, string> = {
   tunnel: "bg-accent/12 text-accent",
   direct: "bg-slate/15 text-muted",
   block: "bg-coral/12 text-coral",
+  vpn: "bg-accent/12 text-accent",
 };
 
 const badge = "whitespace-nowrap rounded bg-surface-hover px-1.5 py-px font-sans text-[10px] text-muted";
@@ -87,12 +89,14 @@ const EMPTY_RULE: RouterRuleInput = {
   port: null,
   action: "tunnel",
   targetTunnelId: null,
+  targetVpnId: null,
 };
 
 export type RouterTab = "rules" | "log" | "settings";
 
 interface Props {
   tunnels: Tunnel[];
+  vpns: VpnConnection[];
   runtime: RouterRuntimeState;
   /** The tab to show; the tour moves it as it walks the panel. */
   tab?: RouterTab;
@@ -137,7 +141,8 @@ function Segmented<T extends string>({
   );
 }
 
-export function RouterPanel({ tunnels, runtime, tab: requestedTab = "rules", onClose }: Props) {
+export function RouterPanel({ tunnels,
+  vpns, runtime, tab: requestedTab = "rules", onClose }: Props) {
   const { t } = useTranslation("routerPanel");
   const { t: tc } = useTranslation("common");
   const [config, setConfig] = useState<RouterConfig | null>(null);
@@ -155,6 +160,18 @@ export function RouterPanel({ tunnels, runtime, tab: requestedTab = "rules", onC
     const byId = new Map(tunnels.map((tun) => [tun.id, tun.name]));
     return (id: string | null) => (id ? (byId.get(id) ?? t("deletedTunnel")) : "—");
   }, [tunnels, t]);
+  /** What a chip names after the action: the tunnel or VPN it routes to. */
+  const targetLabel = useMemo(() => {
+    const vpnById = new Map(vpns.map((v) => [v.id, v.name]));
+    return (r: { action: RuleAction; targetTunnelId: string | null; targetVpnId?: string | null }) =>
+      r.action === "tunnel"
+        ? tunnelName(r.targetTunnelId)
+        : r.action === "vpn"
+          ? r.targetVpnId
+            ? (vpnById.get(r.targetVpnId) ?? t("deletedVpn"))
+            : "—"
+          : null;
+  }, [vpns, tunnelName, t]);
 
   const refreshRules = async () => setRules(await listRouterRules());
 
@@ -196,6 +213,7 @@ export function RouterPanel({ tunnels, runtime, tab: requestedTab = "rules", onC
         ...draft,
         pattern: draft.kind === "all" ? "" : draft.pattern.trim(),
         targetTunnelId: draft.action === "tunnel" ? draft.targetTunnelId : null,
+        targetVpnId: draft.action === "vpn" ? draft.targetVpnId : null,
       };
       if (editing) await updateRouterRule(editing.id, input);
       else await addRouterRule(input);
@@ -229,6 +247,7 @@ export function RouterPanel({ tunnels, runtime, tab: requestedTab = "rules", onC
     port: rule.port,
     action: rule.action,
     targetTunnelId: rule.targetTunnelId,
+    targetVpnId: rule.targetVpnId,
   });
 
   const move = (index: number, delta: number) => {
@@ -256,6 +275,25 @@ export function RouterPanel({ tunnels, runtime, tab: requestedTab = "rules", onC
     { value: "direct", label: t("ruleAction.direct") },
     { value: "block", label: t("ruleAction.block") },
   ];
+  // Rules may route to a VPN; the default action may not (the backend has no
+  // default VPN), so it keeps the three above.
+  const ruleActions: { value: RuleAction; label: string }[] =
+    vpns.length > 0 || draft.action === "vpn" ? [...actions, { value: "vpn", label: t("ruleAction.vpn") }] : actions;
+  const vpnSelect = (value: string | null, onChange: (id: string | null) => void) => (
+    <select
+      className={`${selectBase} min-w-40 max-w-full`}
+      value={value ?? ""}
+      required
+      onChange={(e) => onChange(e.target.value || null)}
+    >
+      <option value="">{t("ruleForm.vpnPlaceholder")}</option>
+      {vpns.map((v) => (
+        <option key={v.id} value={v.id}>
+          {v.name}
+        </option>
+      ))}
+    </select>
+  );
   const tunnelSelect = (value: string | null, onChange: (id: string | null) => void, disabled?: boolean) => (
     <select
       className={`${selectBase} min-w-40 max-w-full`}
@@ -368,7 +406,7 @@ export function RouterPanel({ tunnels, runtime, tab: requestedTab = "rules", onC
             <RuleTable
               rules={rules}
               busy={busy}
-              tunnelName={tunnelName}
+              targetLabel={targetLabel}
               onMove={move}
               onToggle={(rule) =>
                 mutateRule(() => updateRouterRule(rule.id, { ...toRuleInput(rule), enabled: !rule.enabled }))
@@ -430,11 +468,12 @@ export function RouterPanel({ tunnels, runtime, tab: requestedTab = "rules", onC
                   <Segmented
                     label={t("ruleForm.sendLabel")}
                     value={draft.action}
-                    options={actions}
+                    options={ruleActions}
                     onChange={(action) => setDraft({ ...draft, action })}
                   />
                   {draft.action === "tunnel" &&
                     tunnelSelect(draft.targetTunnelId, (id) => setDraft({ ...draft, targetTunnelId: id }))}
+                  {draft.action === "vpn" && vpnSelect(draft.targetVpnId, (id) => setDraft({ ...draft, targetVpnId: id }))}
                 </div>
               </div>
               <div className="flex justify-end gap-2">
@@ -464,7 +503,7 @@ export function RouterPanel({ tunnels, runtime, tab: requestedTab = "rules", onC
 
         {tab === "log" && (
           <div data-tour="router-log">
-            <DecisionLog decisions={decisions} tunnelName={tunnelName} />
+            <DecisionLog decisions={decisions} targetLabel={targetLabel} />
           </div>
         )}
 
@@ -578,7 +617,7 @@ export function RouterPanel({ tunnels, runtime, tab: requestedTab = "rules", onC
 function RuleTable({
   rules,
   busy,
-  tunnelName,
+  targetLabel,
   onMove,
   onToggle,
   onEdit,
@@ -586,7 +625,7 @@ function RuleTable({
 }: {
   rules: RouterRule[];
   busy: boolean;
-  tunnelName: (id: string | null) => string;
+  targetLabel: (r: { action: RuleAction; targetTunnelId: string | null; targetVpnId?: string | null }) => string | null;
   onMove: (index: number, delta: number) => void;
   onToggle: (rule: RouterRule) => void;
   onEdit: (rule: RouterRule) => void;
@@ -651,7 +690,7 @@ function RuleTable({
             <span className="order-3 flex min-w-0 basis-full flex-wrap items-center gap-1.5 pl-12 @xl:order-2 @xl:max-w-[50%] @xl:basis-auto @xl:pl-0">
               <span className={badge}>{t(`ruleKind.${rule.kind}`)}</span>
               <span className={`${badge} font-mono`}>{rule.port ? `:${rule.port}` : t("ruleTable.anyPort")}</span>
-              <ActionChip action={rule.action} target={rule.action === "tunnel" ? tunnelName(rule.targetTunnelId) : null} />
+              <ActionChip action={rule.action} target={targetLabel(rule)} />
             </span>
             <span className="order-2 flex shrink-0 items-center @xl:order-3">
               <button
@@ -703,10 +742,10 @@ const DECISION_PAGE = 25;
 
 function DecisionLog({
   decisions,
-  tunnelName,
+  targetLabel,
 }: {
   decisions: RoutingDecision[];
-  tunnelName: (id: string | null) => string;
+  targetLabel: (r: { action: RuleAction; targetTunnelId: string | null; targetVpnId?: string | null }) => string | null;
 }) {
   const { t } = useTranslation("routerPanel");
   // Held independently of `decisions` so the 2s poll refreshing the data does
@@ -739,7 +778,7 @@ function DecisionLog({
                 {d.host}:{d.port}
               </span>
               <span className="flex min-w-0 basis-full flex-wrap items-center gap-1.5 pl-18 @xl:max-w-[50%] @xl:basis-auto @xl:pl-0">
-                <ActionChip action={d.action} target={d.action === "tunnel" ? tunnelName(d.targetTunnelId) : null} />
+                <ActionChip action={d.action} target={targetLabel(d)} />
                 <span className={`break-all ${d.outcome === "ok" ? "text-muted" : "text-coral"}`}>{d.outcome}</span>
               </span>
             </div>

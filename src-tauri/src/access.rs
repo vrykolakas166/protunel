@@ -42,6 +42,23 @@ fn routed_tunnels(state: &AppState) -> Vec<Uuid> {
     ids
 }
 
+/// VPNs that enabled rules route to. Started up front, not only on the first
+/// request: a VPN takes a few seconds to come up, and a browser that sees the
+/// first request fail may stop using the proxy for a while.
+pub fn connect_routed_vpns(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let mut seen = HashSet::new();
+    // One still waiting for the person's profile stays off until they add it.
+    let ready: HashSet<_> = state.db.list_vpns().unwrap_or_default().into_iter().filter(|v| v.ready).map(|v| v.id).collect();
+    for rule in state.db.list_router_rules().unwrap_or_default() {
+        if let (true, RuleAction::Vpn, Some(id)) = (rule.enabled, rule.action, rule.target_vpn_id) {
+            if ready.contains(&id) && seen.insert(id) {
+                crate::vpn::connect(app, &state.vpns, id);
+            }
+        }
+    }
+}
+
 /// Connects the routed tunnels one by one, in the background. Errors show up
 /// on each tunnel's row through the usual status events.
 pub fn connect_routed(app: &AppHandle) {
@@ -80,6 +97,7 @@ pub async fn set(app: &AppHandle, on: bool) -> Result<(), String> {
         for tunnel in state.db.list().map_err(|e| e.to_string())? {
             state.stop(tunnel.id);
         }
+        state.vpns.stop_all();
     }
     crate::tray::rebuild_menu(app);
     Ok(())

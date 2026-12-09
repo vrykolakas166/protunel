@@ -1,0 +1,390 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://protunel.dev/schemas/v1/plugin-manifest.schema.json",
+  "title": "protunel VPN Plugin Manifest (plugin.json)",
+  "description": "Manifest schema for bundled, signed third-party (.ptplugin), and developer-mode protunel VPN plugins.",
+  "type": "object",
+  "required": [
+    "manifestVersion",
+    "id",
+    "name",
+    "version",
+    "description",
+    "author",
+    "license",
+    "protocol",
+    "executables",
+    "features"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "manifestVersion": {
+      "type": "integer",
+      "const": 1,
+      "description": "Manifest format revision."
+    },
+    "id": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Unique plugin identifier. Must match hello.id."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "description": "Human-readable plugin display name."
+    },
+    "version": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 64,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(\\.(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*))?(\\+([0-9a-zA-Z-]+(\\.[0-9a-zA-Z-]+)*))?$",
+      "description": "Semantic Version 2.0.0 string. Must match hello.version."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240,
+      "description": "Short summary of the VPN protocol supported by this plugin."
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "Plugin author or organization."
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "SPDX license identifier or expression."
+    },
+    "homepage": {
+      "type": "string",
+      "format": "uri",
+      "maxLength": 512,
+      "pattern": "^https://",
+      "description": "Optional HTTPS project or documentation URL."
+    },
+    "protocol": {
+      "type": "object",
+      "required": [
+        "min",
+        "max"
+      ],
+      "additionalProperties": false,
+      "description": "Supported protunel plugin protocol version range (max must be >= min).",
+      "properties": {
+        "min": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "executables": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "description": "Relative forward-slash executable paths per target platform inside the plugin folder.",
+      "properties": {
+        "linux-x86_64": {
+          "$ref": "#/$defs/RelativeExecutablePath"
+        },
+        "windows-x86_64": {
+          "$ref": "#/$defs/RelativeExecutablePath"
+        },
+        "linux-aarch64": {
+          "$ref": "#/$defs/RelativeExecutablePath"
+        },
+        "windows-aarch64": {
+          "$ref": "#/$defs/RelativeExecutablePath"
+        }
+      }
+    },
+    "features": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/Feature"
+      },
+      "description": "Protocol capabilities supported by the plugin."
+    },
+    "import": {
+      "$ref": "#/$defs/ImportSpec"
+    },
+    "configFields": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/ManifestConfigField"
+      },
+      "description": "Optional declarative connection form fields for creating or editing VPN connections in the UI."
+    },
+    "signing": {
+      "type": "object",
+      "required": [
+        "minisignPublicKey"
+      ],
+      "additionalProperties": false,
+      "description": "Cryptographic signing metadata for third-party .ptplugin packages.",
+      "properties": {
+        "minisignPublicKey": {
+          "type": "string",
+          "pattern": "^RW[A-Za-z0-9+/]{52}={0,2}$",
+          "description": "Base64 minisign public key line (starting with RW), pinned on initial install."
+        }
+      }
+    },
+    "parser": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Executables run for --parse, by platform. Falls back to executables when absent or missing the current platform.",
+      "properties": {
+        "linux-x86_64": {
+          "$ref": "#/$defs/RelativeExecutablePath"
+        },
+        "windows-x86_64": {
+          "$ref": "#/$defs/RelativeExecutablePath"
+        },
+        "linux-aarch64": {
+          "$ref": "#/$defs/RelativeExecutablePath"
+        },
+        "windows-aarch64": {
+          "$ref": "#/$defs/RelativeExecutablePath"
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "features": {
+        "contains": {
+          "const": "parse"
+        }
+      }
+    },
+    "required": [
+      "features"
+    ]
+  },
+  "then": {
+    "required": [
+      "import"
+    ]
+  },
+  "$defs": {
+    "RelativeExecutablePath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*\\\\)(?!.*//)[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$",
+      "description": "Relative POSIX-style path inside the plugin directory without '..', backslashes, or empty segments."
+    },
+    "Feature": {
+      "type": "string",
+      "enum": [
+        "ipv6",
+        "session-token",
+        "webview-auth",
+        "parse"
+      ]
+    },
+    "ImportSpec": {
+      "type": "object",
+      "required": [
+        "extensions",
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "extensions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^\\.[a-z0-9]{1,16}$"
+          },
+          "description": "Lowercase file extensions handled by `<plugin> --parse <file>`."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Human-readable file dialog filter label."
+        }
+      }
+    },
+    "ChoiceOption": {
+      "type": "object",
+      "required": [
+        "value",
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      }
+    },
+    "ManifestConfigField": {
+      "type": "object",
+      "required": [
+        "name",
+        "target",
+        "kind",
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
+        },
+        "target": {
+          "type": "string",
+          "enum": [
+            "config",
+            "secrets"
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "text",
+            "number",
+            "boolean",
+            "select",
+            "password",
+            "pem"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        },
+        "placeholder": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "help": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "default": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/ChoiceOption"
+          }
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "shared",
+            "personal"
+          ],
+          "default": "personal",
+          "description": "Whether an administrator's config export carries this field. Secrets are always personal."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "select"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "options"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "options"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "target": {
+                "const": "secrets"
+              }
+            },
+            "required": [
+              "target"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "default"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "password",
+                  "pem"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "const": "secrets"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

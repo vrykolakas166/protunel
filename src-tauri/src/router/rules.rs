@@ -40,13 +40,15 @@ impl RuleKind {
 }
 
 /// Where a matched connection goes. `Direct` dials from this machine, bypassing
-/// every tunnel; `Block` refuses the connection outright.
+/// every tunnel; `Vpn` dials through a VPN plugin's userspace network stack;
+/// `Block` refuses the connection outright.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum RuleAction {
     Tunnel,
     Direct,
     Block,
+    Vpn,
 }
 
 impl RuleAction {
@@ -55,6 +57,7 @@ impl RuleAction {
             RuleAction::Tunnel => "tunnel",
             RuleAction::Direct => "direct",
             RuleAction::Block => "block",
+            RuleAction::Vpn => "vpn",
         }
     }
 
@@ -62,6 +65,7 @@ impl RuleAction {
         match s {
             "tunnel" => RuleAction::Tunnel,
             "block" => RuleAction::Block,
+            "vpn" => RuleAction::Vpn,
             _ => RuleAction::Direct,
         }
     }
@@ -80,6 +84,8 @@ pub struct RouterRule {
     pub port: Option<u16>,
     pub action: RuleAction,
     pub target_tunnel_id: Option<Uuid>,
+    #[serde(default)]
+    pub target_vpn_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -95,6 +101,8 @@ pub struct RouterRuleInput {
     pub action: RuleAction,
     #[serde(default)]
     pub target_tunnel_id: Option<Uuid>,
+    #[serde(default)]
+    pub target_vpn_id: Option<Uuid>,
 }
 
 fn default_true() -> bool {
@@ -146,6 +154,7 @@ pub struct MatchOutcome {
     pub rule_id: Option<Uuid>,
     pub action: RuleAction,
     pub target_tunnel_id: Option<Uuid>,
+    pub target_vpn_id: Option<Uuid>,
 }
 
 /// Rejects a pattern the matcher could never use, so a typo surfaces in the rule
@@ -170,6 +179,9 @@ pub fn validate(input: &RouterRuleInput) -> Result<(), String> {
 
     if input.action == RuleAction::Tunnel && input.target_tunnel_id.is_none() {
         return Err("a rule routing to a tunnel must name one".to_string());
+    }
+    if input.action == RuleAction::Vpn && input.target_vpn_id.is_none() {
+        return Err("a rule routing to a VPN must name one".to_string());
     }
     Ok(())
 }
@@ -243,13 +255,21 @@ fn wildcard_to_regex(pattern: &str) -> String {
 /// `resolve_for_ip_rules` is on, the hostname is resolved locally *once* and the
 /// result reused for every later CIDR rule in the same connection; when it is
 /// off, CIDR rules simply never match hostname targets.
-pub async fn match_target(
+/// `fallback` resolves a name the OS resolver does not know (a VPN's own name
+/// servers); it runs at most once, only after the OS lookup came back empty.
+pub async fn match_target<F, Fut>(
     rules: &[CompiledRule],
     target: &Target,
     default_action: RuleAction,
     default_tunnel_id: Option<Uuid>,
     resolve_for_ip_rules: bool,
-) -> MatchOutcome {
+    fallback: F,
+) -> MatchOutcome
+where
+    F: FnOnce(String) -> Fut,
+    Fut: std::future::Future<Output = Option<IpAddr>>,
+{
+    let mut fallback = Some(fallback);
     let host_text = target.host_text();
     let port = target.port();
     // `None` = not looked up yet, `Some(None)` = looked up and got nothing.
@@ -274,7 +294,13 @@ pub async fn match_target(
             Matcher::Cidr(net) => {
                 if resolved.is_none() {
                     resolved = Some(if resolve_for_ip_rules {
-                        resolve_first(&host_text, port).await
+                        match resolve_first(&host_text, port).await {
+                            Some(ip) => Some(ip),
+                            None => match fallback.take() {
+                                Some(f) => f(host_text.to_string()).await,
+                                None => None,
+                            },
+                        }
                     } else {
                         None
                     });
@@ -290,6 +316,7 @@ pub async fn match_target(
                 rule_id: Some(compiled.rule.id),
                 action: compiled.rule.action,
                 target_tunnel_id: compiled.rule.target_tunnel_id,
+                target_vpn_id: compiled.rule.target_vpn_id,
             };
         }
     }
@@ -298,6 +325,7 @@ pub async fn match_target(
         rule_id: None,
         action: default_action,
         target_tunnel_id: default_tunnel_id,
+        target_vpn_id: None,
     }
 }
 
@@ -323,6 +351,7 @@ mod tests {
             port: None,
             action,
             target_tunnel_id: None,
+            target_vpn_id: None,
         }
     }
 
@@ -330,7 +359,7 @@ mod tests {
         let (compiled, errors) = compile_all(rules);
         assert!(errors.is_empty(), "{errors:?}");
         // Resolution off keeps the test hermetic — no DNS from the test suite.
-        match_target(&compiled, &target, RuleAction::Direct, None, false)
+        match_target(&compiled, &target, RuleAction::Direct, None, false, |_| async { None })
             .await
             .action
     }
@@ -431,6 +460,7 @@ mod tests {
             port: None,
             action: RuleAction::Direct,
             target_tunnel_id: None,
+            target_vpn_id: None,
         };
         assert!(validate(&bad_regex).is_err());
 
@@ -448,6 +478,14 @@ mod tests {
             ..bad_regex.clone()
         };
         assert!(validate(&targetless).is_err());
+
+        let vpnless = RouterRuleInput {
+            kind: RuleKind::All,
+            pattern: String::new(),
+            action: RuleAction::Vpn,
+            ..bad_regex.clone()
+        };
+        assert!(validate(&vpnless).is_err());
 
         let ok = RouterRuleInput {
             kind: RuleKind::HostWildcard,

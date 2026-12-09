@@ -37,6 +37,8 @@ pub struct RoutingDecision {
     pub rule_id: Option<Uuid>,
     pub action: RuleAction,
     pub target_tunnel_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_vpn_id: Option<Uuid>,
     /// `"ok"`, or why the connection could not be served.
     pub outcome: String,
 }
@@ -104,20 +106,47 @@ impl RouterState {
 
     /// Runs the matcher without opening any connection — backs the panel's
     /// "test a hostname" box.
-    pub async fn evaluate(&self, target: &rules::Target) -> MatchOutcome {
+    /// `vpns`/`db` let an IP rule match a name only a VPN's name servers know.
+    pub async fn evaluate(
+        &self,
+        target: &rules::Target,
+        vpns: &crate::vpn::VpnState,
+        db: &crate::db::Db,
+    ) -> MatchOutcome {
         let config = self.config();
         let rules = self.rules();
-        rules::match_target(
+        let outcome = rules::match_target(
             &rules,
             target,
             config.default_action,
             config.default_tunnel_id,
             config.resolve_for_ip_rules,
+            |host| async move { vpns.resolve(db, &host, None).await },
         )
-        .await
+        .await;
+        // No rule matched: an address on a VPN's own network (the one its
+        // server put it on) can only be reached through that VPN.
+        if let (None, rules::Target::Ip(ip, _)) = (outcome.rule_id, target) {
+            if let Some(vpn_id) = crate::vpn::own_network_vpn(db, *ip) {
+                return MatchOutcome {
+                    rule_id: None,
+                    action: RuleAction::Vpn,
+                    target_tunnel_id: None,
+                    target_vpn_id: Some(vpn_id),
+                };
+            }
+        }
+        outcome
     }
 
     pub fn record_decision(&self, decision: RoutingDecision) {
+        log::debug!(
+            "router: {}:{} -> {:?} {}",
+            decision.host,
+            decision.port,
+            decision.action,
+            decision.outcome
+        );
         let mut log = self.decisions.lock().unwrap();
         if log.len() == DECISION_LOG_CAPACITY {
             log.pop_front();
@@ -148,6 +177,7 @@ impl RouterState {
 }
 
 pub fn emit_status(app: &AppHandle, status: RouterStatus, port: Option<u16>, message: Option<String>) {
+    log::info!("router: {status:?} port={port:?} {}", message.as_deref().unwrap_or(""));
     let _ = app.emit(
         ROUTER_STATUS_EVENT,
         RouterStatusEvent {
@@ -216,6 +246,9 @@ pub async fn start(app: &AppHandle) -> Result<(), String> {
     let browser_script = pac::build_script(config.port, &config.bypass_list, true);
     listener::spawn(app.clone(), listener, cancel, Arc::from(pac::http_response(&browser_script)));
     emit_status(app, RouterStatus::Running, Some(config.port), None);
+    // VPNs take seconds to come up; start the routed ones with the router
+    // rather than on the first request a browser may give up on.
+    crate::access::connect_routed_vpns(app);
     Ok(())
 }
 

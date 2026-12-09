@@ -140,6 +140,10 @@ pub(crate) fn emit_status(
     status: TunnelStatus,
     message: Option<String>,
 ) {
+    match &message {
+        Some(m) => log::info!("tunnel {tunnel_name} ({tunnel_id}): {status:?}: {m}"),
+        None => log::info!("tunnel {tunnel_name} ({tunnel_id}): {status:?}"),
+    }
     let event = StatusEvent {
         tunnel_id,
         status,
@@ -750,6 +754,12 @@ async fn connect_and_authenticate(
         client::connect_stream(config, channel.into_stream(), handler)
             .await
             .map_err(|e| format!("connect over jump failed: {e}"))?
+    } else if let Some(vpn_id) = crate::vpn::vpn_for(app, &tunnel.host, tunnel.port).await {
+        // A router rule sends this server's network through a VPN plugin.
+        let stream = crate::vpn::dial(app, vpn_id, &tunnel.host, tunnel.port).await?;
+        client::connect_stream(config, stream, handler)
+            .await
+            .map_err(|e| format!("connect through the VPN failed: {e}"))?
     } else {
         let addr: (&str, u16) = (&tunnel.host, tunnel.port);
         client::connect(config, addr, handler)

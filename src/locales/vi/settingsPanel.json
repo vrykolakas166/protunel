@@ -61,6 +61,10 @@
       "title": "Terminal",
       "description": "Cửa sổ terminal SSH."
     },
+    "plugins": {
+      "title": "Plugin",
+      "description": "Plugin VPN từ thư viện của protunel."
+    },
     "backup": {
       "title": "Sao lưu",
       "description": "Chuyển tunnel, quy tắc và cài đặt sang máy khác, hoặc giữ một bản sao."

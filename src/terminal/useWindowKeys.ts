@@ -62,6 +62,22 @@ export function useNativeWindowGuards(refocus: () => void) {
       if (action === "refocus") refocus();
     };
 
+    // A middle click makes WebKitGTK paste the PRIMARY selection into whatever
+    // has focus — the shell, even when the click closed a tab. That paste skips
+    // `confirmPaste` (the broadcast guard), so it is swallowed here; a middle
+    // click on a shell pastes through `TerminalView` instead.
+    let middleAt = 0;
+    const onMiddle = (e: MouseEvent) => {
+      if (e.button !== 1) return;
+      middleAt = performance.now();
+      e.preventDefault();
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      if (performance.now() - middleAt > 1000) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey) e.preventDefault(); // page zoom
     };
@@ -73,11 +89,17 @@ export function useNativeWindowGuards(refocus: () => void) {
     };
 
     window.addEventListener("mousedown", onMouseDown, true);
+    window.addEventListener("mousedown", onMiddle, true);
+    window.addEventListener("mouseup", onMiddle, true);
+    window.addEventListener("paste", onPaste, true);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("focus", onWindowFocus);
     return () => {
       window.removeEventListener("mousedown", onMouseDown, true);
+      window.removeEventListener("mousedown", onMiddle, true);
+      window.removeEventListener("mouseup", onMiddle, true);
+      window.removeEventListener("paste", onPaste, true);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("wheel", onWheel);
       window.removeEventListener("focus", onWindowFocus);

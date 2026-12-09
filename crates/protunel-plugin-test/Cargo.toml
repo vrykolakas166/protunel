@@ -1,0 +1,26 @@
+[package]
+name = "protunel-plugin-test"
+version = "0.1.0"
+edition = "2021"
+publish = false
+default-run = "protunel-plugin-test"
+
+[workspace]
+
+[[bin]]
+name = "protunel-plugin-test"
+path = "src/main.rs"
+
+[[bin]]
+name = "fake-plugin"
+path = "src/bin/fake-plugin.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+protunel-netstack = { path = "../protunel-netstack" }
+protunel-plugin = { path = "../protunel-plugin", features = ["tokio"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

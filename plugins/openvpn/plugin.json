@@ -1,0 +1,58 @@
+{
+  "manifestVersion": 1,
+  "id": "openvpn",
+  "name": "OpenVPN",
+  "version": "0.2.0",
+  "description": "Userspace OpenVPN 3 client plugin for protunel",
+  "author": "protunel contributors",
+  "license": "MPL-2.0",
+  "homepage": "https://github.com/vrykolakas166/protunel",
+  "protocol": {
+    "min": 1,
+    "max": 1
+  },
+  "executables": {
+    "linux-x86_64": "bin/protunel-vpn-openvpn",
+    "windows-x86_64": "bin/protunel-vpn-openvpn.exe"
+  },
+  "parser": {
+    "linux-x86_64": "bin/protunel-ovpn-parse",
+    "windows-x86_64": "bin/protunel-ovpn-parse.exe"
+  },
+  "features": [
+    "ipv6",
+    "session-token",
+    "parse"
+  ],
+  "import": {
+    "extensions": [
+      ".ovpn",
+      ".conf"
+    ],
+    "label": "OpenVPN profile (.ovpn, .conf)"
+  },
+  "configFields": [
+    {
+      "name": "username",
+      "target": "config",
+      "kind": "text",
+      "label": "Username",
+      "required": false,
+      "placeholder": "alice"
+    },
+    {
+      "name": "password",
+      "target": "secrets",
+      "kind": "password",
+      "label": "Password",
+      "required": false
+    },
+    {
+      "name": "keyPassphrase",
+      "target": "secrets",
+      "kind": "password",
+      "label": "Private Key Passphrase",
+      "required": false
+    }
+  ]
+}

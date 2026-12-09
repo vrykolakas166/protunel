@@ -1,0 +1,379 @@
+//! Installed plugins and the online plugin library (`docs/vpn-plugins.md`,
+//! "Distribution").
+//!
+//! Plugins live in `app_data_dir/plugins/<id>/<version>/`. A version is only
+//! ever written by `protunel_plugin_registry::install`, after the package was
+//! checked against the signed index and its publisher's pinned key.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use protunel_plugin::{Manifest, ParseResult};
+use protunel_plugin_registry::{
+    check_pin, install, is_revoked, select_version, verify_index, verify_package, Badge, PinStore,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::settings::JsonStore;
+
+/// The official registry. Its key is `keys/registry.pub` in protunel-plugins.
+const OFFICIAL_REGISTRY: &str = "official";
+const OFFICIAL_INDEX_URL: &str =
+    "https://github.com/vrykolakas166/protunel-plugins/releases/download/index/index.json";
+const OFFICIAL_REGISTRY_KEY: &str = "RWTJ3x8eumFtbX2myiVNwCPKsnyuLBJiOD+qLlGlUhjmB+dvrTXs3QH5";
+
+/// Largest package the library may hand us. The index states the exact size;
+/// this only bounds what is read before that check.
+const MAX_PACKAGE_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_INDEX_BYTES: u64 = 4 * 1024 * 1024;
+
+pub fn platform() -> &'static str {
+    if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        "linux-x86_64"
+    } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        "windows-x86_64"
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        "linux-aarch64"
+    } else if cfg!(all(target_os = "windows", target_arch = "aarch64")) {
+        "windows-aarch64"
+    } else {
+        "unsupported"
+    }
+}
+
+/// The version compared with an index entry's `minProtunel`. A debug build is
+/// the next minor's code, so it counts as that release.
+fn protunel_version() -> semver::Version {
+    let mut v = semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("crate version");
+    if cfg!(debug_assertions) {
+        v = semver::Version::new(v.major, v.minor + 1, 0);
+    }
+    v
+}
+
+/// Pinned publisher keys per plugin id, and the newest index timestamp seen
+/// (anti-rollback). `plugins.json` in `app_data_dir`.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginBook {
+    #[serde(default)]
+    pub pins: BTreeMap<String, String>,
+    #[serde(default)]
+    pub last_index: Option<String>,
+}
+
+pub type PluginBookStore = JsonStore<PluginBook>;
+
+impl PinStore for PluginBook {
+    fn get(&self, id: &str) -> Option<String> {
+        self.pins.get(id).cloned()
+    }
+    fn set(&mut self, id: &str, key: &str) {
+        self.pins.insert(id.to_string(), key.to_string());
+    }
+}
+
+/// A plugin ready to run.
+#[derive(Clone)]
+pub struct Installed {
+    pub dir: PathBuf,
+    pub manifest: Manifest,
+    /// Loaded from `PROTUNEL_DEV_PLUGINS`, unsigned (developer tools only).
+    pub dev: bool,
+}
+
+impl Installed {
+    pub fn executable(&self) -> Result<PathBuf, String> {
+        let rel = self
+            .manifest
+            .executables
+            .get(platform())
+            .ok_or_else(|| format!("{} has no build for this system", self.manifest.name))?;
+        Ok(self.dir.join(rel))
+    }
+
+    pub fn parser(&self) -> Option<PathBuf> {
+        let rel = self.manifest.parser.as_ref()?.get(platform())?;
+        Some(self.dir.join(rel))
+    }
+}
+
+/// What the Settings › Plugins page shows per plugin.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginInfo {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    /// Installed version, if any.
+    pub installed: Option<String>,
+    /// Newest version the library offers for this system, if any.
+    pub available: Option<String>,
+    pub official: bool,
+    pub dev: bool,
+    /// File extensions the plugin imports, e.g. `["ovpn"]`.
+    pub extensions: Vec<String>,
+    pub import_label: Option<String>,
+}
+
+fn read_manifest(dir: &Path) -> Option<Manifest> {
+    let raw = std::fs::read(dir.join("plugin.json")).ok()?;
+    serde_json::from_slice(&raw).ok()
+}
+
+/// Newest installed version of each plugin, plus dev plugins when allowed.
+pub fn installed(plugins_dir: &Path) -> BTreeMap<String, Installed> {
+    let mut out: BTreeMap<String, Installed> = BTreeMap::new();
+    if let Ok(ids) = std::fs::read_dir(plugins_dir) {
+        for id_dir in ids.flatten() {
+            let Ok(versions) = std::fs::read_dir(id_dir.path()) else { continue };
+            for v in versions.flatten() {
+                let name = v.file_name().to_string_lossy().into_owned();
+                // Half-written installs are `<version>.tmp-…`.
+                let Ok(version) = semver::Version::parse(&name) else { continue };
+                let Some(manifest) = read_manifest(&v.path()) else { continue };
+                if manifest.version != name {
+                    continue;
+                }
+                let newer = out.get(&manifest.id).is_none_or(|cur| {
+                    semver::Version::parse(&cur.manifest.version).is_ok_and(|c| version > c)
+                });
+                if newer {
+                    out.insert(
+                        manifest.id.clone(),
+                        Installed {
+                            dir: v.path(),
+                            manifest,
+                            dev: false,
+                        },
+                    );
+                }
+            }
+        }
+    }
+    if crate::commands::dev_tools_enabled() {
+        if let Some(dev_root) = std::env::var_os("PROTUNEL_DEV_PLUGINS") {
+            for dir in std::env::split_paths(&dev_root) {
+                if let Some(manifest) = read_manifest(&dir) {
+                    out.insert(
+                        manifest.id.clone(),
+                        Installed {
+                            dir,
+                            manifest,
+                            dev: true,
+                        },
+                    );
+                }
+            }
+        }
+    }
+    out
+}
+
+fn http() -> Result<reqwest::Client, String> {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    reqwest::Client::builder()
+        .user_agent(concat!("protunel/", env!("CARGO_PKG_VERSION")))
+        .timeout(std::time::Duration::from_secs(120))
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+async fn fetch(client: &reqwest::Client, url: &str, limit: u64) -> Result<Vec<u8>, String> {
+    let mut resp = client
+        .get(url)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("cannot reach the plugin library: {e}"))?;
+    let mut body = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+        body.extend_from_slice(&chunk);
+        if body.len() as u64 > limit {
+            return Err("the plugin library sent more data than expected".to_string());
+        }
+    }
+    Ok(body)
+}
+
+/// Downloads and verifies the official index. Records its timestamp so an
+/// older index served later is refused.
+pub async fn fetch_index(book: &PluginBookStore) -> Result<protunel_plugin_registry::Index, String> {
+    let client = http()?;
+    let body = fetch(&client, OFFICIAL_INDEX_URL, MAX_INDEX_BYTES).await?;
+    let sig = fetch(&client, &format!("{OFFICIAL_INDEX_URL}.minisig"), 64 * 1024).await?;
+    let sig = String::from_utf8(sig).map_err(|_| "the library signature is not text".to_string())?;
+    let last = book.get().last_index;
+    let index = verify_index(&body, &sig, OFFICIAL_REGISTRY_KEY, last.as_deref())
+        .map_err(|e| format!("the plugin library failed its check: {e}"))?;
+    let generated = index.generated_at.clone();
+    book.modify_or_log(|b| b.last_index = Some(generated));
+    Ok(index)
+}
+
+fn host_protocol() -> std::ops::RangeInclusive<u32> {
+    protunel_plugin::MIN_PROTOCOL_VERSION..=protunel_plugin::MAX_PROTOCOL_VERSION
+}
+
+/// Installed plugins merged with what the library offers.
+pub async fn list(plugins_dir: &Path, book: &PluginBookStore) -> (Vec<PluginInfo>, Option<String>) {
+    let local = installed(plugins_dir);
+    let (index, error) = match fetch_index(book).await {
+        Ok(i) => (Some(i), None),
+        Err(e) => (None, Some(e)),
+    };
+    let mut out: BTreeMap<String, PluginInfo> = BTreeMap::new();
+    if let Some(index) = &index {
+        let version = protunel_version();
+        for entry in &index.plugins {
+            let available =
+                select_version(entry, platform(), &version, host_protocol(), &index.revoked)
+                    .map(|v| v.version.clone());
+            out.insert(
+                entry.id.clone(),
+                PluginInfo {
+                    id: entry.id.clone(),
+                    name: entry.name.clone(),
+                    description: entry.description.clone(),
+                    installed: None,
+                    available,
+                    official: entry.badge == Badge::Official,
+                    dev: false,
+                    extensions: Vec::new(),
+                    import_label: None,
+                },
+            );
+        }
+    }
+    for (id, inst) in local {
+        let m = &inst.manifest;
+        let info = out.entry(id.clone()).or_insert_with(|| PluginInfo {
+            id: id.clone(),
+            name: m.name.clone(),
+            description: m.description.clone(),
+            installed: None,
+            available: None,
+            official: false,
+            dev: inst.dev,
+            extensions: Vec::new(),
+            import_label: None,
+        });
+        info.installed = Some(m.version.clone());
+        info.dev = inst.dev;
+        if let Some(spec) = &m.import {
+            info.extensions = spec.extensions.clone();
+            info.import_label = Some(spec.label.clone());
+        }
+    }
+    (out.into_values().collect(), error)
+}
+
+/// Installs (or updates to) the newest version of `id` the library offers.
+pub async fn install_from_library(
+    plugins_dir: &Path,
+    book: &PluginBookStore,
+    id: &str,
+) -> Result<String, String> {
+    let index = fetch_index(book).await?;
+    let entry = index
+        .plugins
+        .iter()
+        .find(|p| p.id == id)
+        .ok_or_else(|| format!("the plugin library has no plugin \"{id}\""))?;
+    let chosen = select_version(entry, platform(), &protunel_version(), host_protocol(), &index.revoked)
+        .ok_or_else(|| format!("{} has no version for this system or this protunel", entry.name))?;
+    if let Some(r) = is_revoked(&index, id, &chosen.version) {
+        return Err(format!("{} {} was withdrawn: {}", entry.name, chosen.version, r.reason));
+    }
+    if installed(plugins_dir)
+        .get(id)
+        .is_some_and(|i| !i.dev && i.manifest.version == chosen.version)
+    {
+        return Ok(chosen.version.clone());
+    }
+    let pkg = chosen
+        .packages
+        .get(platform())
+        .ok_or_else(|| format!("{} has no build for this system", entry.name))?;
+    let client = http()?;
+    let bytes = fetch(&client, &pkg.url, MAX_PACKAGE_BYTES.min(pkg.size)).await?;
+    let verified = verify_package(&bytes, pkg, &entry.publisher_key, id, &chosen.version, platform())
+        .map_err(|e| format!("the downloaded plugin failed its check: {e}"))?;
+    // Pin before writing anything: a key change refuses the install.
+    let mut pin_error = None;
+    book.modify(|b| {
+        if let Err(e) = check_pin(b, id, &entry.publisher_key, OFFICIAL_REGISTRY) {
+            pin_error = Some(e.to_string());
+        }
+    })?;
+    if let Some(e) = pin_error {
+        return Err(format!("the plugin's signing key changed, so it was not installed: {e}"));
+    }
+    let dir = plugins_dir.to_path_buf();
+    tokio::task::spawn_blocking(move || install(&verified, &dir))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("cannot install the plugin: {e}"))?;
+    Ok(chosen.version.clone())
+}
+
+/// Removes every installed version of `id`. VPNs using it stay, showing
+/// "plugin missing".
+pub fn uninstall(plugins_dir: &Path, id: &str) -> Result<(), String> {
+    if id.is_empty() || id.contains(['/', '\\']) || id.starts_with('.') {
+        return Err("invalid plugin id".to_string());
+    }
+    let dir = plugins_dir.join(id);
+    match std::fs::remove_dir_all(&dir) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Runs the plugin's parser on a profile chosen by the user.
+pub async fn parse_profile(plugin: &Installed, profile: &Path) -> Result<ParseResult, String> {
+    let parser = plugin
+        .parser()
+        .or_else(|| plugin.executable().ok())
+        .ok_or_else(|| format!("{} cannot import files", plugin.manifest.name))?;
+    let stdout = super::process::run_parser(&parser, profile).await?;
+    serde_json::from_slice(&stdout).map_err(|_| "the plugin returned an unreadable answer".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn debug_builds_count_as_the_next_minor() {
+        let v = protunel_version();
+        let crate_v = semver::Version::parse(env!("CARGO_PKG_VERSION")).unwrap();
+        assert!(v >= crate_v);
+    }
+
+    #[test]
+    fn installed_picks_the_newest_complete_version() {
+        let root = std::env::temp_dir().join(format!("pt-plugins-{}", uuid::Uuid::new_v4()));
+        let manifest = |v: &str| {
+            serde_json::json!({
+                "manifestVersion": 1, "id": "demo", "name": "Demo", "version": v,
+                "description": "d", "author": "a", "license": "MIT",
+                "protocol": {"min": 1, "max": 1},
+                "executables": {"linux-x86_64": "bin/demo", "windows-x86_64": "bin/demo.exe"},
+                "features": []
+            })
+        };
+        for (dir, v) in [("0.1.0", "0.1.0"), ("0.2.0", "0.2.0"), ("0.3.0.tmp-x", "0.3.0")] {
+            let d = root.join("demo").join(dir);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("plugin.json"), manifest(v).to_string()).unwrap();
+        }
+        let found = installed(&root);
+        assert_eq!(found["demo"].manifest.version, "0.2.0");
+        uninstall(&root, "demo").unwrap();
+        assert!(installed(&root).is_empty());
+        assert!(uninstall(&root, "../x").is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

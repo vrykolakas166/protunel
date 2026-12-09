@@ -61,6 +61,10 @@
       "title": "Terminal",
       "description": "The SSH terminal window."
     },
+    "plugins": {
+      "title": "Plugins",
+      "description": "VPN plugins from the protunel library."
+    },
     "backup": {
       "title": "Backup",
       "description": "Move tunnels, rules and settings to another machine, or keep a copy."

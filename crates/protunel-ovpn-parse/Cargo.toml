@@ -1,0 +1,12 @@
+[package]
+name = "protunel-ovpn-parse"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+ovpn-profile = { path = "../ovpn-profile" }
+protunel-plugin = { path = "../protunel-plugin" }
+serde_json = "1"
