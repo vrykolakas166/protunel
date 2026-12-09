@@ -1,0 +1,942 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://protunel.dev/schemas/v1/plugin-messages.schema.json",
+  "title": "protunel VPN Plugin Protocol v1 Control Messages",
+  "description": "JSON Schema covering every JSON Lines control message exchanged between protunel (host) and a VPN plugin, plus $defs for directional validation and --parse output.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/HostToPluginMessage"
+    },
+    {
+      "$ref": "#/$defs/PluginToHostMessage"
+    }
+  ],
+  "$defs": {
+    "HostToPluginMessage": {
+      "title": "Host-to-Plugin Control Message (stdin)",
+      "description": "Messages sent by protunel to the plugin on stdin, discriminated by 'type'.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/HostHelloMessage"
+        },
+        {
+          "$ref": "#/$defs/StartMessage"
+        },
+        {
+          "$ref": "#/$defs/AnswerMessage"
+        },
+        {
+          "$ref": "#/$defs/AuthResultMessage"
+        },
+        {
+          "$ref": "#/$defs/StopMessage"
+        }
+      ]
+    },
+    "PluginToHostMessage": {
+      "title": "Plugin-to-Host Control Message (stdout)",
+      "description": "Messages emitted by the plugin to protunel on stdout, discriminated by 'type'.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/PluginHelloMessage"
+        },
+        {
+          "$ref": "#/$defs/StateMessage"
+        },
+        {
+          "$ref": "#/$defs/PromptMessage"
+        },
+        {
+          "$ref": "#/$defs/AuthWebviewMessage"
+        },
+        {
+          "$ref": "#/$defs/SessionMessage"
+        },
+        {
+          "$ref": "#/$defs/NetworkMessage"
+        },
+        {
+          "$ref": "#/$defs/StatsMessage"
+        },
+        {
+          "$ref": "#/$defs/LogMessage"
+        }
+      ]
+    },
+    "HostHelloMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "minProtocol",
+        "maxProtocol",
+        "features"
+      ],
+      "additionalProperties": false,
+      "description": "Initial host version negotiation message (maxProtocol must be >= minProtocol).",
+      "properties": {
+        "type": {
+          "const": "hello"
+        },
+        "minProtocol": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxProtocol": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "features": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          }
+        }
+      }
+    },
+    "StartMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "config",
+        "secrets"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "start"
+        },
+        "config": {
+          "type": "object",
+          "description": "Normalized non-secret plugin configuration."
+        },
+        "secrets": {
+          "$ref": "#/$defs/StringMap",
+          "description": "Persistent decrypted secrets for this connection."
+        },
+        "sessionToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536,
+          "description": "Optional RAM-only session token from a prior session message."
+        }
+      }
+    },
+    "AnswerMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "values"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "answer"
+        },
+        "id": {
+          "$ref": "#/$defs/CorrelationId"
+        },
+        "values": {
+          "$ref": "#/$defs/StringMap"
+        }
+      }
+    },
+    "AuthResultMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "auth_result"
+        },
+        "id": {
+          "$ref": "#/$defs/CorrelationId"
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536
+        },
+        "cookies": {
+          "$ref": "#/$defs/StringMap"
+        },
+        "headers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9!#$%&'*+.^_`|~-]+$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Gateway-origin response headers normalized to lowercase header names."
+        }
+      }
+    },
+    "StopMessage": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "stop"
+        }
+      }
+    },
+    "PluginHelloMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "protocol",
+        "id",
+        "version",
+        "features"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "hello"
+        },
+        "protocol": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 64,
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(\\.(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*))?(\\+([0-9a-zA-Z-]+(\\.[0-9a-zA-Z-]+)*))?$"
+        },
+        "features": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          }
+        }
+      }
+    },
+    "StateMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "phase"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "state"
+        },
+        "phase": {
+          "type": "string",
+          "enum": [
+            "connecting",
+            "connected",
+            "reconnecting",
+            "disconnected"
+          ]
+        },
+        "error": {
+          "$ref": "#/$defs/StateError"
+        }
+      },
+      "if": {
+        "properties": {
+          "phase": {
+            "enum": [
+              "connecting",
+              "connected"
+            ]
+          }
+        },
+        "required": [
+          "phase"
+        ]
+      },
+      "then": {
+        "not": {
+          "required": [
+            "error"
+          ]
+        }
+      }
+    },
+    "StateError": {
+      "type": "object",
+      "required": [
+        "code",
+        "message",
+        "retryable",
+        "interactive"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 8192
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "interactive": {
+          "type": "boolean"
+        }
+      }
+    },
+    "PromptMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "fields"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "prompt"
+        },
+        "id": {
+          "$ref": "#/$defs/CorrelationId"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/PromptField"
+          }
+        }
+      }
+    },
+    "PromptField": {
+      "type": "object",
+      "required": [
+        "name",
+        "kind",
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "password",
+            "otp",
+            "text",
+            "choice"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/ChoiceOption"
+          }
+        },
+        "default": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "required": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "choice"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "options"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "options"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "password",
+                  "otp"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "default"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "ChoiceOption": {
+      "type": "object",
+      "required": [
+        "value",
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      }
+    },
+    "AuthWebviewMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "url",
+        "finish"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "auth_webview"
+        },
+        "id": {
+          "$ref": "#/$defs/CorrelationId"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "minLength": 8,
+          "maxLength": 8192,
+          "pattern": "^(?:https://|http://(?:127\\.0\\.0\\.1|\\[::1\\])(?::[0-9]{1,5})?(?:/|$))"
+        },
+        "finish": {
+          "$ref": "#/$defs/WebviewFinish"
+        }
+      }
+    },
+    "WebviewFinish": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "urlPrefix": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
+        },
+        "cookie": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$"
+        },
+        "header": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$"
+        },
+        "scheme": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9+.-]*$",
+          "not": {
+            "enum": [
+              "http",
+              "https",
+              "file",
+              "data",
+              "javascript",
+              "about",
+              "blob",
+              "mailto"
+            ]
+          }
+        }
+      }
+    },
+    "SessionMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "token"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "session"
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536
+        }
+      }
+    },
+    "NetworkMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "addresses",
+        "routes",
+        "excludedRoutes",
+        "dnsServers",
+        "dnsDomains",
+        "mtu"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "network"
+        },
+        "addresses": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/IpCidr"
+          }
+        },
+        "routes": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/IpCidr"
+          }
+        },
+        "excludedRoutes": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/IpCidr"
+          }
+        },
+        "dnsServers": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/IpAddress"
+          }
+        },
+        "dnsDomains": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/DnsDomain"
+          }
+        },
+        "mtu": {
+          "type": "integer",
+          "minimum": 576,
+          "maximum": 9000
+        }
+      },
+      "if": {
+        "properties": {
+          "addresses": {
+            "contains": {
+              "$ref": "#/$defs/Ipv6Cidr"
+            }
+          }
+        },
+        "required": [
+          "addresses"
+        ]
+      },
+      "then": {
+        "properties": {
+          "mtu": {
+            "minimum": 1280
+          }
+        }
+      }
+    },
+    "StatsMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "bytesIn",
+        "bytesOut"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "stats"
+        },
+        "bytesIn": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bytesOut": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "LogMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "level",
+        "message"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "log"
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "trace",
+            "debug",
+            "info",
+            "warn",
+            "error"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 32768
+        }
+      }
+    },
+    "CorrelationId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[\\x21-\\x7E]+$"
+    },
+    "StringMap": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "Ipv4Address": {
+      "type": "string",
+      "format": "ipv4",
+      "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$"
+    },
+    "Ipv6Address": {
+      "type": "string",
+      "format": "ipv6",
+      "minLength": 2,
+      "maxLength": 45,
+      "pattern": "^[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*$"
+    },
+    "IpAddress": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Ipv4Address"
+        },
+        {
+          "$ref": "#/$defs/Ipv6Address"
+        }
+      ]
+    },
+    "Ipv4Cidr": {
+      "type": "string",
+      "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])/(?:3[0-2]|[12]?[0-9])$"
+    },
+    "Ipv6Cidr": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 49,
+      "pattern": "^[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*/(?:12[0-8]|1[01][0-9]|[1-9]?[0-9])$"
+    },
+    "IpCidr": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Ipv4Cidr"
+        },
+        {
+          "$ref": "#/$defs/Ipv6Cidr"
+        }
+      ]
+    },
+    "DnsDomain": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
+    },
+    "ParseResult": {
+      "title": "Profile Import Output (`<plugin> --parse <file>`)",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ParseSuccess"
+        },
+        {
+          "$ref": "#/$defs/ParseFailure"
+        }
+      ]
+    },
+    "ParseSuccess": {
+      "type": "object",
+      "required": [
+        "ok",
+        "config",
+        "secrets",
+        "secretFields",
+        "suggestedRoutes",
+        "suggestedExcludedRoutes",
+        "suggestedDomains",
+        "externalFiles"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "suggestedName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "config": {
+          "type": "object"
+        },
+        "secrets": {
+          "$ref": "#/$defs/StringMap"
+        },
+        "secretFields": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/SecretFieldDescriptor"
+          }
+        },
+        "suggestedRoutes": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/IpCidr"
+          }
+        },
+        "suggestedExcludedRoutes": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/IpCidr"
+          }
+        },
+        "suggestedDomains": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/DnsDomain"
+          }
+        },
+        "externalFiles": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/ExternalFileRef"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "maxLength": 1024
+          }
+        }
+      }
+    },
+    "ParseFailure": {
+      "type": "object",
+      "required": [
+        "ok",
+        "error"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": false
+        },
+        "error": {
+          "type": "object",
+          "required": [
+            "code",
+            "message"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "file_unreadable",
+                "invalid_profile",
+                "unsupported_directive"
+              ]
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "line": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "SecretFieldDescriptor": {
+      "type": "object",
+      "required": [
+        "name",
+        "kind",
+        "label",
+        "required",
+        "present"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "password",
+            "pem",
+            "base64",
+            "text"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "present": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ExternalFileRef": {
+      "type": "object",
+      "required": [
+        "directive",
+        "path",
+        "target",
+        "field",
+        "encoding",
+        "required"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "directive": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "target": {
+          "type": "string",
+          "enum": [
+            "secrets",
+            "config"
+          ]
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "encoding": {
+          "type": "string",
+          "enum": [
+            "utf8",
+            "base64"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}
