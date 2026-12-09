@@ -13,7 +13,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ### Improvements
 - Simple mode now lets you add, configure, and switch each VPN independently of Internal network; your VPN choices reconnect when protunel starts.
-- The Add button is now **New**: a new SSH tunnel or a new VPN (its plugin is installed from the library in the same step). A VPN profile file dropped onto the window is imported too.
+- The Add button is now **New**: a new SSH tunnel or a new VPN (its plugin is installed from the library in the same step). A VPN profile file dropped onto the window is imported too. A VPN takes its profile file's name; importing a file with a name already in use offers to replace that VPN's profile, as OpenVPN GUI does.
 - protunel now keeps a log of tunnel, VPN and router activity (`logs/protunel.log` in the app's data folder, never with passwords or keys), so a connection problem can be looked into after the fact.
 
 ### Fixes
