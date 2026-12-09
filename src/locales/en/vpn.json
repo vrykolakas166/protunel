@@ -72,5 +72,7 @@
   "menuSettings": "Settings…",
   "menuImportProfile": "Import your profile…",
   "needsDetails": "Needs your profile or details",
-  "setUp": "Set up"
+  "setUp": "Set up",
+  "options": "Options for {{name}}",
+  "profileAndDns": "Profile and DNS…"
 }

@@ -72,5 +72,7 @@
   "menuSettings": "Cài đặt…",
   "menuImportProfile": "Nhập profile của bạn…",
   "needsDetails": "Cần profile hoặc thông tin của bạn",
-  "setUp": "Thiết lập"
+  "setUp": "Thiết lập",
+  "options": "Tùy chọn cho {{name}}",
+  "profileAndDns": "Profile và DNS…"
 }

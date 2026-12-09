@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { deleteVpn, getRouterConfig, listRouterRules, renameVpn, setNetworkAccess, setSimpleVpn } from "../api";
+import { deleteVpn, getRouterConfig, listRouterRules, setNetworkAccess, setSimpleVpn } from "../api";
 import { hostKeyId } from "../hooks/useHostKeyMismatches";
 import type { RouterRuntimeState } from "../hooks/useRouterEvents";
 import type { TunnelRuntimeState } from "../hooks/useTunnelEvents";
@@ -10,8 +10,7 @@ import type { HostKeyMismatch, RouterConfig, RouterRule, Tunnel, VpnConnection, 
 import { CopyLine } from "./CopyLine";
 import { VpnSettingsDialog } from "./VpnSettingsDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { PromptDialog } from "./PromptDialog";
-import { openMenu } from "../contextMenu";
+import { openMenu, openMenuBelow, type MenuEntry } from "../contextMenu";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { listen } from "@tauri-apps/api/event";
 
@@ -47,7 +46,6 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImp
   const { t: tv } = useTranslation("vpn");
   const { t: tc } = useTranslation("common");
   const [editingVpn, setEditingVpn] = useState<VpnConnection | null>(null);
-  const [renamingVpn, setRenamingVpn] = useState<VpnConnection | null>(null);
   const [deletingVpn, setDeletingVpn] = useState<VpnConnection | null>(null);
   const [pendingVpn, setPendingVpn] = useState<string | null>(null);
   const [rules, setRules] = useState<RouterRule[]>([]);
@@ -65,6 +63,12 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImp
   }, []);
 
   const on = router.status === "running" && config?.tunnelsAllowed === true;
+
+  const vpnMenu = (v: VpnConnection): MenuEntry[] => [
+    { label: tv("profileAndDns"), action: () => setEditingVpn(v) },
+    "separator",
+    { label: tc("delete"), action: () => setDeletingVpn(v) },
+  ];
 
   const toggleVpn = async (vpn: VpnConnection) => {
     setPendingVpn(vpn.id);
@@ -163,7 +167,15 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImp
       <section className="space-y-1.5">
         <div className="flex items-center justify-between px-1">
           <h3 className="text-xs font-semibold text-text">{tv("title")}</h3>
-          <button onClick={onNewVpn} className="rounded px-2 py-0.5 text-xs font-medium text-accent hover:bg-surface-hover">{tv("newVpn")}</button>
+          <button
+            onClick={onNewVpn}
+            className="flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium text-text shadow-sm transition-colors hover:border-accent/50 hover:bg-surface-hover"
+          >
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M8 3v10M3 8h10" />
+            </svg>
+            {tv("newVpn")}
+          </button>
         </div>
         {vpns.length === 0 ? (
           <p className="rounded-lg border border-border bg-surface px-3.5 py-3 text-xs text-muted">{tv("emptySimple")}</p>
@@ -176,19 +188,30 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImp
                 : status === "connecting" || status === "reconnecting" ? tv("status.connecting")
                 : status === "error" ? t("problem.other") : tv("status.off");
               return (
-                <li key={v.id} className="flex items-center gap-2 px-3 py-2.5" onContextMenu={(e) => openMenu(e, [
-                  { label: tv("menuSettings"), action: () => setEditingVpn(v) },
-                  { label: tv("rename"), action: () => setRenamingVpn(v) },
-                  { label: tc("delete"), action: () => setDeletingVpn(v) },
-                ])}>
+                <li key={v.id} className="flex items-center gap-2.5 px-3 py-2.5" onContextMenu={(e) => openMenu(e, vpnMenu(v))}>
                   <span className={`h-2 w-2 shrink-0 rounded-full ${!v.ready || status === "error" ? "bg-coral" : DOT[status]}`} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm text-text">{v.name}</p>
                     <p title={vpnStatuses[v.id]?.message ?? undefined} className={`truncate text-[11px] ${!v.ready || status === "error" ? "text-coral" : "text-muted"}`}>{detail}</p>
                   </div>
-                  <button onClick={() => setEditingVpn(v)} className="shrink-0 rounded px-1 text-xs text-accent hover:bg-surface-hover">{!v.ready ? tv("setUp") : tv("menuSettings")}</button>
-                  <button onClick={() => setRenamingVpn(v)} aria-label={tv("rename")} title={tv("rename")} className="shrink-0 rounded px-1 text-xs text-muted hover:bg-surface-hover">✎</button>
-                  <button onClick={() => setDeletingVpn(v)} aria-label={tc("delete")} title={tc("delete")} className="shrink-0 rounded px-1 text-xs text-muted hover:bg-surface-hover">×</button>
+                  {!v.ready && (
+                    <button onClick={() => setEditingVpn(v)} className="shrink-0 rounded-lg bg-accent px-2.5 py-1 text-xs font-medium text-on-accent hover:bg-accent-hover">
+                      {tv("setUp")}
+                    </button>
+                  )}
+                  <button
+                    onClick={(e) => openMenuBelow(e.currentTarget, vpnMenu(v))}
+                    aria-label={tv("options", { name: v.name })}
+                    title={tv("options", { name: v.name })}
+                    className="shrink-0 rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-text"
+                  >
+                    {/* Sliders: adjust this VPN; the app's settings are the gear above. */}
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+                      <path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" />
+                      <circle cx="10" cy="4.5" r="1.5" />
+                      <circle cx="6" cy="11.5" r="1.5" />
+                    </svg>
+                  </button>
                   <button role="switch" aria-checked={v.manualOn} aria-label={`${v.name}: ${v.manualOn ? tv("disconnect") : tv("connect")}`}
                     disabled={!v.ready || pendingVpn === v.id} onClick={() => void toggleVpn(v)}
                     className={`relative h-6 w-10 shrink-0 rounded-full disabled:opacity-40 ${v.manualOn ? "bg-accent" : "bg-slate/40"}`}>
@@ -201,9 +224,6 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImp
         )}
       </section>
       {editingVpn && <VpnSettingsDialog vpn={editingVpn} onClose={() => setEditingVpn(null)} onError={onError} />}
-      {renamingVpn && <PromptDialog title={tv("renameTitle")} label={tv("nameLabel")} initial={renamingVpn.name} confirmLabel={tc("save")}
-        onConfirm={(name) => { const v = renamingVpn; setRenamingVpn(null); void renameVpn(v.id, name, v.group).catch((e) => onError(String(e))); }}
-        onCancel={() => setRenamingVpn(null)} />}
       {deletingVpn && <ConfirmDialog title={tv("deleteTitle")} message={tv("deleteMessage", { name: deletingVpn.name })} confirmLabel={tc("delete")} tone="danger"
         onConfirm={() => { const v = deletingVpn; setDeletingVpn(null); void deleteVpn(v.id).catch((e) => onError(String(e))); }}
         onCancel={() => setDeletingVpn(null)} />}
