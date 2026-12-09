@@ -607,7 +607,6 @@ function App() {
             <VpnSection
               vpns={vpnState.vpns}
               statuses={vpnState.statuses}
-              onImport={() => setAddVpnPath(null)}
               onError={(text) => setMessage({ text, isError: true })}
             />
             <TunnelList

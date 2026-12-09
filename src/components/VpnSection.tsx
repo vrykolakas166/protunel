@@ -26,12 +26,11 @@ interface Props {
   vpns: VpnConnection[];
   statuses: Record<string, VpnStatusEvent>;
   /** Opens Settings › Plugins, where profiles are imported. */
-  onImport: () => void;
   onError: (text: string) => void;
 }
 
 /** The VPN connections, above the tunnel list. Hidden while there are none. */
-export function VpnSection({ vpns, statuses, onImport, onError }: Props) {
+export function VpnSection({ vpns, statuses, onError }: Props) {
   const { t } = useTranslation("vpn");
   const { t: tc } = useTranslation("common");
   const [renaming, setRenaming] = useState<VpnConnection | null>(null);
@@ -44,15 +43,7 @@ export function VpnSection({ vpns, statuses, onImport, onError }: Props) {
 
   return (
     <section className="border-b border-border px-3 pb-2 pt-1.5" data-tour="vpns">
-      <div className="mb-1 flex items-center gap-2">
-        <h2 className="flex-1 font-display text-xs font-semibold uppercase tracking-wide text-muted">{t("title")}</h2>
-        <button
-          onClick={onImport}
-          className="rounded px-2 py-0.5 text-xs font-medium text-muted hover:bg-surface-hover hover:text-text"
-        >
-          {t("import")}
-        </button>
-      </div>
+      <h2 className="mb-1 font-display text-xs font-semibold uppercase tracking-wide text-muted">{t("title")}</h2>
       <ul className="space-y-1">
         {vpns.map((vpn) => {
           const st = statuses[vpn.id];
