@@ -201,8 +201,8 @@ installed: its kind, the profile file types it opens (so a dropped file finds
 its plugin), its form. After download, the package's `plugin.json` must equal
 it, so what was shown is what gets installed. Hosts read it as raw JSON and
 ignore fields they do not know, so manifests can grow without breaking older
-hosts. The index also carries `expires` (45 days after `generatedAt`); the
-registry re-signs weekly, and protunel refuses an expired index, so a stale
+hosts. The index requires `expires` (45 days after `generatedAt`); the
+registry re-signs weekly, and protunel refuses an expired index or one without `expires`, so a stale
 copy cannot hide a revocation for long.
 
 **Adding a VPN.** The + button offers "SSH tunnel" or "VPN…". The VPN dialog

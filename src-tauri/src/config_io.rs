@@ -220,6 +220,7 @@ fn export_plugins(state: &AppState, choices: &[PluginExportChoice]) -> Result<Ve
                 .unwrap_or_default()
                 .into_iter()
                 .filter(|f| f.is_shared())
+                .filter(|f| f.name != "profileRoutes")
                 .map(|f| f.name)
                 .collect();
             for v in vpns.iter().filter(|v| v.plugin_id == choice.id) {

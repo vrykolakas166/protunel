@@ -167,7 +167,7 @@ fn sample_index(publisher_pubkey: &str, generated_at: &str) -> Index {
     Index {
         format: 1,
         generated_at: generated_at.to_string(),
-        expires: None,
+        expires: "2099-01-01T00:00:00Z".to_string(),
         plugins: vec![PluginEntry {
             id: "openvpn".to_string(),
             name: "OpenVPN".to_string(),
@@ -627,7 +627,7 @@ fn expired_index_is_refused() {
     let reg_kp = gen_keypair();
     let pub_kp = gen_keypair();
     let mut idx = sample_index(&pub_kp.pk.to_base64(), "2026-12-09T10:00:00Z");
-    idx.expires = Some("2027-01-23T10:00:00Z".to_string());
+    idx.expires = "2027-01-23T10:00:00Z".to_string();
     let raw = serde_json::to_vec(&idx).unwrap();
     let sig = sign_bytes(&reg_kp, &raw, "protunel-plugins index 2026-12-09T10:00:00Z");
     let key = reg_kp.pk.to_base64();
@@ -637,6 +637,19 @@ fn expired_index_is_refused() {
         Err(RegistryError::Expired { expires }) => assert_eq!(expires, "2027-01-23T10:00:00Z"),
         other => panic!("expected Expired, got {other:?}"),
     }
+}
+
+#[test]
+fn index_without_expires_is_refused() {
+    let reg_kp = gen_keypair();
+    let pub_kp = gen_keypair();
+    let idx = sample_index(&pub_kp.pk.to_base64(), "2026-12-09T10:00:00Z");
+    let mut value = serde_json::to_value(idx).unwrap();
+    value.as_object_mut().unwrap().remove("expires");
+    let raw = serde_json::to_vec(&value).unwrap();
+    let sig = sign_bytes(&reg_kp, &raw, "protunel-plugins index 2026-12-09T10:00:00Z");
+    let err = verify_index_at(&raw, &sig, &reg_kp.pk.to_base64(), None, "2026-12-09T10:00:01Z").unwrap_err();
+    assert!(matches!(err, RegistryError::Malformed(message) if message.contains("required expires")));
 }
 
 #[test]

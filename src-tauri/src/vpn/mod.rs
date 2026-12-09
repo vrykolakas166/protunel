@@ -150,6 +150,18 @@ impl VpnState {
         }
     }
 
+    /// Wait until supervisor cleanup removes its handle before reconnecting.
+    pub async fn stop_and_wait(&self, id: Uuid) -> Result<(), String> {
+        self.stop(id);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while self.is_running(id) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .map_err(|_| format!("timed out stopping VPN {id}"))
+    }
+
     pub fn stop_all(&self) {
         for handle in self.running.lock().unwrap().values() {
             handle.cancel.cancel();

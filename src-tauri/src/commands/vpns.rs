@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use protunel_plugin::{FieldTarget, ManifestConfigField, ParseResult, ParseSuccess, PromptFieldKind};
 use serde::Serialize;
@@ -234,8 +234,7 @@ pub async fn import_vpn(
         match ask_name_clash(&app, &existing.name, existing.plugin_id == plugin_id).await {
             NameClashChoice::Cancel => return Ok(None),
             NameClashChoice::Replace => {
-                let vpn = replace_profile(&app, &state, existing.clone(), &parsed).await?;
-                let rules_added = if add_rules { add_route_rules(&app, &state, vpn.id, &parsed).await? } else { 0 };
+                let (vpn, rules_added) = replace_profile(&app, &state, existing.clone(), &parsed, add_rules).await?;
                 vpns_changed(&app);
                 return Ok(Some(VpnImported {
                     vpn,
@@ -248,7 +247,7 @@ pub async fn import_vpn(
             }
         }
     }
-    let vpn = VpnConnection {
+    let mut vpn = VpnConnection {
         id: Uuid::new_v4(),
         name,
         plugin_id: plugin_id.clone(),
@@ -267,7 +266,13 @@ pub async fn import_vpn(
         return Err(e.to_string());
     }
 
-    let rules_added = if add_rules { add_route_rules(&app, &state, vpn.id, &parsed).await? } else { 0 };
+    let added_routes = if add_rules { add_route_rules(&state, vpn.id, &parsed.suggested_routes)? } else { Vec::new() };
+    set_profile_routes(&mut vpn.config, &added_routes);
+    state.db.update_vpn(&vpn).map_err(|e| e.to_string())?;
+    if !added_routes.is_empty() {
+        crate::router::apply_change(&app, false).await?;
+    }
+    let rules_added = added_routes.len();
     if rules_added > 0 && state.router.running_port().is_some() && !crate::access::is_simple(&app) {
         // Ready before the first page load, not started by it.
         vpn::connect(&app, &state.vpns, vpn.id);
@@ -334,55 +339,168 @@ async fn ask_name_clash(app: &AppHandle, name: &str, can_replace: bool) -> NameC
     rx.await.unwrap_or(NameClashChoice::Cancel)
 }
 
-/// Puts a newly read profile into an existing VPN: its config and secrets
-/// change, its id, rules and on/off choice stay. A running VPN restarts on
-/// the new profile.
+/// Puts a newly read profile into an existing VPN, reconciles imported
+/// routes, and restarts it when it was running.
 async fn replace_profile(
     app: &AppHandle,
     state: &AppState,
     mut vpn: VpnConnection,
     parsed: &ParseSuccess,
-) -> Result<VpnConnection, String> {
+    add_rules: bool,
+) -> Result<(VpnConnection, usize), String> {
     let id = vpn.id;
-    let mut config = match vpn.config.clone() {
-        serde_json::Value::Object(map) => map,
-        _ => Default::default(),
-    };
-    config.extend(parsed.config.clone());
-    vpn_secrets::put(&state.db, &OsVault, id, &VpnSecrets::new(parsed.secrets.clone()))
-        .map_err(|e| e.to_string())?;
-    vpn.config = serde_json::Value::Object(config);
-    vpn.ready = true;
-    state.db.update_vpn(&vpn).map_err(|e| e.to_string())?;
+    let fields = plugins::installed(&state.plugins_dir)
+        .remove(&vpn.plugin_id)
+        .ok_or_else(|| format!("plugin \"{}\" is not installed", vpn.plugin_id))?
+        .manifest.config_fields.unwrap_or_default();
+    let rules = state.db.list_router_rules().map_err(|e| e.to_string())?;
+    let old_routes = profile_routes(&vpn.config);
+    let plan = reconcile_routes(id, &rules, &old_routes, &parsed.suggested_routes, add_rules);
     let was_running = state.vpns.is_running(id);
     if was_running {
-        state.vpns.stop(id);
+        state.vpns.stop_and_wait(id).await?;
     }
+    let mut config = merge_profile_config(&vpn.config, &parsed.config, &fields);
+    vpn_secrets::put(&state.db, &OsVault, id, &VpnSecrets::new(parsed.secrets.clone()))
+        .map_err(|e| e.to_string())?;
+    for rule_id in &plan.remove {
+        state.db.delete_router_rule(*rule_id).map_err(|e| e.to_string())?;
+    }
+    let added_routes = add_route_rules(&state, id, &plan.add)?;
+    let mut tracked = plan.keep;
+    tracked.extend(added_routes.iter().cloned());
+    set_profile_routes(&mut config, &tracked);
+    vpn.config = config;
+    vpn.ready = true;
+    state.db.update_vpn(&vpn).map_err(|e| e.to_string())?;
     if was_running || (vpn.manual_on && crate::access::is_simple(app)) {
         vpn::connect(app, &state.vpns, id);
     }
-    Ok(vpn)
+    if !plan.remove.is_empty() || !added_routes.is_empty() {
+        crate::router::apply_change(app, false).await?;
+    }
+    Ok((vpn, added_routes.len()))
 }
 
-/// One router rule per route the profile names, skipping ones this VPN
-/// already has. Returns how many were added.
-async fn add_route_rules(
-    app: &AppHandle,
+const PROFILE_ROUTES: &str = "profileRoutes";
+
+fn profile_routes(config: &serde_json::Value) -> Vec<String> {
+    config.get(PROFILE_ROUTES).and_then(serde_json::Value::as_array)
+        .into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect()
+}
+
+fn set_profile_routes(config: &mut serde_json::Value, routes: &[String]) {
+    if let Some(map) = config.as_object_mut() {
+        map.insert(PROFILE_ROUTES.into(), serde_json::json!(routes));
+    }
+}
+
+fn merge_profile_config(
+    old: &serde_json::Value,
+    parsed: &serde_json::Map<String, serde_json::Value>,
+    fields: &[ManifestConfigField],
+) -> serde_json::Value {
+    let mut config = parsed.clone();
+    for field in fields.iter().filter(|f| f.target == FieldTarget::Config && f.name != PROFILE_ROUTES) {
+        if !config.contains_key(&field.name) {
+            if let Some(value) = old.get(&field.name) {
+                config.insert(field.name.clone(), value.clone());
+            }
+        }
+    }
+    config.remove(PROFILE_ROUTES);
+    serde_json::Value::Object(config)
+}
+
+struct RoutePlan {
+    remove: Vec<Uuid>,
+    add: Vec<String>,
+    keep: Vec<String>,
+}
+
+fn reconcile_routes(id: Uuid, rules: &[RouterRule], old: &[String], new: &[String], add_rules: bool) -> RoutePlan {
+    let new: Vec<String> = new.iter().filter(|r| r.parse::<ipnet::IpNet>().is_ok()).cloned().collect();
+    let new_set: HashSet<&str> = new.iter().map(String::as_str).collect();
+    let mut remove = Vec::new();
+    let mut keep = Vec::new();
+    for route in old {
+        if let Some(rule) = rules.iter().find(|r| r.target_vpn_id == Some(id) && r.action == RuleAction::Vpn
+            && r.kind == RuleKind::IpCidr && r.pattern == *route && !remove.contains(&r.id)) {
+            if new_set.contains(route.as_str()) {
+                if !keep.contains(route) { keep.push(route.clone()); }
+            } else {
+                remove.push(rule.id);
+            }
+        }
+    }
+    let mut add = Vec::new();
+    if add_rules {
+        for route in new {
+            if !add.contains(&route) && !rules.iter().any(|r| r.target_vpn_id == Some(id)
+                && r.action == RuleAction::Vpn && r.kind == RuleKind::IpCidr && r.pattern == route) {
+                add.push(route);
+            }
+        }
+    }
+    RoutePlan { remove, add, keep }
+}
+
+#[cfg(test)]
+mod profile_replacement_tests {
+    use super::*;
+
+    fn rule(id: Uuid, vpn: Uuid, pattern: &str) -> RouterRule {
+        RouterRule {
+            id, position: 0, enabled: true, kind: RuleKind::IpCidr,
+            pattern: pattern.into(), port: None, action: RuleAction::Vpn,
+            target_tunnel_id: None, target_vpn_id: Some(vpn),
+        }
+    }
+
+    #[test]
+    fn merge_keeps_only_declared_user_values_and_new_profile_values() {
+        let old = serde_json::json!({"username":"alice", "server":"stale", "obsolete":"x", "profileRoutes":["10.0.0.0/8"]});
+        let parsed = serde_json::json!({"server":"new", "profileRoutes":["bad"]});
+        let fields: Vec<ManifestConfigField> = serde_json::from_value(serde_json::json!([
+            {"name":"username","target":"config","kind":"text","label":"Username"}
+        ])).unwrap();
+        assert_eq!(merge_profile_config(&old, parsed.as_object().unwrap(), &fields),
+            serde_json::json!({"server":"new","username":"alice"}));
+    }
+
+    #[test]
+    fn reconcile_removes_only_obsolete_owned_rule_and_adds_new_route() {
+        let vpn = Uuid::new_v4();
+        let old_rule = Uuid::new_v4();
+        let manual_rule = Uuid::new_v4();
+        let rules = vec![rule(old_rule, vpn, "10.0.0.0/8"), rule(manual_rule, vpn, "10.0.0.0/8"),
+            rule(Uuid::new_v4(), vpn, "172.16.0.0/12")];
+        let plan = reconcile_routes(vpn, &rules, &["10.0.0.0/8".into()],
+            &["192.168.0.0/16".into(), "172.16.0.0/12".into()], true);
+        assert_eq!(plan.remove, vec![old_rule]);
+        assert!(!plan.remove.contains(&manual_rule));
+        assert_eq!(plan.add, vec!["192.168.0.0/16"]);
+        assert!(plan.keep.is_empty());
+    }
+}
+
+/// Insert missing VPN route rules; caller applies the router change once.
+fn add_route_rules(
     state: &AppState,
     vpn_id: Uuid,
-    parsed: &ParseSuccess,
-) -> Result<usize, String> {
+    routes: &[String],
+) -> Result<Vec<String>, String> {
     let existing: Vec<String> = state
         .db
         .list_router_rules()
         .map_err(|e| e.to_string())?
         .into_iter()
-        .filter(|r| r.target_vpn_id == Some(vpn_id) && r.kind == RuleKind::IpCidr)
+        .filter(|r| r.target_vpn_id == Some(vpn_id) && r.action == RuleAction::Vpn && r.kind == RuleKind::IpCidr)
         .map(|r| r.pattern)
         .collect();
-    let mut added = 0;
-    for route in &parsed.suggested_routes {
-        if route.parse::<ipnet::IpNet>().is_err() || existing.contains(route) {
+    let mut added = Vec::new();
+    for route in routes {
+        if route.parse::<ipnet::IpNet>().is_err() || existing.contains(route) || added.contains(route) {
             continue;
         }
         let rule = RouterRule {
@@ -397,10 +515,7 @@ async fn add_route_rules(
             target_vpn_id: Some(vpn_id),
         };
         state.db.insert_router_rule(&rule).map_err(|e| e.to_string())?;
-        added += 1;
-    }
-    if added > 0 {
-        crate::router::apply_change(app, false).await?;
+        added.push(route.clone());
     }
     Ok(added)
 }
@@ -450,7 +565,7 @@ pub async fn import_vpn_profile(
     let Some((_, _, parsed)) = pick_and_parse(&app, &state, &vpn.plugin_id, None).await? else {
         return Ok(None);
     };
-    let vpn = replace_profile(&app, &state, vpn, &parsed).await?;
+    let (vpn, _) = replace_profile(&app, &state, vpn, &parsed, true).await?;
     vpns_changed(&app);
     Ok(Some(vpn))
 }

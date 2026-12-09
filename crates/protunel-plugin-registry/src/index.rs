@@ -33,8 +33,7 @@ pub struct Index {
     pub generated_at: String,
     /// After this time the index is refused (freeze protection). The
     /// registry re-signs the index well before then.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expires: Option<String>,
+    pub expires: String,
     pub plugins: Vec<PluginEntry>,
     pub revoked: Vec<Revoked>,
 }
@@ -129,8 +128,14 @@ pub fn verify_index_at(
 ) -> Result<Index, RegistryError> {
     let trusted_comment = verify_minisign(index, sig, registry_pubkey)?;
 
-    let parsed: Index = serde_json::from_slice(index)
-        .map_err(|e| RegistryError::Malformed(format!("invalid index.json: {e}")))?;
+    let parsed: Index = serde_json::from_slice(index).map_err(|e| {
+        let message = if e.to_string().contains("missing field `expires`") {
+            "index.json is missing required expires timestamp".to_string()
+        } else {
+            format!("invalid index.json: {e}")
+        };
+        RegistryError::Malformed(message)
+    })?;
 
     if parsed.format != INDEX_FORMAT_VERSION {
         return Err(RegistryError::Malformed(format!(
@@ -167,7 +172,8 @@ pub fn verify_index_at(
         }
     }
 
-    if let Some(expires) = &parsed.expires {
+    {
+        let expires = &parsed.expires;
         if !is_valid_utc_timestamp(expires) {
             return Err(RegistryError::Malformed(format!(
                 "invalid expires timestamp '{expires}', expected YYYY-MM-DDTHH:MM:SSZ"
