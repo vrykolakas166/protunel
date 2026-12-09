@@ -558,9 +558,17 @@ export function TerminalView({
       e.preventDefault();
       void paste();
     };
+    // Middle click pastes like right-click, through `paste()` so the broadcast
+    // guard still asks; the native PRIMARY paste is blocked in useWindowKeys.
+    const onAuxClick = (e: MouseEvent) => {
+      if (e.button !== 1) return;
+      e.preventDefault();
+      void paste();
+    };
     const onFocusIn = () => callbacks.current.onFocus();
     container.addEventListener("mousedown", onMouseDown, true);
     container.addEventListener("contextmenu", onContextMenu);
+    container.addEventListener("auxclick", onAuxClick);
     container.addEventListener("focusin", onFocusIn);
 
     // While focus enlarge glides the panes, the terminal keeps its size and is
@@ -696,6 +704,7 @@ export function TerminalView({
       window.clearInterval(ticker);
       observer.disconnect();
       container.removeEventListener("mousedown", onMouseDown, true);
+      container.removeEventListener("auxclick", onAuxClick);
       window.removeEventListener("mouseup", onRelease, true);
       container.removeEventListener("contextmenu", onContextMenu);
       container.removeEventListener("focusin", onFocusIn);
