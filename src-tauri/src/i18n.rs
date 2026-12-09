@@ -12,6 +12,10 @@ pub enum Text {
     ShowHide,
     InternalNetwork,
     Vpn,
+    /// `{name}`: importing a VPN profile whose name is taken.
+    VpnReplaceQuestion,
+    VpnReplace,
+    Cancel,
     /// `{version}`
     RestartToUpdate,
     Exit,
@@ -69,6 +73,12 @@ fn lookup(lang: Lang, text: Text) -> &'static str {
         (Lang::En, Vpn) | (Lang::Vi, Vpn) => "VPN",
         (Lang::En, RestartToUpdate) => "Restart to update to {version}",
         (Lang::Vi, RestartToUpdate) => "Khởi động lại để cập nhật lên {version}",
+        (Lang::En, VpnReplaceQuestion) => "A VPN named \"{name}\" already exists. Do you want to replace its profile?",
+        (Lang::Vi, VpnReplaceQuestion) => "Đã có VPN tên \"{name}\". Bạn có muốn thay profile của nó không?",
+        (Lang::En, VpnReplace) => "Replace",
+        (Lang::Vi, VpnReplace) => "Thay thế",
+        (Lang::En, Cancel) => "Cancel",
+        (Lang::Vi, Cancel) => "Hủy",
         (Lang::En, Exit) => "Exit",
         (Lang::Vi, Exit) => "Thoát",
         (Lang::En, Connected) => "Connected",
