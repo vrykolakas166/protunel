@@ -1,24 +1,32 @@
-//! "Internal network": the one switch Simple mode shows.
+//! Simple mode's Internal network and independent VPN switches.
 //!
 //! On starts the router with the Windows system proxy pointed at it, so a
 //! browser reaches internal sites with no setup of its own, and connects the
 //! tunnels the router's rules send traffic to — the router would dial them on
 //! the first request anyway, but connecting up front surfaces a wrong password
-//! or an unreachable server while the user is looking. Off stops the router
-//! (which restores the system proxy) and every tunnel.
+//! or an unreachable server while the user is looking. Turning Internal
+//! network off stops every tunnel and keeps the router only for VPNs the
+//! person chose to leave on.
 
 use std::collections::HashSet;
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
 use crate::router::rules::RuleAction;
 use crate::AppState;
 
-/// Whether the switch reads "on": the router is listening.
+/// Whether the Internal network switch reads on, independent of VPN-only use.
 pub fn is_on(app: &AppHandle) -> bool {
     app.try_state::<AppState>()
-        .is_some_and(|state| state.router.running_port().is_some())
+        .is_some_and(|state| {
+            let config = state.router.config();
+            config.enabled && config.tunnels_allowed
+        })
+}
+
+fn any_manual_vpn(state: &AppState) -> bool {
+    state.db.list_vpns().unwrap_or_default().iter().any(|v| v.manual_on)
 }
 
 /// Tunnels that enabled rules (or the default action) route through.
@@ -46,6 +54,9 @@ fn routed_tunnels(state: &AppState) -> Vec<Uuid> {
 /// request: a VPN takes a few seconds to come up, and a browser that sees the
 /// first request fail may stop using the proxy for a while.
 pub fn connect_routed_vpns(app: &AppHandle) {
+    if is_simple(app) {
+        return;
+    }
     let state = app.state::<AppState>();
     let mut seen = HashSet::new();
     // One still waiting for the person's profile stays off until they add it.
@@ -77,30 +88,101 @@ pub fn connect_routed(app: &AppHandle) {
 pub async fn set(app: &AppHandle, on: bool) -> Result<(), String> {
     let state = app.state::<AppState>();
     let mut config = state.router.config();
-    config.enabled = on;
+    let previous = config.clone();
+    config.enabled = on || any_manual_vpn(&state);
+    config.tunnels_allowed = on;
     if on {
         // Simple mode has no other way to point a browser at the router.
         config.set_system_proxy = true;
     }
     state.router.store.update(config.clone())?;
 
-    if on {
-        if let Err(e) = crate::router::start(app).await {
-            // Already failing: the start error is the one worth reporting.
-            state.router.store.update_or_log(crate::settings::RouterConfig { enabled: false, ..config });
+    if config.enabled {
+        if let Err(e) = crate::router::apply_change(app, previous.set_system_proxy != config.set_system_proxy).await {
+            state.router.store.update_or_log(previous);
             crate::tray::rebuild_menu(app);
             return Err(e);
         }
-        connect_routed(app);
+        if on { connect_routed(app); }
     } else {
-        crate::router::stop(app).await;
+        crate::router::apply_change(app, false).await?;
+    }
+    if !on {
         for tunnel in state.db.list().map_err(|e| e.to_string())? {
             state.stop(tunnel.id);
         }
-        state.vpns.stop_all();
+    }
+    if let Some(port) = state.router.running_port() {
+        crate::router::emit_status(app, crate::events::RouterStatus::Running, Some(port), None);
     }
     crate::tray::rebuild_menu(app);
     Ok(())
+}
+
+/// The user's per-VPN switch in Simple mode. Stored independently from the
+/// Internal network switch, so it can restore a VPN-only router at launch.
+pub async fn set_vpn(app: &AppHandle, id: Uuid, on: bool) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let vpn = state.db.get_vpn(id).map_err(|e| e.to_string())?
+        .ok_or_else(|| "this VPN no longer exists".to_string())?;
+    if on && !vpn.ready {
+        return Err("this VPN needs your profile or details".into());
+    }
+    state.db.set_vpn_manual_on(id, on).map_err(|e| e.to_string())?;
+    let mut config = state.router.config();
+    let previous = config.clone();
+    config.enabled = is_on(app) || any_manual_vpn(&state);
+    if config.enabled {
+        config.set_system_proxy = true;
+    }
+    if let Err(e) = state.router.store.update(config.clone()) {
+        let _ = state.db.set_vpn_manual_on(id, vpn.manual_on);
+        return Err(e);
+    }
+    if let Err(e) = crate::router::apply_change(app, previous.set_system_proxy != config.set_system_proxy).await {
+        let _ = state.db.set_vpn_manual_on(id, vpn.manual_on);
+        state.router.store.update_or_log(previous);
+        return Err(e);
+    }
+    if on {
+        crate::vpn::connect(app, &state.vpns, id);
+    } else {
+        state.vpns.stop(id);
+    }
+    crate::tray::rebuild_menu(app);
+    let _ = app.emit(crate::events::VPNS_CHANGED_EVENT, ());
+    Ok(())
+}
+
+/// Called after a VPN is removed while Simple mode is using the router.
+pub async fn vpn_removed(app: &AppHandle) -> Result<(), String> {
+    if !is_simple(app) || is_on(app) { return Ok(()); }
+    let state = app.state::<AppState>();
+    state.router.store.modify(|c| c.enabled = any_manual_vpn(&state))?;
+    crate::router::apply_change(app, false).await
+}
+
+pub fn connect_manual_vpns(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    for vpn in state.db.list_vpns().unwrap_or_default() {
+        if vpn.manual_on && vpn.ready {
+            crate::vpn::connect(app, &state.vpns, vpn.id);
+        }
+    }
+}
+
+/// Repair a split write (VPN row saved before router.json) after a crash.
+pub fn reconcile_on_launch(app: &AppHandle) {
+    if !is_simple(app) { return; }
+    let state = app.state::<AppState>();
+    let config = state.router.config();
+    let should_run = (config.enabled && config.tunnels_allowed) || any_manual_vpn(&state);
+    if config.enabled != should_run {
+        state.router.store.modify_or_log(|c| {
+            c.enabled = should_run;
+            if should_run { c.set_system_proxy = true; }
+        });
+    }
 }
 
 /// The UI mode is Simple ("simple"); unset or "full" is the full app.

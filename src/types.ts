@@ -125,6 +125,7 @@ export interface RouterRuleInput {
 
 export interface RouterConfig {
   enabled: boolean;
+  tunnelsAllowed?: boolean;
   port: number;
   defaultAction: RuleAction;
   defaultTunnelId: string | null;
@@ -546,6 +547,7 @@ export interface VpnConnection {
   /** False until the person adds their own profile or details. */
   ready: boolean;
   dnsServers: string[];
+  manualOn: boolean;
 }
 
 export type PromptFieldKind = "password" | "otp" | "text" | "choice";

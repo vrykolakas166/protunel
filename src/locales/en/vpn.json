@@ -1,5 +1,12 @@
 {
   "title": "VPN",
+  "newVpn": "New VPN…",
+  "emptySimple": "No VPNs yet. Add one to connect to your network.",
+  "status": {
+    "connected": "Connected · {{addresses}}",
+    "connecting": "Connecting…",
+    "off": "Off"
+  },
   "import": "Import profile…",
   "connect": "Connect",
   "disconnect": "Disconnect",

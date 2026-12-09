@@ -55,6 +55,13 @@ pub fn update_settings(app: AppHandle, state: State<AppState>, patch: Map<String
         sync_autostart(&app, settings.autostart_enabled)
     })?;
     let _ = app.emit(SETTINGS_CHANGED_EVENT, &settings);
+    // Simple mode with Internal network off keeps the router to VPN rules
+    // only; Full mode always allows tunnel rules. A mode switch takes effect
+    // on the running router at once, not at the next restart.
+    let config = state.router.config();
+    state
+        .router
+        .set_tunnels_allowed(config.tunnels_allowed || !crate::access::is_simple(&app));
     // The tray menu differs between Simple and Full mode.
     crate::tray::rebuild_menu(&app);
     Ok(settings)

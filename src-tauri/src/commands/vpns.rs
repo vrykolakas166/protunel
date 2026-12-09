@@ -32,6 +32,14 @@ pub fn list_vpn_statuses(state: State<'_, AppState>) -> Vec<VpnStatusEvent> {
 }
 
 #[tauri::command]
+pub async fn set_simple_vpn(app: AppHandle, id: Uuid, on: bool) -> Result<(), String> {
+    if !crate::access::is_simple(&app) {
+        return Err("available in Simple mode only".into());
+    }
+    crate::access::set_vpn(&app, id, on).await
+}
+
+#[tauri::command]
 pub fn connect_vpn(app: AppHandle, state: State<'_, AppState>, id: Uuid) -> Result<(), String> {
     if state.db.get_vpn(id).map_err(|e| e.to_string())?.is_none() {
         return Err("this VPN no longer exists".into());
@@ -77,6 +85,7 @@ pub async fn delete_vpn(app: AppHandle, state: State<'_, AppState>, id: Uuid) ->
     state.vpns.forget(id);
     // Rules that routed to it were disabled with it.
     crate::router::apply_change(&app, false).await?;
+    crate::access::vpn_removed(&app).await?;
     vpns_changed(&app);
     Ok(())
 }
@@ -204,6 +213,7 @@ pub async fn import_vpn(
         ready: true,
         dns_servers: Vec::new(),
                 networks: Vec::new(),
+        manual_on: false,
     };
     // Secrets first: a VPN row without its secrets would fail on connect.
     vpn_secrets::put(&state.db, &OsVault, vpn.id, &VpnSecrets::new(parsed.secrets.clone()))
@@ -236,7 +246,7 @@ pub async fn import_vpn(
         if rules_added > 0 {
             crate::router::apply_change(&app, false).await?;
             // Ready before the first page load, not started by it.
-            if state.router.running_port().is_some() {
+            if state.router.running_port().is_some() && !crate::access::is_simple(&app) {
                 vpn::connect(&app, &state.vpns, vpn.id);
             }
         }
@@ -309,6 +319,9 @@ pub async fn import_vpn_profile(
         state.vpns.stop(id);
     }
     vpns_changed(&app);
+    if vpn.manual_on && crate::access::is_simple(&app) {
+        vpn::connect(&app, &state.vpns, id);
+    }
     Ok(Some(vpn))
 }
 

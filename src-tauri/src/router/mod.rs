@@ -5,7 +5,7 @@ pub mod rules;
 pub mod system_proxy;
 
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -56,6 +56,8 @@ pub struct RouterState {
     /// the per-connection hot path never recompiles a regex, and never holds a
     /// lock across an await (callers clone the `Arc` out first).
     compiled: RwLock<Arc<Vec<CompiledRule>>>,
+    /// Live scope used by every request. Full mode always allows tunnels.
+    tunnels_allowed: std::sync::atomic::AtomicBool,
     /// Patterns that failed to compile on the last reload, surfaced in the UI.
     compile_errors: RwLock<Vec<String>>,
     decisions: Mutex<VecDeque<RoutingDecision>>,
@@ -67,10 +69,11 @@ pub struct RouterState {
 }
 
 impl RouterState {
-    pub fn new(data_dir: &PathBuf) -> Self {
+    pub fn new(data_dir: &Path) -> Self {
         Self {
             store: RouterStore::load(data_dir.join("router.json")),
             compiled: RwLock::new(Arc::new(Vec::new())),
+            tunnels_allowed: std::sync::atomic::AtomicBool::new(true),
             compile_errors: RwLock::new(Vec::new()),
             decisions: Mutex::new(VecDeque::with_capacity(DECISION_LOG_CAPACITY)),
             running: Mutex::new(None),
@@ -100,6 +103,10 @@ impl RouterState {
         self.compiled.read().unwrap().clone()
     }
 
+    pub fn set_tunnels_allowed(&self, allowed: bool) {
+        self.tunnels_allowed.store(allowed, Ordering::Release);
+    }
+
     pub fn compile_errors(&self) -> Vec<String> {
         self.compile_errors.read().unwrap().clone()
     }
@@ -121,6 +128,7 @@ impl RouterState {
             config.default_action,
             config.default_tunnel_id,
             config.resolve_for_ip_rules,
+            self.tunnels_allowed.load(Ordering::Acquire),
             |host| async move { vpns.resolve(db, &host, None).await },
         )
         .await;
@@ -196,6 +204,7 @@ pub async fn start(app: &AppHandle) -> Result<(), String> {
 
     let state = app.state::<crate::AppState>();
     let config = state.router.config();
+    state.router.set_tunnels_allowed(config.tunnels_allowed || !crate::access::is_simple(app));
     state.router.reload_rules(&state.db)?;
 
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", config.port))
@@ -272,6 +281,7 @@ pub async fn stop(app: &AppHandle) {
 pub async fn apply_change(app: &AppHandle, needs_restart: bool) -> Result<(), String> {
     let state = app.state::<crate::AppState>();
     let config = state.router.config();
+    state.router.set_tunnels_allowed(config.tunnels_allowed || !crate::access::is_simple(app));
 
     if !config.enabled {
         stop(app).await;

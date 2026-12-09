@@ -14,6 +14,7 @@ const EXIT_ID: &str = "exit";
 const UPDATE_ID: &str = "restart-to-update";
 const TUNNEL_PREFIX: &str = "tunnel:";
 const ACCESS_ID: &str = "network-access";
+const VPN_PREFIX: &str = "vpn:";
 const TERMINAL_ID: &str = "open-terminal";
 const ROUTER_ID: &str = "router";
 const DISCONNECT_ALL_ID: &str = "disconnect-all";
@@ -203,10 +204,19 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 
     if crate::access::is_simple(app) {
         menu.append(&PredefinedMenuItem::separator(app)?)?;
-        // Simple mode: the one switch the window shows, nothing per tunnel.
+        // VPN switches are independent of the Internal network switch.
         menu.append(
             &check_item(app, ACCESS_ID, i18n::t(app, Text::InternalNetwork), crate::access::is_on(app))?,
         )?;
+        if let Some(state) = app.try_state::<AppState>() {
+            let vpns = state.db.list_vpns().unwrap_or_default();
+            if !vpns.is_empty() {
+                menu.append(&MenuItemBuilder::new(i18n::t(app, Text::Vpn)).enabled(false).build(app)?)?;
+                for vpn in vpns {
+                    menu.append(&check_item(app, format!("{VPN_PREFIX}{}", vpn.id), vpn.name, vpn.manual_on)?)?;
+                }
+            }
+        }
         menu.append(&PredefinedMenuItem::separator(app)?)?;
     } else if let Some(state) = app.try_state::<AppState>() {
         menu.append(&MenuItemBuilder::with_id(TERMINAL_ID, i18n::t(app, Text::OpenTerminal)).build(app)?)?;
@@ -338,6 +348,16 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
             // A failure leaves the check mark where it was.
             rebuild_menu(&app);
         });
+    } else if let Some(vpn_id) = id.strip_prefix(VPN_PREFIX) {
+        if let Ok(uuid) = vpn_id.parse() {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Ok(Some(vpn)) = app.state::<AppState>().db.get_vpn(uuid) {
+                    let _ = crate::access::set_vpn(&app, uuid, !vpn.manual_on).await;
+                }
+                rebuild_menu(&app);
+            });
+        }
     } else if let Some(tunnel_id) = id.strip_prefix(TUNNEL_PREFIX) {
         if let Ok(uuid) = tunnel_id.parse() {
             let app = app.clone();

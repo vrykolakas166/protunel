@@ -682,13 +682,17 @@ on the first launch after updating from a version without modes (and before
 "What's new" and the tour). Simple mode replaces the tunnel list with one
 "Internal network" switch (`set_network_access`): on = router + Windows system
 proxy (forced on) + connect the tunnels enabled rules/default route through
-(`access::connect_routed`, also run at launch when the router was left on);
-off = router stop + every tunnel stopped. The list is read-only and filtered
+(`access::connect_routed`, also run at launch when the switch was left on);
+off = every tunnel stopped; the router and proxy remain up while a VPN the user
+turned on needs them. `RouterConfig.tunnels_allowed` is the persisted scope:
+with the switch off, tunnel rules and the tunnel default fall through, while
+VPN/direct/block rules still work. VPNs have separate saved on/off switches and
+reconnect at launch. The tunnel list is read-only and filtered
 by `simpleMode.ts` `routedTunnels`; errors are classified (`classifyError`) into
 "ask your administrator" wording, raw text only in the tooltip, and the top message bar
 stays quiet. Hidden: terminal, router panel, capture, add/edit, tour, known
-hosts, the Tunnels/Terminal settings pages. The tray shows one "Internal
-network" check item instead of per-tunnel ones (`update_settings` rebuilds it).
+hosts, the Tunnels/Terminal settings pages. The tray shows an "Internal network"
+check item and one per VPN instead of per-tunnel ones (`update_settings` rebuilds it).
 An administrator hands out a config exported with "Open in Simple mode" (`ConfigBundle::ui_mode`,
 applied on import only when ticked); importing the settings section never
 changes the importer's mode. An administrator fixes a tester's machine by switching to

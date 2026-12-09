@@ -329,6 +329,7 @@ export const listVpns = () => invoke<VpnConnection[]>("list_vpns");
 export const listVpnStatuses = () => invoke<VpnStatusEvent[]>("list_vpn_statuses");
 export const connectVpn = (id: string) => invoke<void>("connect_vpn", { id });
 export const disconnectVpn = (id: string) => invoke<void>("disconnect_vpn", { id });
+export const setSimpleVpn = (id: string, on: boolean) => invoke<void>("set_simple_vpn", { id, on });
 export const renameVpn = (id: string, name: string, group: string | null) =>
   invoke<VpnConnection>("rename_vpn", { id, name, group });
 export const deleteVpn = (id: string) => invoke<void>("delete_vpn", { id });

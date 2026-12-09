@@ -563,6 +563,11 @@ pub fn connect_on_launch(app: &AppHandle) {
         }
         let _ = std::fs::remove_file(&path);
     }
+    // A VPN-only Simple-mode launch must not revive SSH sessions that were
+    // running before an update or marked for Full-mode startup.
+    if crate::access::is_simple(app) && !crate::access::is_on(app) {
+        return;
+    }
     if let Ok(tunnels) = app.state::<AppState>().db.list() {
         for tunnel in tunnels {
             if tunnel.auto_connect && !ids.contains(&tunnel.id) {

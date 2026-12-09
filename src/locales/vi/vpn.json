@@ -1,5 +1,12 @@
 {
   "title": "VPN",
+  "newVpn": "VPN mới…",
+  "emptySimple": "Chưa có VPN. Thêm VPN để kết nối với mạng của bạn.",
+  "status": {
+    "connected": "Đã kết nối · {{addresses}}",
+    "connecting": "Đang kết nối…",
+    "off": "Đã tắt"
+  },
   "import": "Nhập profile…",
   "connect": "Kết nối",
   "disconnect": "Ngắt kết nối",

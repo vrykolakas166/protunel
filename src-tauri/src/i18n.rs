@@ -11,6 +11,7 @@ use crate::tunnel::AppState;
 pub enum Text {
     ShowHide,
     InternalNetwork,
+    Vpn,
     /// `{version}`
     RestartToUpdate,
     Exit,
@@ -65,6 +66,7 @@ fn lookup(lang: Lang, text: Text) -> &'static str {
         (Lang::Vi, ShowHide) => "Hiện/Ẩn",
         (Lang::En, InternalNetwork) => "Internal network",
         (Lang::Vi, InternalNetwork) => "Mạng nội bộ",
+        (Lang::En, Vpn) | (Lang::Vi, Vpn) => "VPN",
         (Lang::En, RestartToUpdate) => "Restart to update to {version}",
         (Lang::Vi, RestartToUpdate) => "Khởi động lại để cập nhật lên {version}",
         (Lang::En, Exit) => "Exit",

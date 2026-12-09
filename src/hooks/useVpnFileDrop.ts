@@ -4,7 +4,7 @@ import { importVpn, listPlugins } from "../api";
 import type { VpnImported } from "../types";
 import { matchingVpnPlugins } from "../vpnPluginMatch";
 
-/** A single supported profile dropped on the main Full-mode window. */
+/** A single supported profile dropped on the main window. */
 export function useVpnFileDrop(
   enabled: boolean,
   onImported: (result: VpnImported) => void,

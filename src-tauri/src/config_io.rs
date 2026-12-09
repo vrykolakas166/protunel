@@ -693,6 +693,7 @@ async fn import_plugins(
                 ready: false,
                 dns_servers: Vec::new(),
                 networks: Vec::new(),
+                manual_on: false,
             };
             if state.db.insert_vpn(&vpn).is_ok() {
                 id_map.insert(skel.id, vpn.id);

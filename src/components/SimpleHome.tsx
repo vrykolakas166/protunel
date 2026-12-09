@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { getRouterConfig, listRouterRules, setNetworkAccess } from "../api";
+import { deleteVpn, getRouterConfig, listRouterRules, renameVpn, setNetworkAccess, setSimpleVpn } from "../api";
 import { hostKeyId } from "../hooks/useHostKeyMismatches";
 import type { RouterRuntimeState } from "../hooks/useRouterEvents";
 import type { TunnelRuntimeState } from "../hooks/useTunnelEvents";
@@ -9,8 +9,11 @@ import { classifyError, routedTunnels } from "../simpleMode";
 import type { HostKeyMismatch, RouterConfig, RouterRule, Tunnel, VpnConnection, VpnStatusEvent } from "../types";
 import { CopyLine } from "./CopyLine";
 import { VpnSettingsDialog } from "./VpnSettingsDialog";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { PromptDialog } from "./PromptDialog";
 import { openMenu } from "../contextMenu";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { listen } from "@tauri-apps/api/event";
 
 interface Props {
   tunnels: Tunnel[];
@@ -22,6 +25,7 @@ interface Props {
   vpns: VpnConnection[];
   vpnStatuses: Record<string, VpnStatusEvent>;
   onError: (text: string) => void;
+  onNewVpn: () => void;
 }
 
 const DOT: Record<string, string> = {
@@ -33,15 +37,19 @@ const DOT: Record<string, string> = {
 };
 
 /**
- * Simple mode's whole window: one "internal network" switch and a read-only
+ * Simple mode's window: Internal network, independent VPN switches, and a read-only
  * list of the servers it goes through. For people who browse internal sites
  * through tunnels an administrator set up and never need to change them; anything that
  * needs fixing is the administrator's job, so errors say who to ask, not how to fix.
  */
-export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImport, vpns, vpnStatuses, onError }: Props) {
+export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImport, vpns, vpnStatuses, onError, onNewVpn }: Props) {
   const { t } = useTranslation("simple");
   const { t: tv } = useTranslation("vpn");
+  const { t: tc } = useTranslation("common");
   const [editingVpn, setEditingVpn] = useState<VpnConnection | null>(null);
+  const [renamingVpn, setRenamingVpn] = useState<VpnConnection | null>(null);
+  const [deletingVpn, setDeletingVpn] = useState<VpnConnection | null>(null);
+  const [pendingVpn, setPendingVpn] = useState<string | null>(null);
   const [rules, setRules] = useState<RouterRule[]>([]);
   const [config, setConfig] = useState<RouterConfig | null>(null);
   const [pending, setPending] = useState(false);
@@ -50,37 +58,36 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImp
   useEffect(() => {
     listRouterRules().then(setRules).catch(() => {});
     getRouterConfig().then(setConfig).catch(() => {});
-  }, [tunnels]);
+  }, [tunnels, router.status]);
+  useEffect(() => {
+    const listener = listen("router-status", () => { void getRouterConfig().then(setConfig).catch(() => {}); });
+    return () => { void listener.then((unlisten) => unlisten()); };
+  }, []);
 
-  const on = router.status === "running";
+  const on = router.status === "running" && config?.tunnelsAllowed === true;
+
+  const toggleVpn = async (vpn: VpnConnection) => {
+    setPendingVpn(vpn.id);
+    try {
+      await setSimpleVpn(vpn.id, !vpn.manualOn);
+    } catch (err) {
+      onError(String(err));
+    } finally {
+      setPendingVpn(null);
+    }
+  };
 
   const toggle = async () => {
     setPending(true);
     try {
       await setNetworkAccess(!on);
+      setConfig(await getRouterConfig());
     } catch (err) {
       onError(t("switchFailed", { error: String(err) }));
     } finally {
       setPending(false);
     }
   };
-
-  if (tunnels.length === 0 && vpns.length === 0) {
-    return (
-      <div className="flex flex-1 items-center justify-center p-6">
-        <div className="max-w-sm space-y-3 text-center">
-          <p className="font-display text-base font-semibold text-text">{t("empty.title")}</p>
-          <p className="text-sm text-muted">{t("empty.body")}</p>
-          <button
-            onClick={onImport}
-            className="rounded bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent-hover"
-          >
-            {t("empty.import")}
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   // The router serves either way; a failed system proxy only means the
   // browser isn't pointed at it, which is worth saying (`router::start`).
@@ -153,40 +160,58 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImp
         )}
       </section>
 
-      {/* VPNs show only when they need the person: their own profile or
-          details, or a problem. The switch above turns them on and off. */}
-      {vpns.some((v) => !v.ready || vpnStatuses[v.id]?.status === "error") && (
-        <section className="space-y-1.5">
-          <h3 className="px-1 text-xs font-semibold text-text">{tv("title")}</h3>
+      <section className="space-y-1.5">
+        <div className="flex items-center justify-between px-1">
+          <h3 className="text-xs font-semibold text-text">{tv("title")}</h3>
+          <button onClick={onNewVpn} className="rounded px-2 py-0.5 text-xs font-medium text-accent hover:bg-surface-hover">{tv("newVpn")}</button>
+        </div>
+        {vpns.length === 0 ? (
+          <p className="rounded-lg border border-border bg-surface px-3.5 py-3 text-xs text-muted">{tv("emptySimple")}</p>
+        ) : (
           <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
-            {vpns
-              .filter((v) => !v.ready || vpnStatuses[v.id]?.status === "error")
-              .map((v) => (
-                <li key={v.id} className="flex items-center gap-3 px-3.5 py-2.5">
-                  <span className="h-2 w-2 shrink-0 rounded-full bg-coral" />
-                  <span className="min-w-0 flex-1 truncate text-sm text-text">{v.name}</span>
-                  <span
-                    title={vpnStatuses[v.id]?.message ?? undefined}
-                    className="max-w-[45%] shrink-0 truncate text-right text-[11px] text-coral"
-                  >
-                    {!v.ready ? tv("needsDetails") : t("problem.other")}
-                  </span>
-                  <button
-                    onClick={() => setEditingVpn(v)}
-                    className="shrink-0 rounded px-2 py-0.5 text-xs font-medium text-accent hover:bg-surface-hover"
-                  >
-                    {tv("setUp")}
+            {vpns.map((v) => {
+              const status = vpnStatuses[v.id]?.status ?? "disconnected";
+              const detail = !v.ready ? tv("needsDetails")
+                : status === "connected" ? tv("status.connected", { addresses: vpnStatuses[v.id]?.addresses.join(", ") || "" })
+                : status === "connecting" || status === "reconnecting" ? tv("status.connecting")
+                : status === "error" ? t("problem.other") : tv("status.off");
+              return (
+                <li key={v.id} className="flex items-center gap-2 px-3 py-2.5" onContextMenu={(e) => openMenu(e, [
+                  { label: tv("menuSettings"), action: () => setEditingVpn(v) },
+                  { label: tv("rename"), action: () => setRenamingVpn(v) },
+                  { label: tc("delete"), action: () => setDeletingVpn(v) },
+                ])}>
+                  <span className={`h-2 w-2 shrink-0 rounded-full ${!v.ready || status === "error" ? "bg-coral" : DOT[status]}`} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm text-text">{v.name}</p>
+                    <p title={vpnStatuses[v.id]?.message ?? undefined} className={`truncate text-[11px] ${!v.ready || status === "error" ? "text-coral" : "text-muted"}`}>{detail}</p>
+                  </div>
+                  <button onClick={() => setEditingVpn(v)} className="shrink-0 rounded px-1 text-xs text-accent hover:bg-surface-hover">{!v.ready ? tv("setUp") : tv("menuSettings")}</button>
+                  <button onClick={() => setRenamingVpn(v)} aria-label={tv("rename")} title={tv("rename")} className="shrink-0 rounded px-1 text-xs text-muted hover:bg-surface-hover">✎</button>
+                  <button onClick={() => setDeletingVpn(v)} aria-label={tc("delete")} title={tc("delete")} className="shrink-0 rounded px-1 text-xs text-muted hover:bg-surface-hover">×</button>
+                  <button role="switch" aria-checked={v.manualOn} aria-label={`${v.name}: ${v.manualOn ? tv("disconnect") : tv("connect")}`}
+                    disabled={!v.ready || pendingVpn === v.id} onClick={() => void toggleVpn(v)}
+                    className={`relative h-6 w-10 shrink-0 rounded-full disabled:opacity-40 ${v.manualOn ? "bg-accent" : "bg-slate/40"}`}>
+                    <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-surface shadow transition-transform ${v.manualOn ? "translate-x-4" : ""}`} />
                   </button>
                 </li>
-              ))}
+              );
+            })}
           </ul>
-        </section>
-      )}
+        )}
+      </section>
       {editingVpn && <VpnSettingsDialog vpn={editingVpn} onClose={() => setEditingVpn(null)} onError={onError} />}
+      {renamingVpn && <PromptDialog title={tv("renameTitle")} label={tv("nameLabel")} initial={renamingVpn.name} confirmLabel={tc("save")}
+        onConfirm={(name) => { const v = renamingVpn; setRenamingVpn(null); void renameVpn(v.id, name, v.group).catch((e) => onError(String(e))); }}
+        onCancel={() => setRenamingVpn(null)} />}
+      {deletingVpn && <ConfirmDialog title={tv("deleteTitle")} message={tv("deleteMessage", { name: deletingVpn.name })} confirmLabel={tc("delete")} tone="danger"
+        onConfirm={() => { const v = deletingVpn; setDeletingVpn(null); void deleteVpn(v.id).catch((e) => onError(String(e))); }}
+        onCancel={() => setDeletingVpn(null)} />}
 
       <section className="space-y-1.5">
         <h3 className="px-1 text-xs font-semibold text-text">{t("servers")}</h3>
         <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
+          {shown.length === 0 && <li className="px-3.5 py-3 text-xs text-muted">{t("empty.body")} <button onClick={onImport} className="text-accent">{t("empty.import")}</button></li>}
           {shown.map((tunnel) => {
             const runtime = statuses[tunnel.id];
             const status = runtime?.status ?? "disconnected";

@@ -207,7 +207,7 @@ function App() {
       : tVpn("imported", { name: result.vpn.name }),
     isError: false,
   });
-  useVpnFileDrop(settings?.uiMode === "full", importedVpn, setAddVpnPath,
+  useVpnFileDrop(settings?.uiMode === "full" || settings?.uiMode === "simple", importedVpn, setAddVpnPath,
     (text) => setMessage({ text, isError: true }));
   /** No mode picked yet: a fresh install, or the first launch after updating. */
   const askMode = !!settings && settings.uiMode === null;
@@ -544,6 +544,7 @@ function App() {
           onImport={() => openSettings("backup")}
           vpns={vpnState.vpns}
           vpnStatuses={vpnState.statuses}
+          onNewVpn={() => setAddVpnPath(null)}
           onError={(text) => setMessage({ text, isError: true })}
         />
       ) : (
@@ -661,7 +662,7 @@ function App() {
         />
       )}
 
-      {addVpnPath !== undefined && !simple && (
+      {addVpnPath !== undefined && (
         <AddVpnDialog
           droppedPath={addVpnPath ?? undefined}
           onClose={() => setAddVpnPath(undefined)}
