@@ -138,6 +138,13 @@ target_compile_definitions(protunel-vpn-openvpn PRIVATE
 
 add_core_dependencies(protunel-vpn-openvpn)
 
+if(WIN32)
+    # openvpn3's Windows headers include tap-windows.h even with our own tun
+    # (vcpkg port tap-windows6).
+    find_path(TAP_WINDOWS_INCLUDE_DIR tap-windows.h REQUIRED)
+    target_include_directories(protunel-vpn-openvpn PRIVATE ${TAP_WINDOWS_INCLUDE_DIR})
+endif()
+
 if(UNIX AND NOT APPLE)
     # Per protocol spec section 2.2: use $ORIGIN DT_RUNPATH rather than LD_LIBRARY_PATH.
     set_target_properties(protunel-vpn-openvpn PROPERTIES

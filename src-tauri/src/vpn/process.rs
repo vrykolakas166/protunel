@@ -268,6 +268,9 @@ pub mod win {
     /// until the spawn.
     pub struct ClientHandle(pub HANDLE);
 
+    // SAFETY: a pipe handle may be used and closed from any thread.
+    unsafe impl Send for ClientHandle {}
+
     impl ClientHandle {
         pub fn set_inheritable(&self, on: bool) -> io::Result<()> {
             let flags = if on { HANDLE_FLAG_INHERIT } else { 0 };
