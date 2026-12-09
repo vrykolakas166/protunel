@@ -9,6 +9,8 @@ mod tcp;
 mod udp;
 
 use std::fmt;
+use std::future::Future;
+use std::task::Poll;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::str::FromStr;
@@ -190,6 +192,11 @@ impl Default for StackConfig {
     }
 }
 
+/// When a still-unanswered connect sends a second SYN (see
+/// [`NetStack::connect_tcp`]). Below most VPN round trips' worst case is not
+/// needed: the first attempt keeps running.
+pub const SECOND_SYN_AFTER: std::time::Duration = std::time::Duration::from_millis(300);
+
 /// Per-connection tuning parameters for [`NetStack::connect_tcp`] and [`NetStack::listen_tcp_with`].
 #[derive(Debug, Clone, Copy)]
 pub struct TcpOptions {
@@ -252,8 +259,38 @@ impl NetStack {
     }
 
     /// Opens an outbound TCP connection through the userspace stack.
+    ///
+    /// A first SYN lost (VPN data channels often drop the first packets right
+    /// after they come up) would cost the full 1 s retransmission timeout, so
+    /// a second attempt starts after [`SECOND_SYN_AFTER`] and the first one
+    /// to connect wins; the other is closed. A refusal ends both.
     pub async fn connect_tcp(&self, addr: SocketAddr, opts: TcpOptions) -> io::Result<TcpStream> {
-        tcp::connect_tcp(Arc::clone(&self.shared), addr, opts).await
+        let first = tcp::connect_tcp(Arc::clone(&self.shared), addr, opts);
+        tokio::pin!(first);
+        let early = std::future::poll_fn(|cx| first.as_mut().poll(cx));
+        if let Ok(result) = tokio::time::timeout(SECOND_SYN_AFTER, early).await {
+            return result;
+        }
+        let second = tcp::connect_tcp(Arc::clone(&self.shared), addr, opts);
+        tokio::pin!(second);
+        let winner = std::future::poll_fn(|cx| {
+            if let Poll::Ready(r) = first.as_mut().poll(cx) {
+                return Poll::Ready((r, 0u8));
+            }
+            if let Poll::Ready(r) = second.as_mut().poll(cx) {
+                return Poll::Ready((r, 1u8));
+            }
+            Poll::Pending
+        })
+        .await;
+        match winner {
+            (Ok(stream), _) => Ok(stream),
+            // Refused or reset: the server answered, so the other attempt
+            // would get the same answer.
+            (Err(e), _) if e.kind() == io::ErrorKind::ConnectionRefused => Err(e),
+            (Err(_), 0) => second.await,
+            (Err(_), _) => first.await,
+        }
     }
 
     /// Listens for inbound TCP connections on `port` (or an ephemeral port when `port == 0`)

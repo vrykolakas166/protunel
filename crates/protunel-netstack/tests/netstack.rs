@@ -429,3 +429,44 @@ async fn connect_timeout_family_fast_fail_and_drop_after_driver_stop() {
     tokio::task::yield_now().await;
     drop(stream);
 }
+
+/// A VPN that loses the first packet after coming up must not cost a full
+/// SYN retransmission timeout: a second SYN goes out after 300 ms.
+#[tokio::test]
+async fn lost_first_syn_connects_without_waiting_a_full_rto() {
+    let (tx_ab, mut rx_ab_raw) = mpsc::channel::<Vec<u8>>(64);
+    let (tx_ab_fwd, rx_ab) = mpsc::channel(64);
+    let (tx_ba, rx_ba) = mpsc::channel(64);
+    // A → B wire that drops the very first packet (the first SYN).
+    tokio::spawn(async move {
+        let mut first = true;
+        while let Some(pkt) = rx_ab_raw.recv().await {
+            if std::mem::take(&mut first) {
+                continue;
+            }
+            if tx_ab_fwd.send(pkt).await.is_err() {
+                break;
+            }
+        }
+    });
+    let a = NetStack::spawn(
+        StackConfig { addresses: vec![IpCidr::v4(Ipv4Addr::new(10, 20, 0, 1), 24)], mtu: 1500 },
+        rx_ba,
+        tx_ab,
+    );
+    let b = NetStack::spawn(
+        StackConfig { addresses: vec![IpCidr::v4(Ipv4Addr::new(10, 20, 0, 2), 24)], mtu: 1500 },
+        rx_ab,
+        tx_ba,
+    );
+    let listener = b.listen_tcp(7000).unwrap();
+    let accept = tokio::spawn(async move { listener.accept().await.map(|_| ()) });
+    let started = std::time::Instant::now();
+    let _stream = a
+        .connect_tcp(SocketAddr::from((Ipv4Addr::new(10, 20, 0, 2), 7000)), TcpOptions::default())
+        .await
+        .unwrap();
+    let took = started.elapsed();
+    assert!(took < Duration::from_millis(900), "took {took:?}");
+    accept.await.unwrap().unwrap();
+}

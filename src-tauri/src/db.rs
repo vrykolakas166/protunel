@@ -159,7 +159,8 @@ const SCHEMA: &str = "
         group_name TEXT,
         position INTEGER NOT NULL DEFAULT 0,
         ready INTEGER NOT NULL DEFAULT 1,
-        dns_servers TEXT
+        dns_servers TEXT,
+        networks TEXT
     );
     CREATE TABLE IF NOT EXISTS vpn_secrets (
         vpn_id TEXT PRIMARY KEY,
@@ -186,6 +187,7 @@ fn migrate(conn: &Connection) {
     let _ = conn.execute("ALTER TABLE router_rules ADD COLUMN target_vpn_id TEXT", []);
     let _ = conn.execute("ALTER TABLE vpn_connections ADD COLUMN ready INTEGER NOT NULL DEFAULT 1", []);
     let _ = conn.execute("ALTER TABLE vpn_connections ADD COLUMN dns_servers TEXT", []);
+    let _ = conn.execute("ALTER TABLE vpn_connections ADD COLUMN networks TEXT", []);
 }
 
 /// One `vpn_secrets` row: AES-256-GCM ciphertext of a VPN's secret map.
@@ -215,13 +217,17 @@ pub struct VpnConnection {
     /// Name servers typed by the user. Empty: use the ones the VPN pushes.
     #[serde(default)]
     pub dns_servers: Vec<String>,
+    /// The networks the server put this VPN on, as of its last connect
+    /// ("10.20.0.0/24"). Written only by the VPN session, never by edits.
+    #[serde(default)]
+    pub networks: Vec<String>,
 }
 
 pub(crate) fn yes() -> bool {
     true
 }
 
-const VPN_COLUMNS: &str = "id, name, plugin_id, config, group_name, ready, dns_servers";
+const VPN_COLUMNS: &str = "id, name, plugin_id, config, group_name, ready, dns_servers, networks";
 
 fn row_to_vpn(row: &rusqlite::Row) -> rusqlite::Result<VpnConnection> {
     let id: String = row.get(0)?;
@@ -235,6 +241,10 @@ fn row_to_vpn(row: &rusqlite::Row) -> rusqlite::Result<VpnConnection> {
         ready: row.get(5)?,
         dns_servers: row
             .get::<_, Option<String>>(6)?
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default(),
+        networks: row
+            .get::<_, Option<String>>(7)?
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default(),
     })
@@ -728,6 +738,16 @@ impl Db {
     }
 
     /// Everything but the position.
+    /// Records the networks a VPN was last put on (see `VpnConnection::networks`).
+    pub fn set_vpn_networks(&self, id: Uuid, networks: &[String]) -> rusqlite::Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE vpn_connections SET networks = ?2 WHERE id = ?1",
+            params![id.to_string(), serde_json::to_string(networks).unwrap_or_default()],
+        )?;
+        Ok(())
+    }
+
     pub fn update_vpn(&self, v: &VpnConnection) -> rusqlite::Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(

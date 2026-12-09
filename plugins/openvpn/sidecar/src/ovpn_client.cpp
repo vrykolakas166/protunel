@@ -166,6 +166,157 @@ StateError classify_status_error(const ClientAPI::Status &st, bool used_session_
     return {"internal_error", detail, false, false};
 }
 
+// OpenVPN's tun for protunel: no OS interface. The pushed network goes
+// through the TunBuilderBase callbacks (collected for the `network` message)
+// and packets go to and from the host's packet channel. The same code runs on
+// Linux and Windows, unlike openvpn3's fd-based TunBuilder client.
+class ExternTunClient : public TunClient
+{
+  public:
+    using Ptr = RCPtr<ExternTunClient>;
+
+    ExternTunClient(openvpn_io::io_context &ioc,
+                    const ExternalTun::Config &config,
+                    TunClientParent &parent,
+                    TunBuilderBase *builder,
+                    PacketChannel &packets,
+                    std::function<void(bool)> set_established)
+        : ioc_(ioc), config_(config), parent_(parent), builder_(builder), packets_(packets),
+          set_established_(std::move(set_established)), state_(new TunProp::State())
+    {
+    }
+
+    void tun_start(const OptionList &opt, TransportClient &transcli, CryptoDCSettings &) override
+    {
+        if (halt_)
+            return;
+        try
+        {
+            if (!builder_->tun_builder_new())
+                throw std::runtime_error("tun_builder_new failed");
+            parent_.tun_pre_tun_config();
+            TunProp::configure_builder(builder_,
+                                       state_.get(),
+                                       config_.stats.get(),
+                                       transcli.server_endpoint_addr(),
+                                       config_.tun_prop,
+                                       opt,
+                                       nullptr,
+                                       false);
+            // Host packets arrive on the channel thread; OpenVPN wants them
+            // on its own io_context.
+            packets_.attach([self = Ptr(this), ioc = &ioc_](std::vector<uint8_t> &&pkt) {
+                openvpn_io::post(*ioc, [self, pkt = std::move(pkt)]() { self->deliver(pkt); });
+            });
+            set_established_(true);
+            parent_.tun_connected();
+        }
+        catch (const std::exception &e)
+        {
+            stop();
+            parent_.tun_error(Error::TUN_SETUP_FAILED, e.what());
+        }
+    }
+
+    bool tun_send(BufferAllocated &buf) override
+    {
+        if (halt_)
+            return false;
+        packets_.send_to_host(buf.c_data(), buf.size());
+        return true;
+    }
+
+    std::string tun_name() const override
+    {
+        return "protunel";
+    }
+
+    std::string vpn_ip4() const override
+    {
+        return state_->vpn_ip4_addr.specified() ? state_->vpn_ip4_addr.to_string() : "";
+    }
+
+    std::string vpn_ip6() const override
+    {
+        return state_->vpn_ip6_addr.specified() ? state_->vpn_ip6_addr.to_string() : "";
+    }
+
+    std::string vpn_gw4() const override
+    {
+        return state_->vpn_ip4_gw.specified() ? state_->vpn_ip4_gw.to_string() : "";
+    }
+
+    std::string vpn_gw6() const override
+    {
+        return state_->vpn_ip6_gw.specified() ? state_->vpn_ip6_gw.to_string() : "";
+    }
+
+    int vpn_mtu() const override
+    {
+        return state_->mtu;
+    }
+
+    void set_disconnect() override {}
+
+    void stop() override
+    {
+        if (halt_)
+            return;
+        halt_ = true;
+        // Drops the receiver, and with it this client's last self reference.
+        packets_.detach();
+        set_established_(false);
+    }
+
+  private:
+    void deliver(const std::vector<uint8_t> &pkt)
+    {
+        if (halt_)
+            return;
+        BufferAllocated buf;
+        (*config_.frame)[Frame::READ_TUN].prepare(buf);
+        buf.write(pkt.data(), pkt.size());
+        parent_.tun_recv(buf);
+    }
+
+    openvpn_io::io_context &ioc_;
+    ExternalTun::Config config_;
+    TunClientParent &parent_;
+    TunBuilderBase *builder_;
+    PacketChannel &packets_;
+    std::function<void(bool)> set_established_;
+    TunProp::State::Ptr state_;
+    bool halt_ = false;
+};
+
+class ExternTunFactory : public TunClientFactory
+{
+  public:
+    ExternTunFactory(const ExternalTun::Config &config,
+                     TunBuilderBase *builder,
+                     PacketChannel &packets,
+                     std::function<void(bool)> set_established)
+        : config_(config), builder_(builder), packets_(packets), set_established_(std::move(set_established))
+    {
+    }
+
+    TunClient::Ptr new_tun_client_obj(openvpn_io::io_context &ioc, TunClientParent &parent, TransportClient *) override
+    {
+        return TunClient::Ptr(new ExternTunClient(ioc, config_, parent, builder_, packets_, set_established_));
+    }
+
+    bool supports_epoch_data() override
+    {
+        return true;
+    }
+
+  private:
+    ExternalTun::Config config_;
+    TunBuilderBase *builder_;
+    PacketChannel &packets_;
+    std::function<void(bool)> set_established_;
+};
+
 class OvpnClientCore : public ClientAPI::OpenVPNClient
 {
   public:
@@ -319,7 +470,6 @@ class OvpnClientCore : public ClientAPI::OpenVPNClient
     bool tun_builder_new() override
     {
         tun_state_.reset();
-        tun_established_ = false;
         return true;
     }
 
@@ -408,32 +558,19 @@ class OvpnClientCore : public ClientAPI::OpenVPNClient
         return true;
     }
 
+    // Unused: the external tun (above) is the only tun, and it never asks
+    // for a file descriptor.
     int tun_builder_establish() override
     {
-        // Create internal SOCK_DGRAM socketpair and synchronously attach our end to the
-        // packet pump so it is already polling before OpenVPN 3 starts TunImpl and emits
-        // CONNECTED. Do NOT emit `network` here: OpenVPN 3 has not yet started TunImpl or
-        // initialized data-channel keys until CONNECTED fires.
-        int core_fd = packets_.create_and_attach_tun();
-        if (core_fd < 0)
-        {
-            control_.emit_log("error", "failed to create internal packet socketpair");
-            return -1;
-        }
-        tun_established_ = true;
-        return core_fd;
+        return -1;
     }
 
-    void tun_builder_establish_lite() override
+    TunClientFactory *new_tun_factory(const ExternalTun::Config &conf, const OptionList &) override
     {
-        if (packets_.is_tun_attached())
-            tun_established_ = true;
-    }
-
-    void tun_builder_teardown(bool) override
-    {
-        tun_established_ = false;
-        packets_.detach_tun();
+        return new ExternTunFactory(conf, this, packets_, [this](bool up) {
+            std::lock_guard<std::mutex> lock(mu_);
+            tun_established_ = up;
+        });
     }
 
     bool socket_protect(openvpn_io::detail::socket_type, std::string, bool) override
@@ -605,7 +742,12 @@ class OvpnClientCore : public ClientAPI::OpenVPNClient
 
     void handle_connected()
     {
-        if (!tun_established_ || !packets_.is_tun_attached())
+        bool established;
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            established = tun_established_;
+        }
+        if (!established || !packets_.is_attached())
         {
             StateError err{"internal_error", "CONNECTED received without established tun", true, false};
             {

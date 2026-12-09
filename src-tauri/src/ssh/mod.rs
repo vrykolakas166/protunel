@@ -140,6 +140,10 @@ pub(crate) fn emit_status(
     status: TunnelStatus,
     message: Option<String>,
 ) {
+    match &message {
+        Some(m) => log::info!("tunnel {tunnel_name} ({tunnel_id}): {status:?}: {m}"),
+        None => log::info!("tunnel {tunnel_name} ({tunnel_id}): {status:?}"),
+    }
     let event = StatusEvent {
         tunnel_id,
         status,

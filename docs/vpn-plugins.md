@@ -232,11 +232,14 @@ publisher signature check, pinning the key on first install.
 log.
 
 **Spawn hardening** is unchanged: scrubbed environment and cwd, Linux
-`NO_NEW_PRIVS` (Landlock later), Windows handle list and Job Object.
+`NO_NEW_PRIVS` (Landlock later), Windows Job Object. Windows deviation:
+std's `CreateProcess` has no handle list, so the pipe's client end is made
+inheritable only for the spawn, under a lock (`vpn/process.rs` `win`).
 
 **Licensing and signing of the OpenVPN plugin.** openvpn3 is used under
-MPL-2.0. The plugin's Windows executables are Authenticode-signed so
-Defender does not quarantine them.
+MPL-2.0. The plugin's Windows executables should be Authenticode-signed so
+Defender does not quarantine them; there is no certificate yet, so 0.2.0
+ships them unsigned (the package itself is minisign-signed).
 
 ## Developer story
 
@@ -279,3 +282,19 @@ Defender does not quarantine them.
 | T5 | `.github/workflows/openvpn-plugin.yml`: build the Linux sidecar and parser, run `protunel-plugin-test parse`, pack and sign the `.ptplugin` | T1-T3 | agy, neon-medium | not run yet: needs secrets `OFFICIAL_PUBLISHER_KEY` (+ `_PASSWORD`) |
 
 agy output is a draft: Claude reviews, builds and tests it before it lands.
+
+## Phase 1 completion (2026-12-09)
+
+- The OpenVPN sidecar runs its own tun client (`OPENVPN_EXTERNAL_TUN_FACTORY`,
+  `ExternTunClient` in `ovpn_client.cpp`) on every platform: no socketpair,
+  packets go between OpenVPN's io_context and the host packet channel
+  (`packet_channel.cpp`, asio over fd 3 or the Windows pipe handle).
+  Conformance 16/16 on a real VPN after the change.
+- Windows: control channel over stdin/stdout handles, `--packet-handle`,
+  MSVC build with vcpkg `x64-windows-static` (`sidecar/vcpkg.json`) in
+  `openvpn-plugin.yml`; host spawn with a named pipe and a Job Object.
+- Linux package links OpenSSL and lz4 statically (CI fails otherwise).
+- First SYN after `connected` no longer costs a 1 s retransmit: the
+  netstack starts a second attempt after 300 ms.
+- A VPN's own subnet (from its assigned addresses) routes through it with no
+  rule; app log at `logs/protunel.log`.

@@ -181,6 +181,7 @@ pub async fn import_vpn(
         group: None,
         ready: true,
         dns_servers: Vec::new(),
+                networks: Vec::new(),
     };
     // Secrets first: a VPN row without its secrets would fail on connect.
     vpn_secrets::put(&state.db, &OsVault, vpn.id, &VpnSecrets::new(parsed.secrets.clone()))

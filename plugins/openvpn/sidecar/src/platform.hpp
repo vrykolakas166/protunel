@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <atomic>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -9,6 +10,10 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
 #include <windows.h>
 #else
 #include <cerrno>
@@ -56,7 +61,8 @@ inline void secure_zero_bytes(std::vector<uint8_t> &v) noexcept
 
 #ifdef _WIN32
 using PacketHandle = HANDLE;
-constexpr PacketHandle kInvalidPacketHandle = INVALID_HANDLE_VALUE;
+// INVALID_HANDLE_VALUE is a cast, so it cannot be constexpr.
+inline const PacketHandle kInvalidPacketHandle = INVALID_HANDLE_VALUE;
 #else
 using PacketHandle = int;
 constexpr PacketHandle kInvalidPacketHandle = -1;
@@ -173,6 +179,35 @@ class SignalPipe
 
     int fds_[2] = {-1, -1};
     bool installed_ = false;
+};
+
+#else // _WIN32
+
+// Windows has no SIGTERM for a windowless child: protunel stops a plugin with
+// `stop`, stdin EOF, or the Job Object. This only lets one thread wake
+// another's blocking control read (`ControlChannel::read_message`).
+namespace detail {
+inline std::atomic<bool> g_win_wake{false};
+} // namespace detail
+
+class SignalPipe
+{
+  public:
+    void wake() const noexcept
+    {
+        detail::g_win_wake.store(true);
+    }
+
+    void drain() const noexcept
+    {
+        detail::g_win_wake.store(false);
+    }
+
+    // Non-negative: "watch the wake flag" (see read_message).
+    int read_fd() const noexcept
+    {
+        return 0;
+    }
 };
 
 #endif // !_WIN32

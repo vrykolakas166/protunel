@@ -5,6 +5,12 @@ string(JSON PROTUNEL_PLUGIN_VERSION GET "${_plugin_json}" version)
 
 project(protunel_vpn_openvpn LANGUAGES CXX C)
 
+# Windows: one self-contained .exe (static CRT; vcpkg's x64-windows-static
+# triplet for OpenSSL, lz4 and fmt).
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -24,7 +30,10 @@ option(PROTUNEL_STATIC_LINK "Link C/C++ runtime and pkg-config deps statically w
 set(USE_MBEDTLS OFF CACHE BOOL "Use mbedTLS instead of OpenSSL" FORCE)
 
 if(PROTUNEL_STATIC_LINK AND UNIX AND NOT APPLE)
-    set(PKG_CONFIG_ARGN "--static")
+    # Prefer archives for every find_library (lz4, OpenSSL, zlib): the
+    # package then runs on a machine without libssl3/liblz4 installed.
+    set(CMAKE_FIND_LIBRARY_SUFFIXES .a)
+    set(OPENSSL_USE_STATIC_LIBS TRUE)
 endif()
 
 # --- Resolve OpenVPN 3 ---
@@ -84,6 +93,25 @@ set(ASIO_INCLUDE_DIR "${ASIO_INCLUDE_DIR}" CACHE PATH "Asio include directory" F
 
 include(findcoredeps)
 
+# Replaces openvpn3's pkg-config lookup: FindOpenSSL works the same on Linux
+# and with vcpkg on Windows, and can pick the static libraries.
+function(add_ssl_library target)
+    find_package(OpenSSL REQUIRED)
+    target_compile_definitions(${target} PRIVATE -DUSE_OPENSSL)
+    target_link_libraries(${target} OpenSSL::SSL OpenSSL::Crypto)
+    if(OPENSSL_USE_STATIC_LIBS AND UNIX)
+        # A static libcrypto still needs what it was built against.
+        find_package(ZLIB)
+        if(ZLIB_FOUND)
+            target_link_libraries(${target} ZLIB::ZLIB)
+        endif()
+        target_link_libraries(${target} ${CMAKE_DL_LIBS})
+    endif()
+    if(WIN32)
+        target_link_libraries(${target} crypt32 ws2_32 user32 advapi32 bcrypt)
+    endif()
+endfunction()
+
 add_executable(protunel-vpn-openvpn
     src/main.cpp
     src/json.cpp
@@ -98,10 +126,12 @@ target_include_directories(protunel-vpn-openvpn PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
 
-# Use TunBuilderBase so packets traverse our internal socketpair + fd 3 framing pump
-# instead of opening an OS tun device.
+# Our own tun client (ovpn_client.cpp ExternTunClient): no OS tun device, packets
+# go over the host's packet channel. Works on Linux and Windows alike.
 target_compile_definitions(protunel-vpn-openvpn PRIVATE
-    USE_TUN_BUILDER
+    OPENVPN_EXTERNAL_TUN_FACTORY
+    $<$<BOOL:${WIN32}>:NOMINMAX>
+    $<$<BOOL:${WIN32}>:WIN32_LEAN_AND_MEAN>
     PROTUNEL_PLUGIN_ID="openvpn"
     PROTUNEL_PLUGIN_VERSION="${PROTUNEL_PLUGIN_VERSION}"
 )

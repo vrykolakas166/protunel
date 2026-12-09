@@ -56,6 +56,24 @@ pub fn run() {
     }
 
     let app = builder
+        // protunel.log in the OS log folder (Linux ~/.local/share/<id>/logs,
+        // Windows %LOCALAPPDATA%\<id>\logs): statuses, errors, routing
+        // decisions. Never secrets: nothing here logs a password or key.
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .clear_targets()
+                .targets([
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
+                        file_name: Some("protunel".into()),
+                    }),
+                ])
+                .level(log::LevelFilter::Warn)
+                .level_for("protunel_lib", log::LevelFilter::Debug)
+                .max_file_size(2_000_000)
+                .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(3))
+                .build(),
+        )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())

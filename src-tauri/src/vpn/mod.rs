@@ -244,6 +244,11 @@ pub(crate) fn emit_status(
     message: Option<String>,
     addresses: Vec<String>,
 ) {
+    log::info!(
+        "vpn {id}: {status:?} {} {}",
+        message.as_deref().unwrap_or(""),
+        addresses.join(",")
+    );
     let event = VpnStatusEvent {
         vpn_id: id,
         status,
@@ -263,6 +268,30 @@ pub fn connect(app: &AppHandle, vpns: &VpnState, id: Uuid) {
 }
 
 /// Starts the VPN if needed and waits until its stack is up.
+/// The ready VPN whose own network (as of its last connect) holds `ip`.
+pub fn own_network_vpn(db: &crate::db::Db, ip: IpAddr) -> Option<Uuid> {
+    db.list_vpns().ok()?.into_iter().filter(|v| v.ready).find_map(|v| {
+        v.networks
+            .iter()
+            .filter_map(|n| n.parse::<ipnet::IpNet>().ok())
+            .any(|n| n.contains(&ip))
+            .then_some(v.id)
+    })
+}
+
+/// The networks behind a VPN's assigned addresses ("10.20.1.14/24" gives
+/// "10.20.1.0/24"). Host routes (/32) say nothing about a network.
+pub(crate) fn networks_of(addresses: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = addresses
+        .iter()
+        .filter_map(|a| a.parse::<ipnet::IpNet>().ok())
+        .filter(|n| n.prefix_len() < n.max_prefix_len())
+        .map(|n| n.trunc().to_string())
+        .collect();
+    out.dedup();
+    out
+}
+
 /// The VPN a router rule sends `host:port` to, if any. SSH tunnels use it
 /// too, so a server on a VPN-only network is reached through that VPN
 /// whether or not the router is running. Only `vpn` rules count: the
@@ -335,4 +364,13 @@ pub async fn ensure_stack(app: &AppHandle, vpns: &VpnState, id: Uuid) -> Result<
     tokio::time::timeout(ON_DEMAND_CONNECT_TIMEOUT, wait)
         .await
         .map_err(|_| "the VPN did not connect in time".to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn networks_from_addresses() {
+        let got = super::networks_of(&["10.20.1.14/24".into(), "10.20.9.1/32".into(), "fd00::5/64".into()]);
+        assert_eq!(got, vec!["10.20.1.0/24".to_string(), "fd00::/64".to_string()]);
+    }
 }

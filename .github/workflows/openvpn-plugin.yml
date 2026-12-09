@@ -124,6 +124,15 @@ jobs:
             "${extra_args[@]}"
           cmake --build build/openvpn-sidecar --parallel
 
+      - name: check the sidecar needs no OpenSSL or lz4 on the user's machine
+        run: |
+          set -euo pipefail
+          ldd build/openvpn-sidecar/protunel-vpn-openvpn | tee "$RUNNER_TEMP/ldd.txt"
+          if grep -E 'libssl|libcrypto|liblz4' "$RUNNER_TEMP/ldd.txt"; then
+            echo "::error::the sidecar links OpenSSL or lz4 dynamically"
+            exit 1
+          fi
+
       - name: build protunel-ovpn-parse and protunel-plugin-test
         run: |
           set -euo pipefail
@@ -294,8 +303,149 @@ jobs:
           print("```")
           PY
 
+  windows-x86_64:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            crates/protunel-ovpn-parse
+            crates/protunel-plugin-test
+
+      - name: configure and build OpenVPN sidecar (MSVC, static vcpkg deps)
+        run: |
+          set -euo pipefail
+          root=$(cygpath -m "$VCPKG_INSTALLATION_ROOT")
+          cmake -S plugins/openvpn/sidecar -B build/openvpn-sidecar \
+            -G "Visual Studio 17 2022" -A x64 \
+            -DCMAKE_TOOLCHAIN_FILE="$root/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static \
+            -DFETCHCONTENT_BASE_DIR="$(cygpath -m "$GITHUB_WORKSPACE")/build/openvpn-sidecar-deps"
+          cmake --build build/openvpn-sidecar --config Release --parallel
+
+      - name: build protunel-ovpn-parse and protunel-plugin-test
+        run: |
+          set -euo pipefail
+          cargo build --release --locked --manifest-path crates/protunel-ovpn-parse/Cargo.toml
+          cargo build --release --locked --manifest-path crates/protunel-plugin-test/Cargo.toml --bin protunel-plugin-test
+
+      - name: assemble plugin directory
+        run: |
+          set -euo pipefail
+          stage="dist/plugin-windows-x86_64"
+          rm -rf "$stage"
+          mkdir -p "$stage/bin"
+          cp plugins/openvpn/plugin.json "$stage/plugin.json"
+          cp build/openvpn-sidecar/Release/protunel-vpn-openvpn.exe "$stage/bin/"
+          cp crates/protunel-ovpn-parse/target/release/protunel-ovpn-parse.exe "$stage/bin/"
+
+      - name: run protunel-plugin-test parse smoke check
+        run: |
+          set -euo pipefail
+          profile="$RUNNER_TEMP/ci-smoke.ovpn"
+          printf '%s\n' client 'dev tun' 'proto udp' 'remote vpn.example.invalid 1194' nobind \
+            'route 10.20.1.0 255.255.255.0' '<ca>' '-----BEGIN CERTIFICATE-----' \
+            'MIIBFAKECA000000000000000000000000000000000000000000000000000001' \
+            '-----END CERTIFICATE-----' '</ca>' > "$profile"
+          crates/protunel-plugin-test/target/release/protunel-plugin-test.exe parse \
+            --plugin-dir dist/plugin-windows-x86_64 \
+            --profile "$profile"
+          rm -f "$profile"
+
+      - name: check the sidecar starts and rejects a missing packet handle
+        run: |
+          set +e
+          dist/plugin-windows-x86_64/bin/protunel-vpn-openvpn.exe </dev/null
+          code=$?
+          set -e
+          echo "exit code without --packet-handle: $code"
+          [ "$code" = 2 ]
+
+      - name: upload unsigned plugin directory
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: openvpn-plugin-dir-windows-x86_64
+          path: dist/plugin-windows-x86_64
+          if-no-files-found: error
+
+  pack-windows:
+    needs: [linux-x86_64, windows-x86_64]
+    runs-on: ubuntu-24.04
+    outputs:
+      artifact_name: ${{ steps.pack.outputs.artifact_name }}
+      package_filename: ${{ steps.pack.outputs.package_filename }}
+    steps:
+      - name: download unsigned plugin directory
+        uses: actions/download-artifact@v4
+        with:
+          name: openvpn-plugin-dir-windows-x86_64
+          path: dist/plugin-windows-x86_64
+
+      - name: checkout protunel-plugins packer
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: vrykolakas166/protunel-plugins
+          path: _protunel-plugins
+
+      - name: install minisign
+        run: sudo apt-get update && sudo apt-get install -y minisign
+
+      - name: pack and sign .ptplugin
+        id: pack
+        env:
+          VERSION: ${{ needs.linux-x86_64.outputs.version }}
+          OFFICIAL_PUBLISHER_KEY: ${{ secrets.OFFICIAL_PUBLISHER_KEY }}
+          OFFICIAL_PUBLISHER_KEY_PASSWORD: ${{ secrets.OFFICIAL_PUBLISHER_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          key_file="$RUNNER_TEMP/official-publisher.key"
+          umask 077
+          printf '%s\n' "$OFFICIAL_PUBLISHER_KEY" > "$key_file"
+          pkg_name="openvpn-${VERSION}-windows-x86_64.ptplugin"
+          out_path="dist/${pkg_name}"
+          printf '%s\n' "$OFFICIAL_PUBLISHER_KEY_PASSWORD" \
+            | python3 _protunel-plugins/scripts/registry.py pack \
+                dist/plugin-windows-x86_64 "$out_path" --key "$key_file"
+          rm -f "$key_file"
+          minisign -V -q \
+            -m dist/plugin-windows-x86_64/SHA256SUMS \
+            -x dist/plugin-windows-x86_64/SHA256SUMS.minisig \
+            -p _protunel-plugins/keys/official-publisher.pub
+          size=$(stat -c%s "$out_path")
+          sha256=$(sha256sum "$out_path" | awk '{print $1}')
+          echo "artifact_name=openvpn-plugin-${VERSION}-windows-x86_64" >> "$GITHUB_OUTPUT"
+          echo "package_filename=${pkg_name}" >> "$GITHUB_OUTPUT"
+          echo "package_path=${out_path}" >> "$GITHUB_OUTPUT"
+          {
+            echo "## OpenVPN plugin \`${VERSION}\` (\`windows-x86_64\`)"
+            echo
+            echo "- **Package**: \`${pkg_name}\`"
+            echo "- **Size**: \`${size}\` bytes"
+            echo "- **SHA-256**: \`${sha256}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/official-publisher.key"
+
+      - name: upload .ptplugin artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.pack.outputs.artifact_name }}
+          path: ${{ steps.pack.outputs.package_path }}
+          if-no-files-found: error
+
   release:
-    needs: linux-x86_64
+    needs: [linux-x86_64, pack-windows]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
@@ -307,6 +457,12 @@ jobs:
           name: ${{ needs.linux-x86_64.outputs.artifact_name }}
           path: dist
 
+      - name: download Windows .ptplugin artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.pack-windows.outputs.artifact_name }}
+          path: dist
+
       - name: attach .ptplugin to GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -314,6 +470,7 @@ jobs:
           TAG: ${{ needs.linux-x86_64.outputs.tag }}
           VERSION: ${{ needs.linux-x86_64.outputs.version }}
           PKG_NAME: ${{ needs.linux-x86_64.outputs.package_filename }}
+          WIN_PKG_NAME: ${{ needs.pack-windows.outputs.package_filename }}
         run: |
           set -euo pipefail
           if ! gh release view "$TAG" >/dev/null 2>&1; then
@@ -325,7 +482,7 @@ jobs:
               --notes "Official OpenVPN 3 plugin package for protunel (v${VERSION})."
           fi
 
-          gh release upload "$TAG" "dist/${PKG_NAME}" --clobber
+          gh release upload "$TAG" "dist/${PKG_NAME}" "dist/${WIN_PKG_NAME}" --clobber
 
           latest_tag=$(gh api "repos/${GH_REPO}/releases/latest" -q .tag_name 2>/dev/null || true)
           if [ "$latest_tag" = "$TAG" ]; then

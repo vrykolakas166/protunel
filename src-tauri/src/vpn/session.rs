@@ -140,7 +140,7 @@ async fn run_once(
         _ => return RunEnd::Fatal("this VPN's settings are unreadable; import it again".into()),
     };
 
-    let spawned = match process::spawn(&executable) {
+    let spawned = match process::spawn(&executable).await {
         Ok(s) => s,
         Err(e) => return RunEnd::Fatal(format!("cannot start {}: {e}", plugin.manifest.name)),
     };
@@ -148,8 +148,9 @@ async fn run_once(
         mut child,
         stdin,
         stdout,
-        #[cfg(unix)]
         packets,
+        #[cfg(windows)]
+        job: _job,
         // Bound, not dropped: the plugin's scratch folder lives until it exits.
         cwd: _cwd,
     } = spawned;
@@ -205,9 +206,8 @@ async fn run_once(
     let (outbound_tx, mut outbound_rx) = mpsc::channel::<Vec<u8>>(PACKET_QUEUE);
     let mut inbound_rx = Some(inbound_rx);
     let mut outbound_tx = Some(outbound_tx);
-    #[cfg(unix)]
     let bridge = {
-        let (mut rd, mut wr) = packets.into_split();
+        let (mut rd, mut wr) = tokio::io::split(packets);
         let up = tokio::spawn(async move {
             let mut decoder = FrameDecoder::new();
             let mut buf = vec![0u8; 64 * 1024];
@@ -301,6 +301,10 @@ async fn run_once(
                                 }
                             }
                         }
+                        let nets = super::networks_of(&net.addresses);
+                        if let Err(e) = state.db.set_vpn_networks(id, &nets) {
+                            log::warn!("vpn {id}: cannot record its networks: {e}");
+                        }
                         let servers = net.dns_servers.iter().filter_map(|s| s.parse().ok()).collect();
                         state.vpns.set_net(id, servers, net.dns_domains.clone());
                         network = Some(net);
@@ -368,10 +372,7 @@ async fn run_once(
         let _ = child.kill().await;
     }
     reader_task.abort();
-    #[cfg(unix)]
-    {
-        bridge.0.abort();
-        bridge.1.abort();
-    }
+    bridge.0.abort();
+    bridge.1.abort();
     end
 }

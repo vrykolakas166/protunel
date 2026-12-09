@@ -1,6 +1,10 @@
 #include "control_channel.hpp"
 #include "platform.hpp"
 
+#ifdef _WIN32
+#include <io.h>
+#endif
+
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
@@ -63,10 +67,28 @@ void SecretRedactor::clear() noexcept
     secrets_.clear();
 }
 
+#ifdef _WIN32
+namespace {
+// The private control output (the real stdout), once stdout points at stderr.
+HANDLE g_control_out = INVALID_HANDLE_VALUE;
+} // namespace
+#endif
+
 int ControlChannel::redirect_stdout_to_stderr()
 {
 #ifdef _WIN32
-    return -1;
+    HANDLE out = ::GetStdHandle(STD_OUTPUT_HANDLE);
+    HANDLE err = ::GetStdHandle(STD_ERROR_HANDLE);
+    if (out == INVALID_HANDLE_VALUE || out == nullptr)
+        return -1;
+    HANDLE priv = INVALID_HANDLE_VALUE;
+    if (!::DuplicateHandle(::GetCurrentProcess(), out, ::GetCurrentProcess(), &priv, 0, FALSE, DUPLICATE_SAME_ACCESS))
+        return -1;
+    // Library writes to stdout (Win32 or CRT) now land on stderr.
+    ::SetStdHandle(STD_OUTPUT_HANDLE, err);
+    ::_dup2(2, 1);
+    g_control_out = priv;
+    return 0;
 #else
     int private_out = ::fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 10);
     if (private_out < 0)
@@ -137,8 +159,22 @@ bool ControlChannel::is_disconnected() const noexcept
 bool ControlChannel::write_line(const std::string &json_line)
 {
 #ifdef _WIN32
-    (void)json_line;
-    return false;
+    if (g_control_out == INVALID_HANDLE_VALUE)
+        return false;
+    std::string framed = json_line;
+    framed.push_back('\n');
+    if (framed.size() > kMaxControlLineBytes)
+        return false;
+    std::lock_guard<std::mutex> lock(write_mu_);
+    size_t written = 0;
+    while (written < framed.size())
+    {
+        DWORD n = 0;
+        if (!::WriteFile(g_control_out, framed.data() + written, static_cast<DWORD>(framed.size() - written), &n, nullptr) || n == 0)
+            return false;
+        written += n;
+    }
+    return true;
 #else
     if (out_fd_ < 0)
         return false;
@@ -375,12 +411,75 @@ bool ControlChannel::emit_log(const std::string &level, const std::string &messa
 IncomingMessage ControlChannel::read_message(int signal_fd, int timeout_ms)
 {
 #ifdef _WIN32
-    (void)signal_fd;
-    (void)timeout_ms;
-    IncomingMessage msg;
-    msg.kind = IncomingKind::ProtocolError;
-    msg.error_detail = "Windows control channel not yet implemented";
-    return msg;
+    // stdin is an anonymous pipe: PeekNamedPipe tells whether a read would
+    // block, so the timeout and the wake flag can be honoured without a
+    // second thread.
+    HANDLE in = ::GetStdHandle(STD_INPUT_HANDLE);
+    const ULONGLONG deadline = timeout_ms >= 0 ? ::GetTickCount64() + static_cast<ULONGLONG>(timeout_ms) : 0;
+    for (;;)
+    {
+        auto nl = read_buf_.find('\n');
+        if (nl != std::string::npos)
+        {
+            if (nl + 1 > kMaxControlLineBytes)
+            {
+                IncomingMessage err;
+                err.kind = IncomingKind::ProtocolError;
+                err.error_detail = "control message exceeded 1 MiB limit";
+                return err;
+            }
+            std::string line = read_buf_.substr(0, nl);
+            read_buf_.erase(0, nl + 1);
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
+            auto res = parse_line(line);
+            secure_zero_string(line);
+            return res;
+        }
+        if (read_buf_.size() >= kMaxControlLineBytes)
+        {
+            IncomingMessage err;
+            err.kind = IncomingKind::ProtocolError;
+            err.error_detail = "control message exceeded 1 MiB limit without newline";
+            return err;
+        }
+        if (signal_fd >= 0 && detail::g_win_wake.load())
+        {
+            IncomingMessage sig;
+            sig.kind = IncomingKind::Signal;
+            return sig;
+        }
+        DWORD avail = 0;
+        if (!::PeekNamedPipe(in, nullptr, 0, nullptr, &avail, nullptr))
+        {
+            IncomingMessage eof; // broken pipe: protunel closed stdin
+            eof.kind = IncomingKind::Eof;
+            return eof;
+        }
+        if (avail == 0)
+        {
+            if (timeout_ms >= 0 && ::GetTickCount64() >= deadline)
+            {
+                IncomingMessage err;
+                err.kind = IncomingKind::ProtocolError;
+                err.error_detail = "timed out waiting for control message";
+                return err;
+            }
+            ::Sleep(10);
+            continue;
+        }
+        char chunk[4096];
+        DWORD want = static_cast<DWORD>(std::min<size_t>({sizeof(chunk), avail, kMaxControlLineBytes - read_buf_.size() + 1}));
+        DWORD n = 0;
+        if (!::ReadFile(in, chunk, want, &n, nullptr) || n == 0)
+        {
+            IncomingMessage eof;
+            eof.kind = IncomingKind::Eof;
+            return eof;
+        }
+        read_buf_.append(chunk, n);
+        secure_zero(chunk, n);
+    }
 #else
     for (;;)
     {

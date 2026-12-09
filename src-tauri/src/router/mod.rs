@@ -115,7 +115,7 @@ impl RouterState {
     ) -> MatchOutcome {
         let config = self.config();
         let rules = self.rules();
-        rules::match_target(
+        let outcome = rules::match_target(
             &rules,
             target,
             config.default_action,
@@ -123,10 +123,30 @@ impl RouterState {
             config.resolve_for_ip_rules,
             |host| async move { vpns.resolve(db, &host, None).await },
         )
-        .await
+        .await;
+        // No rule matched: an address on a VPN's own network (the one its
+        // server put it on) can only be reached through that VPN.
+        if let (None, rules::Target::Ip(ip, _)) = (outcome.rule_id, target) {
+            if let Some(vpn_id) = crate::vpn::own_network_vpn(db, *ip) {
+                return MatchOutcome {
+                    rule_id: None,
+                    action: RuleAction::Vpn,
+                    target_tunnel_id: None,
+                    target_vpn_id: Some(vpn_id),
+                };
+            }
+        }
+        outcome
     }
 
     pub fn record_decision(&self, decision: RoutingDecision) {
+        log::debug!(
+            "router: {}:{} -> {:?} {}",
+            decision.host,
+            decision.port,
+            decision.action,
+            decision.outcome
+        );
         let mut log = self.decisions.lock().unwrap();
         if log.len() == DECISION_LOG_CAPACITY {
             log.pop_front();
@@ -157,6 +177,7 @@ impl RouterState {
 }
 
 pub fn emit_status(app: &AppHandle, status: RouterStatus, port: Option<u16>, message: Option<String>) {
+    log::info!("router: {status:?} port={port:?} {}", message.as_deref().unwrap_or(""));
     let _ = app.emit(
         ROUTER_STATUS_EVENT,
         RouterStatusEvent {

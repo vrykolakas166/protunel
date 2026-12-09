@@ -1,18 +1,26 @@
 //! Spawning a plugin executable per protocol section 2: scrubbed environment,
 //! private working folder, JSON lines on stdin/stdout, and the packet channel
-//! as fd 3 (a `SOCK_STREAM` socketpair) on Unix.
+//! as fd 3 (a `SOCK_STREAM` socketpair) on Unix, or an overlapped named pipe
+//! handed over as `--packet-handle <n>` on Windows (spec 2.4).
 
 use std::path::{Path, PathBuf};
 
 use tokio::process::{Child, ChildStdin, ChildStdout};
+
+#[cfg(unix)]
+pub type PacketStream = tokio::net::UnixStream;
+#[cfg(windows)]
+pub type PacketStream = tokio::net::windows::named_pipe::NamedPipeServer;
 
 /// A started plugin with its three channels taken out of the `Child`.
 pub struct Spawned {
     pub child: Child,
     pub stdin: ChildStdin,
     pub stdout: ChildStdout,
-    #[cfg(unix)]
-    pub packets: tokio::net::UnixStream,
+    pub packets: PacketStream,
+    /// Kills the plugin when protunel goes away, even on a crash.
+    #[cfg(windows)]
+    pub job: win::Job,
     /// Removed when this is dropped; the plugin may keep scratch files there.
     pub cwd: TempDir,
 }
@@ -24,8 +32,18 @@ fn scrub(cmd: &mut tokio::process::Command, cwd: &Path) {
     #[cfg(unix)]
     cmd.env("PATH", "/usr/bin:/bin");
     #[cfg(windows)]
-    if let Some(root) = std::env::var_os("SystemRoot") {
-        cmd.env("SystemRoot", root);
+    {
+        if let Some(root) = std::env::var_os("SystemRoot") {
+            let mut system32 = PathBuf::from(&root);
+            system32.push("System32");
+            cmd.env("PATH", system32);
+            cmd.env("WINDIR", &root);
+            cmd.env("SystemRoot", root);
+        }
+        // Scratch files stay in the plugin's own folder.
+        cmd.env("TEMP", cwd);
+        cmd.env("TMP", cwd);
+        cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
     }
     cmd.env("LANG", "C.UTF-8");
     for var in ["TZ", "SSL_CERT_FILE", "SSL_CERT_DIR"] {
@@ -72,7 +90,7 @@ pub async fn run_parser(parser: &Path, profile: &Path) -> Result<Vec<u8>, String
 }
 
 #[cfg(unix)]
-pub fn spawn(executable: &Path) -> std::io::Result<Spawned> {
+pub async fn spawn(executable: &Path) -> std::io::Result<Spawned> {
     use std::os::fd::{FromRawFd, RawFd};
     use std::process::Stdio;
 
@@ -134,11 +152,208 @@ pub fn spawn(executable: &Path) -> std::io::Result<Spawned> {
     })
 }
 
-#[cfg(not(unix))]
-pub fn spawn(_executable: &Path) -> std::io::Result<Spawned> {
-    Err(std::io::Error::other(
-        "VPN plugins are not supported on this platform yet",
-    ))
+#[cfg(windows)]
+pub async fn spawn(executable: &Path) -> std::io::Result<Spawned> {
+    use std::process::Stdio;
+
+    let cwd = TempDir::new()?;
+    let name = format!(r"\\.\pipe\protunel-pkt-{}", uuid::Uuid::new_v4().simple());
+    let server = win::create_server(&name)?;
+    let client = win::open_client(&name)?;
+    let job = win::Job::new()?;
+
+    let mut cmd = tokio::process::Command::new(executable);
+    scrub(&mut cmd, &cwd.0);
+    cmd.arg("--packet-handle")
+        .arg((client.0 as usize).to_string())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    // std passes every inheritable handle to the child (no handle list), so
+    // the client end is inheritable only for this spawn, under a lock that
+    // keeps two plugin spawns from taking each other's pipe. Other code in
+    // protunel that starts processes never runs while it is held.
+    let spawned = {
+        let _guard = win::SPAWN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        client.set_inheritable(true)?;
+        let spawned = cmd.spawn();
+        let _ = client.set_inheritable(false);
+        spawned
+    };
+    // Ours closes here: the plugin holds its own copy.
+    drop(client);
+    let mut child = spawned?;
+    if let Some(handle) = child.raw_handle() {
+        job.assign(handle)?;
+    }
+    server.connect().await?;
+    let stdin = child.stdin.take().ok_or_else(|| std::io::Error::other("no stdin"))?;
+    let stdout = child.stdout.take().ok_or_else(|| std::io::Error::other("no stdout"))?;
+    Ok(Spawned {
+        child,
+        stdin,
+        stdout,
+        packets: server,
+        job,
+        cwd,
+    })
+}
+
+#[cfg(windows)]
+pub mod win {
+    use std::ffi::c_void;
+    use std::io;
+    use std::os::windows::ffi::OsStrExt;
+
+    use tokio::net::windows::named_pipe::{NamedPipeServer, PipeMode, ServerOptions};
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, LocalFree, SetHandleInformation, GENERIC_READ, GENERIC_WRITE, HANDLE,
+        HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE,
+    };
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+    };
+    use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
+    use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAG_OVERLAPPED, OPEN_EXISTING};
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+
+    pub static SPAWN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn wide(s: &str) -> Vec<u16> {
+        std::ffi::OsStr::new(s).encode_wide().chain(Some(0)).collect()
+    }
+
+    /// The server end: one instance, local clients only, and a DACL that lets
+    /// in only its owner (this user) and SYSTEM.
+    pub fn create_server(name: &str) -> io::Result<NamedPipeServer> {
+        let sddl = wide("D:P(A;;GA;;;OW)(A;;GA;;;SY)");
+        let mut descriptor: *mut c_void = std::ptr::null_mut();
+        // SAFETY: valid NUL-terminated SDDL; the descriptor is freed below.
+        if unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddl.as_ptr(),
+                SDDL_REVISION_1,
+                &mut descriptor,
+                std::ptr::null_mut(),
+            )
+        } == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        let mut attrs = SECURITY_ATTRIBUTES {
+            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: descriptor,
+            bInheritHandle: 0,
+        };
+        // SAFETY: attrs and the descriptor it points to outlive the call.
+        let server = unsafe {
+            ServerOptions::new()
+                .first_pipe_instance(true)
+                .reject_remote_clients(true)
+                .pipe_mode(PipeMode::Byte)
+                .max_instances(1)
+                .create_with_security_attributes_raw(name, &mut attrs as *mut _ as *mut c_void)
+        };
+        // SAFETY: allocated by ConvertStringSecurityDescriptor...W above.
+        unsafe { LocalFree(descriptor) };
+        server
+    }
+
+    /// The plugin's end, overlapped as the spec requires, not inheritable
+    /// until the spawn.
+    pub struct ClientHandle(pub HANDLE);
+
+    impl ClientHandle {
+        pub fn set_inheritable(&self, on: bool) -> io::Result<()> {
+            let flags = if on { HANDLE_FLAG_INHERIT } else { 0 };
+            // SAFETY: self.0 is an open handle we own.
+            if unsafe { SetHandleInformation(self.0, HANDLE_FLAG_INHERIT, flags) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        }
+    }
+
+    impl Drop for ClientHandle {
+        fn drop(&mut self) {
+            // SAFETY: owned handle, closed once.
+            unsafe { CloseHandle(self.0) };
+        }
+    }
+
+    pub fn open_client(name: &str) -> io::Result<ClientHandle> {
+        let path = wide(name);
+        // SAFETY: valid path; no security attributes or template.
+        let handle = unsafe {
+            CreateFileW(
+                path.as_ptr(),
+                GENERIC_READ | GENERIC_WRITE,
+                0,
+                std::ptr::null(),
+                OPEN_EXISTING,
+                FILE_FLAG_OVERLAPPED,
+                std::ptr::null_mut(),
+            )
+        };
+        if handle == INVALID_HANDLE_VALUE {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(ClientHandle(handle))
+    }
+
+    /// A job that kills every process in it once its last handle closes.
+    pub struct Job(HANDLE);
+
+    // SAFETY: a job handle may be used and closed from any thread.
+    unsafe impl Send for Job {}
+    unsafe impl Sync for Job {}
+
+    impl Job {
+        pub fn new() -> io::Result<Self> {
+            // SAFETY: anonymous job, default security.
+            let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+            if handle.is_null() {
+                return Err(io::Error::last_os_error());
+            }
+            let job = Self(handle);
+            // SAFETY: zeroed is a valid value for this plain C struct.
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            // SAFETY: info is the struct this information class expects.
+            if unsafe {
+                SetInformationJobObject(
+                    job.0,
+                    JobObjectExtendedLimitInformation,
+                    &info as *const _ as *const c_void,
+                    std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                )
+            } == 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(job)
+        }
+
+        pub fn assign(&self, process: std::os::windows::io::RawHandle) -> io::Result<()> {
+            // SAFETY: both handles are open.
+            if unsafe { AssignProcessToJobObject(self.0, process as HANDLE) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        }
+    }
+
+    impl Drop for Job {
+        fn drop(&mut self) {
+            // SAFETY: owned handle, closed once.
+            unsafe { CloseHandle(self.0) };
+        }
+    }
 }
 
 #[cfg(all(test, unix))]
@@ -157,7 +372,7 @@ mod tests {
     #[ignore]
     async fn fake_plugin_session() {
         let path = std::env::var("FAKE_PLUGIN").expect("FAKE_PLUGIN");
-        let Spawned { mut child, stdin, stdout, packets, cwd: _cwd } = spawn(Path::new(&path)).unwrap();
+        let Spawned { mut child, stdin, stdout, packets, cwd: _cwd } = spawn(Path::new(&path)).await.unwrap();
         let mut reader = AsyncControlReader::new(BufReader::new(stdout));
         let mut writer = AsyncControlWriter::new(stdin);
         host_handshake_async(reader.inner_mut(), writer.inner_mut(), ProtocolRange::v1(), &[], None)

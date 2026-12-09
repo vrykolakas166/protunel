@@ -23,10 +23,27 @@ constexpr int kHandshakeTimeoutMs = 5000;
 int main(int argc, char **argv)
 {
 #ifdef _WIN32
-    (void)argc;
-    (void)argv;
-    std::cerr << "protunel-vpn-openvpn: Windows named pipe packet channel is not yet implemented\n";
-    return 2;
+    // Section 2.1: `--packet-handle <decimal>`, an inherited overlapped pipe handle.
+    if (argc != 3 || std::string(argv[1]) != "--packet-handle")
+    {
+        std::cerr << "usage: protunel-vpn-openvpn --packet-handle <handle>\n";
+        return 2;
+    }
+    PacketHandle packet_handle = kInvalidPacketHandle;
+    try
+    {
+        packet_handle = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(std::stoull(argv[2])));
+    }
+    catch (...)
+    {
+        std::cerr << "--packet-handle is not a number\n";
+        return 2;
+    }
+    if (::GetFileType(packet_handle) != FILE_TYPE_PIPE)
+    {
+        std::cerr << "--packet-handle is not an open pipe\n";
+        return 2;
+    }
 #else
     // Section 2.1: Unix session mode expects argc == 1 (no CLI flags).
     if (argc != 1)
@@ -42,6 +59,8 @@ int main(int argc, char **argv)
         std::cerr << "fd 3 (packet channel) is not open\n";
         return 2;
     }
+    const PacketHandle packet_handle = kPosixPacketFd;
+#endif
 
     // Section 2.3: dup fd 1 to a private control descriptor and redirect stdout to stderr
     // so no third-party library output can corrupt the JSON Lines control stream.
@@ -147,7 +166,7 @@ int main(int argc, char **argv)
         // --- Step 3: Start packet channel framing pump + OpenVPN session ---
         std::unique_ptr<OvpnSession> session;
         PacketChannel packets(
-            kPosixPacketFd,
+            packet_handle,
             [&session](const std::string &reason) {
                 if (session)
                 {
@@ -225,5 +244,4 @@ int main(int argc, char **argv)
         std::cerr << "fatal exception: " << e.what() << '\n';
         return 1;
     }
-#endif
 }
