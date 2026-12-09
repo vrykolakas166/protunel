@@ -70,6 +70,11 @@ pub fn rename_vpn(
         .get_vpn(id)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "this VPN no longer exists".to_string())?;
+    if state.db.list_vpns().map_err(|e| e.to_string())?.iter().any(|other| {
+        other.id != id && other.name.to_lowercase() == name.to_lowercase()
+    }) {
+        return Err(format!("a VPN named \"{name}\" already exists"));
+    }
     v.name = name;
     v.group = group;
     state.db.update_vpn(&v).map_err(|e| e.to_string())?;
@@ -88,6 +93,23 @@ pub async fn delete_vpn(app: AppHandle, state: State<'_, AppState>, id: Uuid) ->
     crate::access::vpn_removed(&app).await?;
     vpns_changed(&app);
     Ok(())
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::next_vpn_name;
+
+    #[test]
+    fn picks_first_free_suffix_case_insensitively() {
+        let names = ["Work", "work (2)", "WORK (3)", "work (5)"];
+        assert_eq!(next_vpn_name("Work", names), "Work (4)");
+    }
+
+    #[test]
+    fn starts_at_two_and_uses_the_original_spelling() {
+        assert_eq!(next_vpn_name("My VPN", ["my vpn"]), "My VPN (2)");
+        assert_eq!(next_vpn_name("My VPN", ["other"]), "My VPN (2)");
+    }
 }
 
 /// What an import created, so the page can say what happened.
@@ -198,35 +220,33 @@ pub async fn import_vpn(
     let Some((plugin, path, parsed)) = pick_and_parse(&app, &state, &plugin_id, path).await? else {
         return Ok(None);
     };
-    // Named after its file, as OpenVPN GUI does: no renaming, and importing
-    // a file whose name is taken offers to replace that VPN's profile.
+    // Start with the profile file's name; offer a choice if it is taken.
     let name = path
         .file_stem()
         .map(|s| s.to_string_lossy().trim().to_string())
         .filter(|n| !n.is_empty())
         .or_else(|| parsed.suggested_name.clone().filter(|n| !n.trim().is_empty()))
         .unwrap_or_else(|| plugin.manifest.name.clone());
-    let existing = state
-        .db
-        .list_vpns()
-        .map_err(|e| e.to_string())?
-        .into_iter()
-        .find(|v| v.name.to_lowercase() == name.to_lowercase());
+    let existing_vpns = state.db.list_vpns().map_err(|e| e.to_string())?;
+    let existing = existing_vpns.iter().find(|v| v.name.to_lowercase() == name.to_lowercase());
+    let mut name = name;
     if let Some(existing) = existing {
-        if existing.plugin_id != plugin_id {
-            return Err(format!("a VPN named \"{name}\" already exists for another plugin"));
+        match ask_name_clash(&app, &existing.name, existing.plugin_id == plugin_id).await {
+            NameClashChoice::Cancel => return Ok(None),
+            NameClashChoice::Replace => {
+                let vpn = replace_profile(&app, &state, existing.clone(), &parsed).await?;
+                let rules_added = if add_rules { add_route_rules(&app, &state, vpn.id, &parsed).await? } else { 0 };
+                vpns_changed(&app);
+                return Ok(Some(VpnImported {
+                    vpn,
+                    rules_added,
+                    warnings: parsed.warnings.clone().unwrap_or_default(),
+                }));
+            }
+            NameClashChoice::KeepBoth => {
+                name = next_vpn_name(&name, existing_vpns.iter().map(|v| v.name.as_str()));
+            }
         }
-        if !ask_replace(&app, &existing.name).await {
-            return Ok(None);
-        }
-        let vpn = replace_profile(&app, &state, existing, &parsed).await?;
-        let rules_added = if add_rules { add_route_rules(&app, &state, vpn.id, &parsed).await? } else { 0 };
-        vpns_changed(&app);
-        return Ok(Some(VpnImported {
-            vpn,
-            rules_added,
-            warnings: parsed.warnings.clone().unwrap_or_default(),
-        }));
     }
     let vpn = VpnConnection {
         id: Uuid::new_v4(),
@@ -236,7 +256,7 @@ pub async fn import_vpn(
         group: None,
         ready: true,
         dns_servers: Vec::new(),
-                networks: Vec::new(),
+        networks: Vec::new(),
         manual_on: false,
     };
     // Secrets first: a VPN row without its secrets would fail on connect.
@@ -260,24 +280,58 @@ pub async fn import_vpn(
     }))
 }
 
-/// Asks, in a native dialog, whether to replace the profile of the VPN that
-/// already has this name. False when the person cancels.
-async fn ask_replace(app: &AppHandle, name: &str) -> bool {
-    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
-    let question = crate::i18n::t(app, crate::i18n::Text::VpnReplaceQuestion).replace("{name}", name);
+/// First free numbered copy, checking every VPN regardless of plugin.
+fn next_vpn_name<'a>(name: &str, existing: impl IntoIterator<Item = &'a str>) -> String {
+    let taken: std::collections::HashSet<String> = existing.into_iter().map(str::to_lowercase).collect();
+    for number in 2.. {
+        let candidate = format!("{name} ({number})");
+        if !taken.contains(&candidate.to_lowercase()) {
+            return candidate;
+        }
+    }
+    unreachable!()
+}
+
+enum NameClashChoice {
+    Replace,
+    KeepBoth,
+    Cancel,
+}
+
+/// Asks how to handle a name already in use. A different plugin cannot be replaced.
+async fn ask_name_clash(app: &AppHandle, name: &str, can_replace: bool) -> NameClashChoice {
+    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind, MessageDialogResult};
+    let question_text = if can_replace {
+        crate::i18n::Text::VpnReplaceQuestion
+    } else {
+        crate::i18n::Text::VpnKeepBothQuestion
+    };
+    let question = crate::i18n::t(app, question_text).replace("{name}", name);
+    let replace = crate::i18n::t(app, crate::i18n::Text::VpnReplace);
+    let keep_both = crate::i18n::t(app, crate::i18n::Text::VpnKeepBoth);
+    let cancel = crate::i18n::t(app, crate::i18n::Text::Cancel);
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
         .message(question)
         .title("protunel")
         .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom(
-            crate::i18n::t(app, crate::i18n::Text::VpnReplace),
-            crate::i18n::t(app, crate::i18n::Text::Cancel),
-        ))
-        .show(move |yes| {
-            let _ = tx.send(yes);
+        .buttons(if can_replace {
+            MessageDialogButtons::YesNoCancelCustom(replace.clone(), keep_both.clone(), cancel)
+        } else {
+            MessageDialogButtons::OkCancelCustom(keep_both.clone(), cancel)
+        })
+        .show_with_result(move |result| {
+            let choice = match result {
+                MessageDialogResult::Yes if can_replace => NameClashChoice::Replace,
+                MessageDialogResult::No if can_replace => NameClashChoice::KeepBoth,
+                MessageDialogResult::Ok if !can_replace => NameClashChoice::KeepBoth,
+                MessageDialogResult::Custom(label) if can_replace && label == replace => NameClashChoice::Replace,
+                MessageDialogResult::Custom(label) if label == keep_both => NameClashChoice::KeepBoth,
+                _ => NameClashChoice::Cancel,
+            };
+            let _ = tx.send(choice);
         });
-    rx.await.unwrap_or(false)
+    rx.await.unwrap_or(NameClashChoice::Cancel)
 }
 
 /// Puts a newly read profile into an existing VPN: its config and secrets

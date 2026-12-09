@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { deleteVpn, getRouterConfig, listRouterRules, setNetworkAccess, setSimpleVpn } from "../api";
+import { deleteVpn, getRouterConfig, listRouterRules, renameVpn, setNetworkAccess, setSimpleVpn } from "../api";
 import { hostKeyId } from "../hooks/useHostKeyMismatches";
 import type { RouterRuntimeState } from "../hooks/useRouterEvents";
 import type { TunnelRuntimeState } from "../hooks/useTunnelEvents";
@@ -10,6 +10,7 @@ import type { HostKeyMismatch, RouterConfig, RouterRule, Tunnel, VpnConnection, 
 import { CopyLine } from "./CopyLine";
 import { VpnSettingsDialog } from "./VpnSettingsDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { PromptDialog } from "./PromptDialog";
 import { openMenu, openMenuBelow, type MenuEntry } from "../contextMenu";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { listen } from "@tauri-apps/api/event";
@@ -47,6 +48,7 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImp
   const { t: tc } = useTranslation("common");
   const [editingVpn, setEditingVpn] = useState<VpnConnection | null>(null);
   const [deletingVpn, setDeletingVpn] = useState<VpnConnection | null>(null);
+  const [renamingVpn, setRenamingVpn] = useState<VpnConnection | null>(null);
   const [pendingVpn, setPendingVpn] = useState<string | null>(null);
   const [rules, setRules] = useState<RouterRule[]>([]);
   const [config, setConfig] = useState<RouterConfig | null>(null);
@@ -66,6 +68,7 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImp
 
   const vpnMenu = (v: VpnConnection): MenuEntry[] => [
     { label: tv("profileAndDns"), action: () => setEditingVpn(v) },
+    { label: tv("rename"), action: () => setRenamingVpn(v) },
     "separator",
     { label: tc("delete"), action: () => setDeletingVpn(v) },
   ];
@@ -224,6 +227,9 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImp
         )}
       </section>
       {editingVpn && <VpnSettingsDialog vpn={editingVpn} onClose={() => setEditingVpn(null)} onError={onError} />}
+      {renamingVpn && <PromptDialog title={tv("renameTitle")} label={tv("nameLabel")} initial={renamingVpn.name} confirmLabel={tc("save")}
+        onConfirm={(name) => { const v = renamingVpn; setRenamingVpn(null); void renameVpn(v.id, name, v.group).catch((e) => onError(String(e))); }}
+        onCancel={() => setRenamingVpn(null)} />}
       {deletingVpn && <ConfirmDialog title={tv("deleteTitle")} message={tv("deleteMessage", { name: deletingVpn.name })} confirmLabel={tc("delete")} tone="danger"
         onConfirm={() => { const v = deletingVpn; setDeletingVpn(null); void deleteVpn(v.id).catch((e) => onError(String(e))); }}
         onCancel={() => setDeletingVpn(null)} />}

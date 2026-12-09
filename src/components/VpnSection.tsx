@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { connectVpn, deleteVpn, disconnectVpn, importVpnProfile } from "../api";
+import { connectVpn, deleteVpn, disconnectVpn, importVpnProfile, renameVpn } from "../api";
 import { openMenu } from "../contextMenu";
 import type { VpnConnection, VpnStatusEvent } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { PromptDialog } from "./PromptDialog";
 import { VpnSettingsDialog } from "./VpnSettingsDialog";
 
 const DOT_COLOR: Record<string, string> = {
@@ -34,6 +35,7 @@ export function VpnSection({ vpns, statuses, onError }: Props) {
   const { t: tc } = useTranslation("common");
   const [deleting, setDeleting] = useState<VpnConnection | null>(null);
   const [editing, setEditing] = useState<VpnConnection | null>(null);
+  const [renaming, setRenaming] = useState<VpnConnection | null>(null);
 
   if (vpns.length === 0) return null;
 
@@ -62,6 +64,7 @@ export function VpnSection({ vpns, statuses, onError }: Props) {
                   "separator",
                   { label: t("menuSettings"), action: () => setEditing(vpn) },
                   { label: t("menuImportProfile"), action: () => void run(importVpnProfile(vpn.id)) },
+                  { label: t("rename"), action: () => setRenaming(vpn) },
                   { label: tc("delete"), action: () => setDeleting(vpn) },
                 ])
               }
@@ -113,6 +116,9 @@ export function VpnSection({ vpns, statuses, onError }: Props) {
       </ul>
 
       {editing && <VpnSettingsDialog vpn={editing} onClose={() => setEditing(null)} onError={onError} />}
+      {renaming && <PromptDialog title={t("renameTitle")} label={t("nameLabel")} initial={renaming.name} confirmLabel={tc("save")}
+        onConfirm={(name) => { const vpn = renaming; setRenaming(null); void run(renameVpn(vpn.id, name, vpn.group)); }}
+        onCancel={() => setRenaming(null)} />}
       {deleting && (
         <ConfirmDialog
           title={t("deleteTitle")}

@@ -13,7 +13,7 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ### Cải thiện
 - Chế độ Đơn giản giờ cho phép thêm, cấu hình và bật tắt từng VPN độc lập với Mạng nội bộ; các VPN đã bật sẽ kết nối lại khi mở protunel.
-- Nút Thêm tunnel giờ là **Mới**: tạo tunnel SSH hoặc VPN mới (plugin được cài từ thư viện ngay trong bước đó). Thả tệp profile VPN vào cửa sổ cũng nhập được. VPN mang tên tệp profile; nhập tệp trùng tên với VPN đã có sẽ hỏi có thay profile của VPN đó không, như OpenVPN GUI.
+- Nút Thêm tunnel giờ là **Mới**: tạo tunnel SSH hoặc VPN mới (plugin được cài từ thư viện ngay trong bước đó). Thả tệp profile VPN vào cửa sổ cũng nhập được. VPN mang tên tệp profile; nếu tên đã được dùng, bạn có thể thay profile của VPN hiện có hoặc giữ cả hai VPN. Bạn cũng có thể đổi tên VPN.
 - protunel giờ ghi nhật ký hoạt động của tunnel, VPN và router (`logs/protunel.log` trong thư mục dữ liệu của ứng dụng, không bao giờ kèm mật khẩu hay khóa), để xem lại khi kết nối gặp sự cố.
 
 ### Sửa lỗi
