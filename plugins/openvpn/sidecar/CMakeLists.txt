@@ -1,4 +1,8 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.19)
+# The version comes from plugin.json, so the two never drift apart.
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../plugin.json" _plugin_json)
+string(JSON PROTUNEL_PLUGIN_VERSION GET "${_plugin_json}" version)
+
 project(protunel_vpn_openvpn LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -99,7 +103,7 @@ target_include_directories(protunel-vpn-openvpn PRIVATE
 target_compile_definitions(protunel-vpn-openvpn PRIVATE
     USE_TUN_BUILDER
     PROTUNEL_PLUGIN_ID="openvpn"
-    PROTUNEL_PLUGIN_VERSION="0.1.0"
+    PROTUNEL_PLUGIN_VERSION="${PROTUNEL_PLUGIN_VERSION}"
 )
 
 add_core_dependencies(protunel-vpn-openvpn)

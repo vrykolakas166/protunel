@@ -252,5 +252,7 @@ Defender does not quarantine them.
 | T1 | OpenVPN sidecar on protocol v1 (`plugins/openvpn/sidecar`, C++, openvpn3) | W1, W2 | agy, neon-medium | builds; conformance 16/16 on a real site VPN. Fixed: `PacketChannel::stop` skipped `join` after a pump error (abort). Open: the first packet sent between `connected` and about 1 s later is lost (TCP connects in ~1.05 s instead of ~55 ms); not inside the sidecar's queues, likely the data channel or the server; still to compare with the system client |
 | T2 | `crates/protunel-ovpn-parse`: `--parse` executable for the OpenVPN plugin | W1, W4 | agy, neon-medium (Sonnet run died at 0% quota) | 7 tests pass; config key `publicProfile`, shared with the sidecar |
 | T3 | `crates/protunel-plugin-test`: conformance CLI | W1-W3 | agy, neon-medium | 14 tests pass with a fake plugin; fixed: `stop` is sent before the packet channel closes |
+| T4 | `crates/protunel-plugin-registry`: index and package verification, version selection, revocation, install, key pinning | W1, W2 | agy, neon-medium | 15 tests pass; checked against the live signed index and a package made by `registry.py pack` |
+| T5 | `.github/workflows/openvpn-plugin.yml`: build the Linux sidecar and parser, run `protunel-plugin-test parse`, pack and sign the `.ptplugin` | T1-T3 | agy, neon-medium | not run yet: needs secrets `OFFICIAL_PUBLISHER_KEY` (+ `_PASSWORD`) |
 
 agy output is a draft: Claude reviews, builds and tests it before it lands.
