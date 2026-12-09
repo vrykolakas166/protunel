@@ -214,7 +214,7 @@ class ExternTunClient : public TunClient
         catch (const std::exception &e)
         {
             stop();
-            parent_.tun_error(Error::TUN_SETUP_FAILED, e.what());
+            parent_.tun_error(openvpn::Error::TUN_SETUP_FAILED, e.what());
         }
     }
 
