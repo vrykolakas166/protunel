@@ -119,6 +119,7 @@ pub fn run() {
             updates::connect_on_launch(app.handle());
 
             let state = app.state::<AppState>();
+            access::reconcile_on_launch(app.handle());
             let _ = state.router.reload_rules(&state.db);
             if state.router.config().enabled {
                 let handle = app.handle().clone();
@@ -127,7 +128,8 @@ pub fn run() {
                         // Simple mode's switch was left on: bring its tunnels
                         // up too, as the switch itself does.
                         Ok(()) if access::is_simple(&handle) => {
-                            access::connect_routed(&handle);
+                            if access::is_on(&handle) { access::connect_routed(&handle); }
+                            access::connect_manual_vpns(&handle);
                             tray::rebuild_menu(&handle);
                         }
                         Ok(()) => {}
@@ -267,6 +269,7 @@ pub fn run() {
             commands::files_transfers,
             commands::list_vpns,
             commands::list_vpn_statuses,
+            commands::set_simple_vpn,
             commands::connect_vpn,
             commands::disconnect_vpn,
             commands::rename_vpn,

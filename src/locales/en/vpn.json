@@ -1,6 +1,12 @@
 {
   "title": "VPN",
-  "import": "Import profile…",
+  "newVpn": "New VPN…",
+  "emptySimple": "No VPNs yet. Add one to connect to your network.",
+  "status": {
+    "connected": "Connected · {{addresses}}",
+    "connecting": "Connecting…",
+    "off": "Off"
+  },
   "connect": "Connect",
   "disconnect": "Disconnect",
   "rename": "Rename…",
@@ -11,9 +17,22 @@
   "imported": "Imported “{{name}}”.",
   "importedRules_one": "Imported “{{name}}” and added {{count}} router rule for its network.",
   "importedRules_other": "Imported “{{name}}” and added {{count}} router rules for its networks.",
+  "add": {
+    "title": "Add VPN",
+    "intro": "Choose a VPN plugin to import a profile. Plugins from the library can be installed here.",
+    "droppedFile": "Import {{name}} with a VPN plugin:",
+    "publisher": "Publisher: {{name}}",
+    "fileTypes": "Profile types: {{types}}",
+    "none": "None",
+    "installContinue": "Install and continue",
+    "working": "Working…",
+    "unavailable": "Not available for this system",
+    "empty": "No VPN plugins available.",
+    "noMatch": "No VPN plugin can import this file."
+  },
   "plugins": {
     "title": "Plugins",
-    "intro": "Plugins let protunel connect to VPNs (OpenVPN and more) without installing their clients. They come from the protunel plugin library and are checked against their publisher's signature before they run.",
+    "intro": "Manage VPN plugins from the protunel library. Plugins are checked against their publisher's signature before they run.",
     "official": "Official",
     "dev": "Developer",
     "installed": "Installed {{version}}",
@@ -52,5 +71,7 @@
   "menuSettings": "Settings…",
   "menuImportProfile": "Import your profile…",
   "needsDetails": "Needs your profile or details",
-  "setUp": "Set up"
+  "setUp": "Set up",
+  "options": "Options for {{name}}",
+  "profileAndDns": "Profile and DNS…"
 }

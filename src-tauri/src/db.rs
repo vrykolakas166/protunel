@@ -160,7 +160,8 @@ const SCHEMA: &str = "
         position INTEGER NOT NULL DEFAULT 0,
         ready INTEGER NOT NULL DEFAULT 1,
         dns_servers TEXT,
-        networks TEXT
+        networks TEXT,
+        manual_on INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS vpn_secrets (
         vpn_id TEXT PRIMARY KEY,
@@ -188,6 +189,7 @@ fn migrate(conn: &Connection) {
     let _ = conn.execute("ALTER TABLE vpn_connections ADD COLUMN ready INTEGER NOT NULL DEFAULT 1", []);
     let _ = conn.execute("ALTER TABLE vpn_connections ADD COLUMN dns_servers TEXT", []);
     let _ = conn.execute("ALTER TABLE vpn_connections ADD COLUMN networks TEXT", []);
+    let _ = conn.execute("ALTER TABLE vpn_connections ADD COLUMN manual_on INTEGER NOT NULL DEFAULT 0", []);
 }
 
 /// One `vpn_secrets` row: AES-256-GCM ciphertext of a VPN's secret map.
@@ -221,13 +223,16 @@ pub struct VpnConnection {
     /// ("10.20.0.0/24"). Written only by the VPN session, never by edits.
     #[serde(default)]
     pub networks: Vec<String>,
+    /// The person's own on/off choice in Simple mode.
+    #[serde(default)]
+    pub manual_on: bool,
 }
 
 pub(crate) fn yes() -> bool {
     true
 }
 
-const VPN_COLUMNS: &str = "id, name, plugin_id, config, group_name, ready, dns_servers, networks";
+const VPN_COLUMNS: &str = "id, name, plugin_id, config, group_name, ready, dns_servers, networks, manual_on";
 
 fn row_to_vpn(row: &rusqlite::Row) -> rusqlite::Result<VpnConnection> {
     let id: String = row.get(0)?;
@@ -247,6 +252,7 @@ fn row_to_vpn(row: &rusqlite::Row) -> rusqlite::Result<VpnConnection> {
             .get::<_, Option<String>>(7)?
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default(),
+        manual_on: row.get(8)?,
     })
 }
 
@@ -722,8 +728,8 @@ impl Db {
     pub fn insert_vpn(&self, v: &VpnConnection) -> rusqlite::Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
-            "INSERT INTO vpn_connections (id, name, plugin_id, config, group_name, ready, dns_servers, position)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT COALESCE(MAX(position), -1) + 1 FROM vpn_connections))",
+            "INSERT INTO vpn_connections (id, name, plugin_id, config, group_name, ready, dns_servers, manual_on, position)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, (SELECT COALESCE(MAX(position), -1) + 1 FROM vpn_connections))",
             params![
                 v.id.to_string(),
                 v.name,
@@ -732,6 +738,7 @@ impl Db {
                 clean_group(v.group.clone()),
                 v.ready,
                 serde_json::to_string(&v.dns_servers).unwrap_or_default(),
+                v.manual_on,
             ],
         )?;
         Ok(())
@@ -751,7 +758,7 @@ impl Db {
     pub fn update_vpn(&self, v: &VpnConnection) -> rusqlite::Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
-            "UPDATE vpn_connections SET name = ?2, config = ?3, group_name = ?4, ready = ?5, dns_servers = ?6 WHERE id = ?1",
+            "UPDATE vpn_connections SET name = ?2, config = ?3, group_name = ?4, ready = ?5, dns_servers = ?6, manual_on = ?7 WHERE id = ?1",
             params![
                 v.id.to_string(),
                 v.name,
@@ -759,8 +766,15 @@ impl Db {
                 clean_group(v.group.clone()),
                 v.ready,
                 serde_json::to_string(&v.dns_servers).unwrap_or_default(),
+                v.manual_on,
             ],
         )?;
+        Ok(())
+    }
+
+    pub fn set_vpn_manual_on(&self, id: Uuid, on: bool) -> rusqlite::Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("UPDATE vpn_connections SET manual_on = ?2 WHERE id = ?1", params![id.to_string(), on])?;
         Ok(())
     }
 
@@ -814,6 +828,23 @@ mod tests {
 
     fn names(db: &Db) -> Vec<String> {
         db.list().unwrap().into_iter().map(|t| t.name).collect()
+    }
+
+    #[test]
+    fn vpn_manual_choice_survives_unrelated_edits() {
+        let db = Db::open(Path::new(":memory:")).unwrap();
+        let mut vpn = VpnConnection {
+            id: Uuid::new_v4(), name: "office".into(), plugin_id: "example".into(),
+            config: serde_json::json!({}), group: None, ready: true,
+            dns_servers: Vec::new(), networks: Vec::new(), manual_on: false,
+        };
+        db.insert_vpn(&vpn).unwrap();
+        assert!(!db.get_vpn(vpn.id).unwrap().unwrap().manual_on);
+        db.set_vpn_manual_on(vpn.id, true).unwrap();
+        vpn = db.get_vpn(vpn.id).unwrap().unwrap();
+        vpn.name = "renamed".into();
+        db.update_vpn(&vpn).unwrap();
+        assert!(db.get_vpn(vpn.id).unwrap().unwrap().manual_on);
     }
 
     #[test]

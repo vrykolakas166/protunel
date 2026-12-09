@@ -263,6 +263,7 @@ pub async fn match_target<F, Fut>(
     default_action: RuleAction,
     default_tunnel_id: Option<Uuid>,
     resolve_for_ip_rules: bool,
+    tunnels_allowed: bool,
     fallback: F,
 ) -> MatchOutcome
 where
@@ -279,7 +280,7 @@ where
     };
 
     for compiled in rules {
-        if !compiled.rule.enabled {
+        if !compiled.rule.enabled || (!tunnels_allowed && compiled.rule.action == RuleAction::Tunnel) {
             continue;
         }
         if let Some(rule_port) = compiled.rule.port {
@@ -323,8 +324,8 @@ where
 
     MatchOutcome {
         rule_id: None,
-        action: default_action,
-        target_tunnel_id: default_tunnel_id,
+        action: if !tunnels_allowed && default_action == RuleAction::Tunnel { RuleAction::Direct } else { default_action },
+        target_tunnel_id: if tunnels_allowed { default_tunnel_id } else { None },
         target_vpn_id: None,
     }
 }
@@ -359,9 +360,27 @@ mod tests {
         let (compiled, errors) = compile_all(rules);
         assert!(errors.is_empty(), "{errors:?}");
         // Resolution off keeps the test hermetic — no DNS from the test suite.
-        match_target(&compiled, &target, RuleAction::Direct, None, false, |_| async { None })
+        match_target(&compiled, &target, RuleAction::Direct, None, false, true, |_| async { None })
             .await
             .action
+    }
+
+    #[tokio::test]
+    async fn vpn_only_scope_skips_tunnel_rule_and_tunnel_default() {
+        let tunnel = rule(RuleKind::All, "", RuleAction::Tunnel);
+        let vpn = rule(RuleKind::All, "", RuleAction::Vpn);
+        let (compiled, errors) = compile_all(vec![tunnel, vpn]);
+        assert!(errors.is_empty());
+        let target = Target::Domain("intranet.example".into(), 443);
+        let scoped = match_target(&compiled, &target, RuleAction::Tunnel, Some(Uuid::new_v4()), false, false, |_| async { None }).await;
+        assert_eq!(scoped.action, RuleAction::Vpn);
+        assert_eq!(scoped.rule_id, Some(compiled[1].rule.id));
+        let (only_tunnel, _) = compile_all(vec![compiled[0].rule.clone()]);
+        let fallback = match_target(&only_tunnel, &target, RuleAction::Tunnel, Some(Uuid::new_v4()), false, false, |_| async { None }).await;
+        assert_eq!(fallback.action, RuleAction::Direct);
+        assert!(fallback.target_tunnel_id.is_none());
+        let normal = match_target(&only_tunnel, &target, RuleAction::Direct, None, false, true, |_| async { None }).await;
+        assert_eq!(normal.action, RuleAction::Tunnel);
     }
 
     #[test]

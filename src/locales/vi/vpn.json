@@ -1,6 +1,12 @@
 {
   "title": "VPN",
-  "import": "Nhập profile…",
+  "newVpn": "VPN mới…",
+  "emptySimple": "Chưa có VPN. Thêm VPN để kết nối với mạng của bạn.",
+  "status": {
+    "connected": "Đã kết nối · {{addresses}}",
+    "connecting": "Đang kết nối…",
+    "off": "Đã tắt"
+  },
   "connect": "Kết nối",
   "disconnect": "Ngắt kết nối",
   "rename": "Đổi tên…",
@@ -11,9 +17,22 @@
   "imported": "Đã nhập “{{name}}”.",
   "importedRules_one": "Đã nhập “{{name}}” và thêm {{count}} quy tắc router cho mạng của nó.",
   "importedRules_other": "Đã nhập “{{name}}” và thêm {{count}} quy tắc router cho các mạng của nó.",
+  "add": {
+    "title": "Thêm VPN",
+    "intro": "Chọn plugin VPN để nhập profile. Có thể cài plugin từ thư viện tại đây.",
+    "droppedFile": "Nhập {{name}} bằng plugin VPN:",
+    "publisher": "Nhà phát hành: {{name}}",
+    "fileTypes": "Loại profile: {{types}}",
+    "none": "Không có",
+    "installContinue": "Cài và tiếp tục",
+    "working": "Đang xử lý…",
+    "unavailable": "Không khả dụng trên hệ thống này",
+    "empty": "Không có plugin VPN nào.",
+    "noMatch": "Không có plugin VPN nào nhập được tệp này."
+  },
   "plugins": {
     "title": "Plugin",
-    "intro": "Plugin giúp protunel kết nối VPN (OpenVPN và các loại khác) mà không cần cài ứng dụng VPN riêng. Plugin lấy từ thư viện plugin của protunel và được kiểm tra chữ ký của nhà phát hành trước khi chạy.",
+    "intro": "Quản lý plugin VPN từ thư viện protunel. Plugin được kiểm tra chữ ký của nhà phát hành trước khi chạy.",
     "official": "Chính thức",
     "dev": "Nhà phát triển",
     "installed": "Đã cài {{version}}",
@@ -52,5 +71,7 @@
   "menuSettings": "Cài đặt…",
   "menuImportProfile": "Nhập profile của bạn…",
   "needsDetails": "Cần profile hoặc thông tin của bạn",
-  "setUp": "Thiết lập"
+  "setUp": "Thiết lập",
+  "options": "Tùy chọn cho {{name}}",
+  "profileAndDns": "Profile và DNS…"
 }

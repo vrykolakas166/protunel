@@ -31,6 +31,9 @@ const INDEX_TRUSTED_COMMENT_PREFIX: &str = "protunel-plugins index ";
 pub struct Index {
     pub format: u32,
     pub generated_at: String,
+    /// After this time the index is refused (freeze protection). The
+    /// registry re-signs the index well before then.
+    pub expires: String,
     pub plugins: Vec<PluginEntry>,
     pub revoked: Vec<Revoked>,
 }
@@ -77,6 +80,12 @@ pub struct VersionEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release_notes: Option<String>,
     pub packages: BTreeMap<String, PackageRef>,
+    /// The version's `plugin.json`, exactly as in its packages (checked by
+    /// [`crate::check_listed_manifest`] after download). Lets a host show and
+    /// describe a plugin before installing it. Kept as JSON so a newer
+    /// manifest still reads on an older host.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manifest: Option<serde_json::Value>,
 }
 
 /// Download location and integrity metadata for one platform's `.ptplugin` archive.
@@ -105,10 +114,28 @@ pub fn verify_index(
     registry_pubkey: &str,
     last_seen: Option<&str>,
 ) -> Result<Index, RegistryError> {
+    verify_index_at(index, sig, registry_pubkey, last_seen, &utc_now())
+}
+
+/// [`verify_index`] at a given time (`YYYY-MM-DDTHH:MM:SSZ`), which also
+/// refuses an index past its `expires`.
+pub fn verify_index_at(
+    index: &[u8],
+    sig: &str,
+    registry_pubkey: &str,
+    last_seen: Option<&str>,
+    now: &str,
+) -> Result<Index, RegistryError> {
     let trusted_comment = verify_minisign(index, sig, registry_pubkey)?;
 
-    let parsed: Index = serde_json::from_slice(index)
-        .map_err(|e| RegistryError::Malformed(format!("invalid index.json: {e}")))?;
+    let parsed: Index = serde_json::from_slice(index).map_err(|e| {
+        let message = if e.to_string().contains("missing field `expires`") {
+            "index.json is missing required expires timestamp".to_string()
+        } else {
+            format!("invalid index.json: {e}")
+        };
+        RegistryError::Malformed(message)
+    })?;
 
     if parsed.format != INDEX_FORMAT_VERSION {
         return Err(RegistryError::Malformed(format!(
@@ -145,8 +172,52 @@ pub fn verify_index(
         }
     }
 
+    {
+        let expires = &parsed.expires;
+        if !is_valid_utc_timestamp(expires) {
+            return Err(RegistryError::Malformed(format!(
+                "invalid expires timestamp '{expires}', expected YYYY-MM-DDTHH:MM:SSZ"
+            )));
+        }
+        // Same fixed-width format: string order is time order.
+        if now >= expires.as_str() {
+            return Err(RegistryError::Expired { expires: expires.clone() });
+        }
+    }
+
     validate_index_structure(&parsed)?;
     Ok(parsed)
+}
+
+/// The current UTC time as `YYYY-MM-DDTHH:MM:SSZ`.
+pub fn utc_now() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    format_utc(secs)
+}
+
+/// Seconds since the Unix epoch as `YYYY-MM-DDTHH:MM:SSZ`.
+pub(crate) fn format_utc(secs: u64) -> String {
+    let days = (secs / 86_400) as i64;
+    let rem = secs % 86_400;
+    // Howard Hinnant's civil_from_days.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rem / 3600,
+        (rem % 3600) / 60,
+        rem % 60
+    )
 }
 
 /// Returns the revocation record for `(id, version)` if it has been revoked.
@@ -456,4 +527,17 @@ fn parse_ascii_u32(bytes: &[u8]) -> Option<u32> {
         acc = acc * 10 + u32::from(b - b'0');
     }
     Some(acc)
+}
+
+#[cfg(test)]
+mod format_tests {
+    use super::{format_utc, is_valid_utc_timestamp};
+
+    #[test]
+    fn formats_utc_times() {
+        assert_eq!(format_utc(0), "1970-01-01T00:00:00Z");
+        assert_eq!(format_utc(951_782_400), "2000-02-29T00:00:00Z");
+        assert_eq!(format_utc(1_796_814_000), "2026-12-09T11:00:00Z");
+        assert!(is_valid_utc_timestamp(&super::utc_now()));
+    }
 }

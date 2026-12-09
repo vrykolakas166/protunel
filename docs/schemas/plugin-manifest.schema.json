@@ -61,6 +61,12 @@
       "maxLength": 64,
       "description": "SPDX license identifier or expression."
     },
+    "kind": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "default": "vpn",
+      "description": "What the plugin provides. Hosts list only kinds they know."
+    },
     "homepage": {
       "type": "string",
       "format": "uri",

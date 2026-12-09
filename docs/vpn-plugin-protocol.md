@@ -696,6 +696,7 @@ Every plugin directory (`.ptplugin` archive root, installed version directory, o
 | `description` | `string` | Yes | Short human-readable summary (1..240 chars). |
 | `author` | `string` | Yes | Author or maintainer name (1..120 chars). |
 | `license` | `string` | Yes | SPDX license identifier or expression (e.g. `"GPL-3.0-only"`, `"MIT"`). |
+| `kind` | `string` | No | What the plugin provides. Default `"vpn"`, the only kind in v1. A host lists only kinds it knows, so a later kind is ignored by older hosts rather than shown wrongly. |
 | `homepage` | `string` | No | `https://` project or documentation URL. |
 | `protocol` | `{ "min": integer, "max": integer }` | Yes | Supported protocol range (`min >= 1`, `max >= min`). Checked before spawning. |
 | `executables` | `Record<PlatformKey, string>` | Yes | Map of `<os>-<arch>` keys (`"linux-x86_64"`, `"windows-x86_64"`, `"linux-aarch64"`, `"windows-aarch64"`) to relative forward-slash paths inside the plugin directory (no leading `/`, no `\`, no `..` segments). At least one entry required. |

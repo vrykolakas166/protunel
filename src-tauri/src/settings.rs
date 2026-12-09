@@ -174,6 +174,10 @@ impl Default for Settings {
 #[serde(rename_all = "camelCase")]
 pub struct RouterConfig {
     pub enabled: bool,
+    /// Simple mode's Internal network switch. False keeps the router available
+    /// to VPNs but skips tunnel routes and never starts SSH tunnels for them.
+    #[serde(default = "default_true")]
+    pub tunnels_allowed: bool,
     /// Local SOCKS5 port the router listens on. Always bound to 127.0.0.1.
     pub port: u16,
     /// Applied when no rule matches.
@@ -192,6 +196,7 @@ impl Default for RouterConfig {
     fn default() -> Self {
         Self {
             enabled: false,
+            tunnels_allowed: true,
             port: 1090,
             default_action: RuleAction::Direct,
             default_tunnel_id: None,

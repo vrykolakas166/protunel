@@ -150,6 +150,18 @@ impl VpnState {
         }
     }
 
+    /// Wait until supervisor cleanup removes its handle before reconnecting.
+    pub async fn stop_and_wait(&self, id: Uuid) -> Result<(), String> {
+        self.stop(id);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while self.is_running(id) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .map_err(|_| format!("timed out stopping VPN {id}"))
+    }
+
     pub fn stop_all(&self) {
         for handle in self.running.lock().unwrap().values() {
             handle.cancel.cancel();
@@ -257,10 +269,16 @@ pub(crate) fn emit_status(
     };
     vpns.statuses.lock().unwrap().insert(id, event.clone());
     let _ = app.emit(VPN_STATUS_EVENT, event);
+    crate::tray::rebuild_menu(app);
 }
 
 /// Starts the VPN if it is not running. Returns at once.
 pub fn connect(app: &AppHandle, vpns: &VpnState, id: Uuid) {
+    if crate::access::is_simple(app)
+        && !app.state::<crate::AppState>().db.get_vpn(id).ok().flatten().is_some_and(|v| v.manual_on)
+    {
+        return;
+    }
     let (tx, rx) = watch::channel(None);
     if let Some((cancel, generation)) = vpns.register(id, rx) {
         spawn_supervisor(app.clone(), id, cancel, generation, tx);
@@ -338,6 +356,12 @@ pub async fn dial(
 }
 
 pub async fn ensure_stack(app: &AppHandle, vpns: &VpnState, id: Uuid) -> Result<NetStack, String> {
+    if crate::access::is_simple(app)
+        && !app.state::<crate::AppState>().db.get_vpn(id).map_err(|e| e.to_string())?
+            .is_some_and(|v| v.manual_on)
+    {
+        return Err("turn this VPN on in Simple mode first".into());
+    }
     if let Some(stack) = vpns.stack(id) {
         return Ok(stack);
     }

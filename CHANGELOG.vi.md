@@ -7,12 +7,13 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 [trang release trên GitHub](https://github.com/vrykolakas166/protunel/releases).
 
 ## [Unreleased]
-
 ### Điểm nổi bật
-- **Plugin VPN.** Kết nối mạng OpenVPN ngay trong protunel, không cần cài ứng dụng OpenVPN: cài plugin trong Cài đặt › Plugin rồi nhập profile `.ovpn`. Mỗi VPN có công tắc riêng phía trên danh sách tunnel, chạy được nhiều VPN cùng lúc, và quy tắc router (thêm sẵn từ các mạng trong profile khi nhập) quyết định lưu lượng nào đi qua VPN nào. Máy chủ trong mạng của chính VPN được truy cập qua VPN mà không cần quy tắc nào. Chạy trên Windows và Linux, phần còn lại của máy không bị thay đổi: không tạo card mạng, không cần quyền quản trị.
+- **Plugin VPN.** Kết nối mạng OpenVPN ngay trong protunel, không cần cài ứng dụng OpenVPN: chọn Mới › VPN mới… (hoặc thả tệp `.ovpn` vào cửa sổ): plugin được cài từ thư viện plugin của protunel ngay trong bước đó. Mỗi VPN có công tắc riêng phía trên danh sách tunnel, chạy được nhiều VPN cùng lúc, và quy tắc router (thêm sẵn từ các mạng trong profile khi nhập) quyết định lưu lượng nào đi qua VPN nào. Máy chủ trong mạng của chính VPN được truy cập qua VPN mà không cần quy tắc nào. Chạy trên Windows và Linux, phần còn lại của máy không bị thay đổi: không tạo card mạng, không cần quyền quản trị.
 - **Đăng nhập VPN và cấu hình cho cả nhóm.** VPN cần mật khẩu hoặc mã một lần sẽ hiện hộp đăng nhập, có thể ghi nhớ mật khẩu. Tên nội bộ được phân giải qua DNS của chính VPN (hoặc DNS bạn đặt trong cài đặt VPN). Tệp cấu hình xuất ra có thể mang theo plugin và VPN mà không kèm profile hay mật khẩu của ai: người nhập được cài plugin tự động và thêm profile của mình bằng "Thiết lập", kể cả ở Simple mode. Tunnel SSH tới máy chủ trong mạng của VPN (có quy tắc router gửi mạng đó qua VPN) cũng kết nối qua VPN, kể cả khi router đang tắt.
 
 ### Cải thiện
+- Simple mode liệt kê các VPN, mỗi VPN một công tắc, tách riêng khỏi Mạng nội bộ: thêm bằng VPN mới, nhập profile của bạn, và các VPN bạn để bật sẽ tự kết nối lại khi mở protunel.
+- Nút Thêm tunnel giờ là **Mới**: tạo tunnel SSH hoặc VPN mới (plugin được cài từ thư viện ngay trong bước đó). Thả tệp profile VPN vào cửa sổ cũng nhập được. VPN mang tên tệp profile; nếu tên đã được dùng, bạn có thể thay profile của VPN hiện có hoặc giữ cả hai VPN. Bạn cũng có thể đổi tên VPN.
 - protunel giờ ghi nhật ký hoạt động của tunnel, VPN và router (`logs/protunel.log` trong thư mục dữ liệu của ứng dụng, không bao giờ kèm mật khẩu hay khóa), để xem lại khi kết nối gặp sự cố.
 
 ### Sửa lỗi

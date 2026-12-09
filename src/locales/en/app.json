@@ -10,7 +10,6 @@
   "installing": "Installing…",
   "connectAll": "Connect all",
   "disconnectAll": "Disconnect all",
-  "addTunnel": "Add tunnel",
   "searchPlaceholder": "Search… (Esc to close)",
   "closeSearch": "Close search",
   "showGuidedTour": "Show the guided tour",
@@ -51,6 +50,8 @@
     "later": "Later"
   },
   "toolbar": {
+    "addSsh": "New SSH tunnel",
+    "addVpn": "New VPN…",
     "connected": "connected",
     "connectedHint": "Tunnels connected, of all tunnels (and how many are still connecting)",
     "search": "Search (Ctrl+F)",
@@ -82,5 +83,5 @@
   "quitMessage": "protunel will close. To keep it in the tray instead, turn on Close to tray in Settings › General.",
   "quitMessageRunning": "Every tunnel and terminal session will be closed. To keep them running in the tray instead, turn on Close to tray in Settings › General.",
   "quit": "Quit",
-  "importVpn": "Import VPN profile…"
+  "new": "New"
 }

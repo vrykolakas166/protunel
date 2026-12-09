@@ -26,17 +26,16 @@ interface Props {
   vpns: VpnConnection[];
   statuses: Record<string, VpnStatusEvent>;
   /** Opens Settings › Plugins, where profiles are imported. */
-  onImport: () => void;
   onError: (text: string) => void;
 }
 
 /** The VPN connections, above the tunnel list. Hidden while there are none. */
-export function VpnSection({ vpns, statuses, onImport, onError }: Props) {
+export function VpnSection({ vpns, statuses, onError }: Props) {
   const { t } = useTranslation("vpn");
   const { t: tc } = useTranslation("common");
-  const [renaming, setRenaming] = useState<VpnConnection | null>(null);
   const [deleting, setDeleting] = useState<VpnConnection | null>(null);
   const [editing, setEditing] = useState<VpnConnection | null>(null);
+  const [renaming, setRenaming] = useState<VpnConnection | null>(null);
 
   if (vpns.length === 0) return null;
 
@@ -44,15 +43,7 @@ export function VpnSection({ vpns, statuses, onImport, onError }: Props) {
 
   return (
     <section className="border-b border-border px-3 pb-2 pt-1.5" data-tour="vpns">
-      <div className="mb-1 flex items-center gap-2">
-        <h2 className="flex-1 font-display text-xs font-semibold uppercase tracking-wide text-muted">{t("title")}</h2>
-        <button
-          onClick={onImport}
-          className="rounded px-2 py-0.5 text-xs font-medium text-muted hover:bg-surface-hover hover:text-text"
-        >
-          {t("import")}
-        </button>
-      </div>
+      <h2 className="mb-1 font-display text-xs font-semibold uppercase tracking-wide text-muted">{t("title")}</h2>
       <ul className="space-y-1">
         {vpns.map((vpn) => {
           const st = statuses[vpn.id];
@@ -124,21 +115,10 @@ export function VpnSection({ vpns, statuses, onImport, onError }: Props) {
         })}
       </ul>
 
-      {renaming && (
-        <PromptDialog
-          title={t("renameTitle")}
-          label={t("nameLabel")}
-          initial={renaming.name}
-          confirmLabel={tc("save")}
-          onConfirm={(name) => {
-            const vpn = renaming;
-            setRenaming(null);
-            void run(renameVpn(vpn.id, name, vpn.group));
-          }}
-          onCancel={() => setRenaming(null)}
-        />
-      )}
       {editing && <VpnSettingsDialog vpn={editing} onClose={() => setEditing(null)} onError={onError} />}
+      {renaming && <PromptDialog title={t("renameTitle")} label={t("nameLabel")} initial={renaming.name} confirmLabel={tc("save")}
+        onConfirm={(name) => { const vpn = renaming; setRenaming(null); void run(renameVpn(vpn.id, name, vpn.group)); }}
+        onCancel={() => setRenaming(null)} />}
       {deleting && (
         <ConfirmDialog
           title={t("deleteTitle")}

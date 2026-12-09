@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { openMenuBelow } from "../contextMenu";
 
 interface Props {
   /** Every tunnel (the bulk actions ignore the search filter). */
@@ -12,6 +13,7 @@ interface Props {
   onDisconnectAll: () => void;
   onSearch: () => void;
   onAdd: () => void;
+  onAddVpn: () => void;
 }
 
 const iconProps = {
@@ -31,7 +33,7 @@ const iconProps = {
  * one quiet pair (disconnect only turns coral on hover — it's not the thing
  * to reach for), search, and the one primary action, Add.
  */
-export function TunnelToolbar({ total, connected, connecting, searching, onConnectAll, onDisconnectAll, onSearch, onAdd }: Props) {
+export function TunnelToolbar({ total, connected, connecting, searching, onConnectAll, onDisconnectAll, onSearch, onAdd, onAddVpn }: Props) {
   const { t } = useTranslation("app");
   const live = connected + connecting;
   const fraction = total ? connected / total : 0;
@@ -115,14 +117,17 @@ export function TunnelToolbar({ total, connected, connecting, searching, onConne
             </svg>
           </button>
           <button
-            onClick={onAdd}
+            onClick={(event) => openMenuBelow(event.currentTarget, [
+              { label: t("toolbar.addSsh"), action: onAdd },
+              { label: t("toolbar.addVpn"), action: onAddVpn },
+            ])}
             data-tour="add"
             className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-on-accent shadow-sm transition-all hover:-translate-y-px hover:bg-accent-hover hover:shadow-md"
           >
             <svg {...iconProps} width={14} height={14} strokeWidth={2}>
               <path d="M8 3v10M3 8h10" />
             </svg>
-            {t("addTunnel")}
+            {t("new")}
           </button>
         </div>
       </div>
