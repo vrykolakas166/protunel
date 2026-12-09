@@ -51,6 +51,10 @@ pub struct AppState {
     pub router: RouterState,
     pub capture: CaptureState,
     pub terminals: Terminals,
+    pub vpns: crate::vpn::VpnState,
+    /// `app_data_dir/plugins`: installed VPN plugins.
+    pub plugins_dir: PathBuf,
+    pub plugin_book: crate::vpn::plugins::PluginBookStore,
     running: Mutex<HashMap<Uuid, TunnelHandle>>,
     /// Last status emitted per tunnel. The status events are fire-and-forget, so
     /// a webview that reloads (or a tray menu rebuilt mid-reconnect) would
@@ -69,6 +73,9 @@ impl AppState {
             router: RouterState::new(data_dir),
             capture: CaptureState::new(data_dir),
             terminals: Terminals::default(),
+            vpns: crate::vpn::VpnState::default(),
+            plugins_dir: data_dir.join("plugins"),
+            plugin_book: crate::vpn::plugins::PluginBookStore::load(data_dir.join("plugins.json")),
             running: Mutex::new(HashMap::new()),
             statuses: Mutex::new(HashMap::new()),
         }

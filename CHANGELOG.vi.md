@@ -8,6 +8,12 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ## [Unreleased]
 
+### Điểm nổi bật
+- **Plugin VPN.** Kết nối mạng OpenVPN ngay trong protunel, không cần cài ứng dụng OpenVPN: cài plugin trong Cài đặt › Plugin rồi nhập profile `.ovpn`. Mỗi VPN có công tắc riêng phía trên danh sách tunnel, chạy được nhiều VPN cùng lúc, và quy tắc router (thêm sẵn từ các mạng trong profile khi nhập) quyết định lưu lượng nào đi qua VPN nào. Phần còn lại của máy không bị thay đổi: không tạo card mạng, không cần quyền quản trị.
+
+### Sửa lỗi
+- Terminal (Linux): bấm chuột giữa vào tab để đóng không còn dán nội dung vào shell đang chạy. Bấm chuột giữa vào shell sẽ dán như chuột phải, và vẫn hỏi trước khi gửi nhiều dòng tới mọi shell khi gõ đồng thời.
+
 ## [0.12.2] - 2026-12-02
 
 ### Điểm nổi bật

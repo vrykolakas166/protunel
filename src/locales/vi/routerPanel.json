@@ -33,7 +33,8 @@
   "ruleAction": {
     "tunnel": "Tunnel",
     "direct": "Trực tiếp",
-    "block": "Chặn"
+    "block": "Chặn",
+    "vpn": "VPN"
   },
   "ruleTable": {
     "empty": "Chưa có quy tắc nào. Khi không có quy tắc, mọi kết nối sẽ dùng hành động mặc định.",
@@ -51,7 +52,8 @@
     "add": "Thêm",
     "matchLabel": "Khớp theo",
     "patternLabel": "Mẫu",
-    "sendLabel": "Gửi tới"
+    "sendLabel": "Gửi tới",
+    "vpnPlaceholder": "Chọn VPN…"
   },
   "decisionLog": {
     "title": "Quyết định gần đây",
@@ -83,5 +85,6 @@
   "groups": {
     "router": "Router",
     "systemProxy": "Proxy hệ thống"
-  }
+  },
+  "deletedVpn": "(VPN đã bị xóa)"
 }

@@ -105,6 +105,7 @@ pub async fn add_router_rule(
         port: input.port,
         action: input.action,
         target_tunnel_id: input.target_tunnel_id,
+        target_vpn_id: input.target_vpn_id,
     };
     state.db.insert_router_rule(&rule).map_err(|e| e.to_string())?;
     crate::router::apply_change(&app, false).await?;
@@ -133,6 +134,7 @@ pub async fn update_router_rule(
         port: input.port,
         action: input.action,
         target_tunnel_id: input.target_tunnel_id,
+        target_vpn_id: input.target_vpn_id,
     };
     state.db.update_router_rule(&rule).map_err(|e| e.to_string())?;
     crate::router::apply_change(&app, false).await?;

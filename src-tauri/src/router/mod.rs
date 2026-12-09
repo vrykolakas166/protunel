@@ -37,6 +37,8 @@ pub struct RoutingDecision {
     pub rule_id: Option<Uuid>,
     pub action: RuleAction,
     pub target_tunnel_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_vpn_id: Option<Uuid>,
     /// `"ok"`, or why the connection could not be served.
     pub outcome: String,
 }
@@ -216,6 +218,9 @@ pub async fn start(app: &AppHandle) -> Result<(), String> {
     let browser_script = pac::build_script(config.port, &config.bypass_list, true);
     listener::spawn(app.clone(), listener, cancel, Arc::from(pac::http_response(&browser_script)));
     emit_status(app, RouterStatus::Running, Some(config.port), None);
+    // VPNs take seconds to come up; start the routed ones with the router
+    // rather than on the first request a browser may give up on.
+    crate::access::connect_routed_vpns(app);
     Ok(())
 }
 

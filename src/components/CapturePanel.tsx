@@ -20,6 +20,7 @@ const ACTION_COLOR: Record<RuleAction, string> = {
   tunnel: "text-accent",
   direct: "text-muted",
   block: "text-coral",
+  vpn: "text-accent",
 };
 
 interface Props {

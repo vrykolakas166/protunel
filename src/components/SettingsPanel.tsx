@@ -13,15 +13,16 @@ import { GeneralPage } from "./settings/GeneralPage";
 import { TunnelsPage } from "./settings/TunnelsPage";
 import { TerminalPage } from "./settings/TerminalPage";
 import { BackupPage } from "./settings/BackupPage";
+import { PluginsPage } from "./settings/PluginsPage";
 import { AboutPage } from "./settings/AboutPage";
 
 // Other panels build on the same cards and the icon set.
 export { Group, Row, Switch } from "./settings/parts";
 export { SettingsIcon };
 
-export type SettingsPage = "general" | "tunnels" | "terminal" | "backup" | "about" | "devtools";
+export type SettingsPage = "general" | "tunnels" | "terminal" | "plugins" | "backup" | "about" | "devtools";
 
-const PAGES: SettingsPage[] = ["general", "tunnels", "terminal", "backup", "about"];
+const PAGES: SettingsPage[] = ["general", "tunnels", "terminal", "plugins", "backup", "about"];
 /** Simple mode has no tunnels to tune and no terminal. */
 const SIMPLE_PAGES: SettingsPage[] = ["general", "backup", "about"];
 
@@ -165,6 +166,8 @@ export function SettingsPanel({
             onForgotten={() => setForgotten(true)}
           />
         );
+      case "plugins":
+        return <PluginsPage onError={setError} />;
       case "backup":
         return (
           <BackupPage

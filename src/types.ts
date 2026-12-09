@@ -99,7 +99,7 @@ export interface KnownHostEntry {
 
 export type RuleKind = "hostWildcard" | "hostRegex" | "ipCidr" | "all";
 
-export type RuleAction = "tunnel" | "direct" | "block";
+export type RuleAction = "tunnel" | "direct" | "block" | "vpn";
 
 export interface RouterRule {
   id: string;
@@ -110,6 +110,7 @@ export interface RouterRule {
   port: number | null;
   action: RuleAction;
   targetTunnelId: string | null;
+  targetVpnId: string | null;
 }
 
 export interface RouterRuleInput {
@@ -119,6 +120,7 @@ export interface RouterRuleInput {
   port: number | null;
   action: RuleAction;
   targetTunnelId: string | null;
+  targetVpnId: string | null;
 }
 
 export interface RouterConfig {
@@ -145,6 +147,7 @@ export interface RoutingDecision {
   ruleId: string | null;
   action: RuleAction;
   targetTunnelId: string | null;
+  targetVpnId?: string | null;
   outcome: string;
 }
 
@@ -510,4 +513,44 @@ export interface FileTransfer {
   /** The server (`user@host:port`) the job runs against, as when queued; a copy's B is `destEndpoint`. */
   endpoint: string | null;
   destEndpoint: string | null;
+}
+
+/** A VPN connection run by a plugin (`vpn_connections`). */
+export interface VpnConnection {
+  id: string;
+  name: string;
+  pluginId: string;
+  /** The plugin's own settings; never a secret. */
+  config: Record<string, unknown>;
+  group: string | null;
+}
+
+export interface VpnStatusEvent {
+  vpnId: string;
+  status: TunnelStatus;
+  message: string | null;
+  addresses: string[];
+}
+
+export interface VpnImported {
+  vpn: VpnConnection;
+  rulesAdded: number;
+  warnings: string[];
+}
+
+export interface PluginInfo {
+  id: string;
+  name: string;
+  description: string;
+  installed: string | null;
+  available: string | null;
+  official: boolean;
+  dev: boolean;
+  extensions: string[];
+  importLabel: string | null;
+}
+
+export interface PluginList {
+  plugins: PluginInfo[];
+  libraryError: string | null;
 }

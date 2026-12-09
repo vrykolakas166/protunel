@@ -1,0 +1,30 @@
+{
+  "title": "VPN",
+  "import": "Nhập profile…",
+  "connect": "Kết nối",
+  "disconnect": "Ngắt kết nối",
+  "rename": "Đổi tên…",
+  "renameTitle": "Đổi tên VPN",
+  "nameLabel": "Tên",
+  "deleteTitle": "Xóa VPN?",
+  "deleteMessage": "Xóa “{{name}}” cùng các khóa đã lưu? Các quy tắc router gửi lưu lượng qua VPN này sẽ bị tắt.",
+  "imported": "Đã nhập “{{name}}”.",
+  "importedRules_one": "Đã nhập “{{name}}” và thêm {{count}} quy tắc router cho mạng của nó.",
+  "importedRules_other": "Đã nhập “{{name}}” và thêm {{count}} quy tắc router cho các mạng của nó.",
+  "plugins": {
+    "title": "Plugin",
+    "intro": "Plugin giúp protunel kết nối VPN (OpenVPN và các loại khác) mà không cần cài ứng dụng VPN riêng. Plugin lấy từ thư viện plugin của protunel và được kiểm tra chữ ký của nhà phát hành trước khi chạy.",
+    "official": "Chính thức",
+    "dev": "Nhà phát triển",
+    "installed": "Đã cài {{version}}",
+    "notInstalled": "Chưa cài",
+    "install": "Cài đặt",
+    "update": "Cập nhật lên {{version}}",
+    "uninstall": "Gỡ cài đặt",
+    "importProfile": "Nhập profile…",
+    "loading": "Đang đọc thư viện plugin…",
+    "libraryError": "Không đọc được thư viện plugin: {{error}}",
+    "empty": "Chưa có plugin nào.",
+    "installedOk": "Đã cài {{name}} {{version}}."
+  }
+}

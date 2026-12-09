@@ -16,6 +16,7 @@ import enLocalIps from "../locales/en/localIps.json";
 import enTerminal from "../locales/en/terminal.json";
 import enSimple from "../locales/en/simple.json";
 import enDevTools from "../locales/en/devTools.json";
+import enVpn from "../locales/en/vpn.json";
 
 import viCommon from "../locales/vi/common.json";
 import viTunnelList from "../locales/vi/tunnelList.json";
@@ -32,6 +33,7 @@ import viLocalIps from "../locales/vi/localIps.json";
 import viTerminal from "../locales/vi/terminal.json";
 import viSimple from "../locales/vi/simple.json";
 import viDevTools from "../locales/vi/devTools.json";
+import viVpn from "../locales/vi/vpn.json";
 
 export const SUPPORTED_LANGUAGES = ["en", "vi"] as const;
 export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];
@@ -63,6 +65,7 @@ void i18next.use(initReactI18next).init({
     "terminal",
     "simple",
     "devTools",
+    "vpn",
   ],
   resources: {
     en: {
@@ -81,6 +84,7 @@ void i18next.use(initReactI18next).init({
       terminal: enTerminal,
       simple: enSimple,
       devTools: enDevTools,
+      vpn: enVpn,
     },
     vi: {
       common: viCommon,
@@ -98,6 +102,7 @@ void i18next.use(initReactI18next).init({
       terminal: viTerminal,
       simple: viSimple,
       devTools: viDevTools,
+      vpn: viVpn,
     },
   },
   interpolation: { escapeValue: false },

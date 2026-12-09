@@ -767,6 +767,7 @@ mod import_tests {
             port: None,
             action: RuleAction::Tunnel,
             target_tunnel_id: target,
+            target_vpn_id: None,
         }
     }
 

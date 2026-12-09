@@ -50,6 +50,14 @@ base64 = "0.22.1"
 rand = "0.10.4"
 zeroize = { version = "1.9.0", features = ["derive"] }
 russh-sftp = "4.0.0"
+# VPN plugins (docs/vpn-plugins.md). The crates live in ../crates, each its own workspace.
+protunel-plugin = { path = "../crates/protunel-plugin", features = ["tokio"] }
+protunel-netstack = { path = "../crates/protunel-netstack" }
+protunel-plugin-registry = { path = "../crates/protunel-plugin-registry" }
+semver = "1"
+# Same reqwest/rustls build as tauri-plugin-updater: the plugin library download.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
 [dev-dependencies]
 tauri = { version = "2.12", features = ["test"] }

@@ -28,6 +28,13 @@ const ICON_PATHS: Record<SettingsPage | "settings", ReactNode> = {
       <path d="M4.5 6.5L6.5 8.5L4.5 10.5M8.5 10.5H11.5" />
     </>
   ),
+  plugins: (
+    <>
+      <path d="M6 2.5v2.2M10 2.5v2.2" />
+      <path d="M3.8 4.7h8.4v2.6a4.2 4.2 0 0 1-8.4 0z" />
+      <path d="M8 11.5v2.3" />
+    </>
+  ),
   backup: (
     <>
       <path d="M4.5 12.5a3 3 0 0 1-.4-6 4 4 0 0 1 7.8-.5 3 3 0 0 1 .1 6.5" />

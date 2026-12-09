@@ -40,13 +40,15 @@ impl RuleKind {
 }
 
 /// Where a matched connection goes. `Direct` dials from this machine, bypassing
-/// every tunnel; `Block` refuses the connection outright.
+/// every tunnel; `Vpn` dials through a VPN plugin's userspace network stack;
+/// `Block` refuses the connection outright.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum RuleAction {
     Tunnel,
     Direct,
     Block,
+    Vpn,
 }
 
 impl RuleAction {
@@ -55,6 +57,7 @@ impl RuleAction {
             RuleAction::Tunnel => "tunnel",
             RuleAction::Direct => "direct",
             RuleAction::Block => "block",
+            RuleAction::Vpn => "vpn",
         }
     }
 
@@ -62,6 +65,7 @@ impl RuleAction {
         match s {
             "tunnel" => RuleAction::Tunnel,
             "block" => RuleAction::Block,
+            "vpn" => RuleAction::Vpn,
             _ => RuleAction::Direct,
         }
     }
@@ -80,6 +84,8 @@ pub struct RouterRule {
     pub port: Option<u16>,
     pub action: RuleAction,
     pub target_tunnel_id: Option<Uuid>,
+    #[serde(default)]
+    pub target_vpn_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -95,6 +101,8 @@ pub struct RouterRuleInput {
     pub action: RuleAction,
     #[serde(default)]
     pub target_tunnel_id: Option<Uuid>,
+    #[serde(default)]
+    pub target_vpn_id: Option<Uuid>,
 }
 
 fn default_true() -> bool {
@@ -146,6 +154,7 @@ pub struct MatchOutcome {
     pub rule_id: Option<Uuid>,
     pub action: RuleAction,
     pub target_tunnel_id: Option<Uuid>,
+    pub target_vpn_id: Option<Uuid>,
 }
 
 /// Rejects a pattern the matcher could never use, so a typo surfaces in the rule
@@ -170,6 +179,9 @@ pub fn validate(input: &RouterRuleInput) -> Result<(), String> {
 
     if input.action == RuleAction::Tunnel && input.target_tunnel_id.is_none() {
         return Err("a rule routing to a tunnel must name one".to_string());
+    }
+    if input.action == RuleAction::Vpn && input.target_vpn_id.is_none() {
+        return Err("a rule routing to a VPN must name one".to_string());
     }
     Ok(())
 }
@@ -290,6 +302,7 @@ pub async fn match_target(
                 rule_id: Some(compiled.rule.id),
                 action: compiled.rule.action,
                 target_tunnel_id: compiled.rule.target_tunnel_id,
+                target_vpn_id: compiled.rule.target_vpn_id,
             };
         }
     }
@@ -298,6 +311,7 @@ pub async fn match_target(
         rule_id: None,
         action: default_action,
         target_tunnel_id: default_tunnel_id,
+        target_vpn_id: None,
     }
 }
 
@@ -323,6 +337,7 @@ mod tests {
             port: None,
             action,
             target_tunnel_id: None,
+            target_vpn_id: None,
         }
     }
 
@@ -431,6 +446,7 @@ mod tests {
             port: None,
             action: RuleAction::Direct,
             target_tunnel_id: None,
+            target_vpn_id: None,
         };
         assert!(validate(&bad_regex).is_err());
 
@@ -448,6 +464,14 @@ mod tests {
             ..bad_regex.clone()
         };
         assert!(validate(&targetless).is_err());
+
+        let vpnless = RouterRuleInput {
+            kind: RuleKind::All,
+            pattern: String::new(),
+            action: RuleAction::Vpn,
+            ..bad_regex.clone()
+        };
+        assert!(validate(&vpnless).is_err());
 
         let ok = RouterRuleInput {
             kind: RuleKind::HostWildcard,

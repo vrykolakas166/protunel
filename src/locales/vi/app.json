@@ -81,5 +81,6 @@
   "quitTitle": "Thoát protunel?",
   "quitMessage": "protunel sẽ đóng. Muốn giữ lại dưới khay hệ thống thì bật Đóng xuống khay hệ thống ở Cài đặt › Chung.",
   "quitMessageRunning": "Mọi tunnel và phiên terminal sẽ bị đóng. Muốn giữ chúng chạy dưới khay hệ thống thì bật Đóng xuống khay hệ thống ở Cài đặt › Chung.",
-  "quit": "Thoát"
+  "quit": "Thoát",
+  "importVpn": "Nhập profile VPN…"
 }

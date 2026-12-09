@@ -375,6 +375,7 @@ async fn start_router(case: &Case, routes: &[(&str, Uuid)]) -> u16 {
             port: Some(8080),
             action: RuleAction::Tunnel,
             target_tunnel_id: Some(tunnel),
+            target_vpn_id: None,
         })
         .collect();
     state.db.replace_router_rules(&rules).unwrap();

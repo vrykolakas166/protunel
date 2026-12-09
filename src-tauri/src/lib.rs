@@ -14,6 +14,7 @@ mod ssh;
 mod tray;
 mod tunnel;
 mod updates;
+mod vpn;
 mod vpn_secrets;
 mod window_anim;
 mod winscp;
@@ -246,6 +247,16 @@ pub fn run() {
             commands::files_drag_out,
             commands::files_open_local,
             commands::files_transfers,
+            commands::list_vpns,
+            commands::list_vpn_statuses,
+            commands::connect_vpn,
+            commands::disconnect_vpn,
+            commands::rename_vpn,
+            commands::delete_vpn,
+            commands::import_vpn,
+            commands::list_plugins,
+            commands::install_plugin,
+            commands::uninstall_plugin,
             commands::files_cancel_transfer,
             commands::files_clear_transfers,
             commands::files_reveal,

@@ -8,6 +8,12 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ## [Unreleased]
 
+### Highlights
+- **VPN plugins.** Connect to an OpenVPN network from protunel itself, without installing an OpenVPN client: install the plugin under Settings › Plugins and import your `.ovpn` profile. Each VPN gets its own switch above the tunnel list, several can run at once, and router rules (added from the profile's networks on import) decide which traffic goes through which VPN. Nothing changes on the rest of the system: no network adapter, no admin rights.
+
+### Fixes
+- Terminal (Linux): middle-clicking a tab to close it no longer pastes into the running shell. A middle click on a shell pastes like a right-click, and still asks before sending several lines to every shell.
+
 ## [0.12.2] - 2026-12-02
 
 ### Highlights

@@ -1,0 +1,30 @@
+{
+  "title": "VPN",
+  "import": "Import profile…",
+  "connect": "Connect",
+  "disconnect": "Disconnect",
+  "rename": "Rename…",
+  "renameTitle": "Rename VPN",
+  "nameLabel": "Name",
+  "deleteTitle": "Delete VPN?",
+  "deleteMessage": "Delete “{{name}}” and its stored keys? Router rules that send traffic to it are turned off.",
+  "imported": "Imported “{{name}}”.",
+  "importedRules_one": "Imported “{{name}}” and added {{count}} router rule for its network.",
+  "importedRules_other": "Imported “{{name}}” and added {{count}} router rules for its networks.",
+  "plugins": {
+    "title": "Plugins",
+    "intro": "Plugins let protunel connect to VPNs (OpenVPN and more) without installing their clients. They come from the protunel plugin library and are checked against their publisher's signature before they run.",
+    "official": "Official",
+    "dev": "Developer",
+    "installed": "Installed {{version}}",
+    "notInstalled": "Not installed",
+    "install": "Install",
+    "update": "Update to {{version}}",
+    "uninstall": "Uninstall",
+    "importProfile": "Import profile…",
+    "loading": "Reading the plugin library…",
+    "libraryError": "The plugin library could not be read: {{error}}",
+    "empty": "No plugins available.",
+    "installedOk": "{{name}} {{version}} is installed."
+  }
+}
