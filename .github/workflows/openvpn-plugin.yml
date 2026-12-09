@@ -336,7 +336,6 @@ jobs:
         run: |
           set -euo pipefail
           cargo build --release --locked --manifest-path crates/protunel-ovpn-parse/Cargo.toml
-          cargo build --release --locked --manifest-path crates/protunel-plugin-test/Cargo.toml --bin protunel-plugin-test
 
       - name: assemble plugin directory
         run: |
@@ -348,7 +347,7 @@ jobs:
           cp build/openvpn-sidecar/Release/protunel-vpn-openvpn.exe "$stage/bin/"
           cp crates/protunel-ovpn-parse/target/release/protunel-ovpn-parse.exe "$stage/bin/"
 
-      - name: run protunel-plugin-test parse smoke check
+      - name: parser smoke check
         run: |
           set -euo pipefail
           profile="$RUNNER_TEMP/ci-smoke.ovpn"
@@ -356,10 +355,11 @@ jobs:
             'route 10.20.1.0 255.255.255.0' '<ca>' '-----BEGIN CERTIFICATE-----' \
             'MIIBFAKECA000000000000000000000000000000000000000000000000000001' \
             '-----END CERTIFICATE-----' '</ca>' > "$profile"
-          crates/protunel-plugin-test/target/release/protunel-plugin-test.exe parse \
-            --plugin-dir dist/plugin-windows-x86_64 \
-            --profile "$profile"
+          # protunel-plugin-test runs on Unix only; check the parser's
+          # output directly.
+          dist/plugin-windows-x86_64/bin/protunel-ovpn-parse.exe --parse "$profile" > "$RUNNER_TEMP/parse.json"
           rm -f "$profile"
+          python -c "import json,sys; d=json.load(open(sys.argv[1])); assert d.get('ok') is True, d; print('parse ok')" "$RUNNER_TEMP/parse.json"
 
       - name: check the sidecar starts and rejects a missing packet handle
         run: |
