@@ -118,13 +118,13 @@ impl PluginHandshakeConfig {
 }
 
 const fn check_range(range: ProtocolRange) -> Result<(), HandshakeError> {
-    if !range.is_valid() {
+    if range.is_valid() {
+        Ok(())
+    } else {
         Err(HandshakeError::InvalidRange {
             min: range.min,
             max: range.max,
         })
-    } else {
-        Ok(())
     }
 }
 
@@ -134,23 +134,11 @@ pub fn negotiate_version(
     host: ProtocolRange,
     plugin: ProtocolRange,
 ) -> Result<u32, HandshakeError> {
-    if let Err(err) = check_range(host) {
-        return Err(err);
-    }
-    if let Err(err) = check_range(plugin) {
-        return Err(err);
-    }
+    check_range(host)?;
+    check_range(plugin)?;
 
-    let low = if host.min > plugin.min {
-        host.min
-    } else {
-        plugin.min
-    };
-    let high = if host.max < plugin.max {
-        host.max
-    } else {
-        plugin.max
-    };
+    let low = host.min.max(plugin.min);
+    let high = host.max.min(plugin.max);
 
     if low <= high {
         Ok(high)
