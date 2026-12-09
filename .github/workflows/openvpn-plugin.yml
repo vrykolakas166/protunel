@@ -4,6 +4,18 @@ on:
   push:
     tags:
       - 'openvpn-v*'
+    # Branch pushes build, test and sign the package as an artifact only;
+    # the release job runs for tags.
+    branches:
+      - '**'
+    paths:
+      - 'plugins/openvpn/**'
+      - 'crates/protunel-ovpn-parse/**'
+      - 'crates/protunel-plugin-test/**'
+      - 'crates/protunel-plugin/**'
+      - 'crates/protunel-netstack/**'
+      - 'crates/ovpn-profile/**'
+      - '.github/workflows/openvpn-plugin.yml'
   workflow_dispatch:
     inputs:
       version:
