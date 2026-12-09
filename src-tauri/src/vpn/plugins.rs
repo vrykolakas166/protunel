@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use protunel_plugin::{Manifest, ParseResult};
 use protunel_plugin_registry::{
-    check_pin, install, is_revoked, select_version, verify_index, verify_package, Badge, PinStore,
+    check_listed_manifest, check_pin, install, is_revoked, select_version, verify_index, verify_package, Badge, PinStore,
 };
 use serde::{Deserialize, Serialize};
 
@@ -111,9 +111,35 @@ pub struct PluginInfo {
     pub available: Option<String>,
     pub official: bool,
     pub dev: bool,
-    /// File extensions the plugin imports, e.g. `["ovpn"]`.
+    /// What it provides (`"vpn"`). The UI lists only kinds it knows.
+    pub kind: String,
+    pub publisher: Option<String>,
+    /// File extensions the plugin imports, without the dot (`["ovpn"]`).
+    /// Known before install: the library lists each version's manifest.
     pub extensions: Vec<String>,
     pub import_label: Option<String>,
+}
+
+impl PluginInfo {
+    fn describe(&mut self, m: &Manifest) {
+        self.name = m.name.clone();
+        self.description = m.description.clone();
+        self.kind = m.kind().to_string();
+        match &m.import {
+            Some(spec) => {
+                self.extensions = spec
+                    .extensions
+                    .iter()
+                    .map(|e| e.trim_start_matches('.').to_ascii_lowercase())
+                    .collect();
+                self.import_label = Some(spec.label.clone());
+            }
+            None => {
+                self.extensions.clear();
+                self.import_label = None;
+            }
+        }
+    }
 }
 
 fn read_manifest(dir: &Path) -> Option<Manifest> {
@@ -226,44 +252,49 @@ pub async fn list(plugins_dir: &Path, book: &PluginBookStore) -> (Vec<PluginInfo
     if let Some(index) = &index {
         let version = protunel_version();
         for entry in &index.plugins {
-            let available =
-                select_version(entry, platform(), &version, host_protocol(), &index.revoked)
-                    .map(|v| v.version.clone());
-            out.insert(
-                entry.id.clone(),
-                PluginInfo {
-                    id: entry.id.clone(),
-                    name: entry.name.clone(),
-                    description: entry.description.clone(),
-                    installed: None,
-                    available,
-                    official: entry.badge == Badge::Official,
-                    dev: false,
-                    extensions: Vec::new(),
-                    import_label: None,
-                },
-            );
+            let chosen = select_version(entry, platform(), &version, host_protocol(), &index.revoked);
+            let mut info = PluginInfo {
+                id: entry.id.clone(),
+                name: entry.name.clone(),
+                description: entry.description.clone(),
+                installed: None,
+                available: chosen.map(|v| v.version.clone()),
+                official: entry.badge == Badge::Official,
+                dev: false,
+                kind: protunel_plugin::KIND_VPN.to_string(),
+                publisher: Some(entry.publisher.name.clone()),
+                extensions: Vec::new(),
+                import_label: None,
+            };
+            // The version this host would install describes the plugin.
+            if let Some(m) = chosen
+                .and_then(|v| v.manifest.clone())
+                .and_then(|m| serde_json::from_value::<Manifest>(m).ok())
+            {
+                info.describe(&m);
+            }
+            out.insert(entry.id.clone(), info);
         }
     }
     for (id, inst) in local {
         let m = &inst.manifest;
         let info = out.entry(id.clone()).or_insert_with(|| PluginInfo {
             id: id.clone(),
-            name: m.name.clone(),
-            description: m.description.clone(),
+            name: String::new(),
+            description: String::new(),
             installed: None,
             available: None,
             official: false,
             dev: inst.dev,
+            kind: String::new(),
+            publisher: None,
             extensions: Vec::new(),
             import_label: None,
         });
+        // What is on disk wins over what the library lists.
+        info.describe(m);
         info.installed = Some(m.version.clone());
         info.dev = inst.dev;
-        if let Some(spec) = &m.import {
-            info.extensions = spec.extensions.clone();
-            info.import_label = Some(spec.label.clone());
-        }
     }
     (out.into_values().collect(), error)
 }
@@ -298,6 +329,7 @@ pub async fn install_from_library(
     let client = http()?;
     let bytes = fetch(&client, &pkg.url, MAX_PACKAGE_BYTES.min(pkg.size)).await?;
     let verified = verify_package(&bytes, pkg, &entry.publisher_key, id, &chosen.version, platform())
+        .and_then(|v| check_listed_manifest(chosen.manifest.as_ref(), &v).map(|()| v))
         .map_err(|e| format!("the downloaded plugin failed its check: {e}"))?;
     // Pin before writing anything: a key change refuses the install.
     let mut pin_error = None;

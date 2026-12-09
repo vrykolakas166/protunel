@@ -51,6 +51,8 @@
     "later": "Để sau"
   },
   "toolbar": {
+    "addSsh": "Thêm tunnel SSH",
+    "addVpn": "Thêm VPN…",
     "connected": "đã kết nối",
     "connectedHint": "Số tunnel đã kết nối trên tổng số (và số tunnel còn đang kết nối)",
     "search": "Tìm kiếm (Ctrl+F)",

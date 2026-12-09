@@ -16,10 +16,10 @@ pub mod pin;
 pub use crate::crypto::{public_key_id, sha256_hex};
 pub use crate::error::RegistryError;
 pub use crate::index::{
-    is_revoked, select_version, verify_index, Badge, Index, PackageRef, PluginEntry, Publisher,
+    is_revoked, select_version, utc_now, verify_index, verify_index_at, Badge, Index, PackageRef, PluginEntry, Publisher,
     Revoked, VersionEntry, INDEX_FORMAT_VERSION, KNOWN_PLATFORMS,
 };
 pub use crate::package::{
-    install, verify_package, VerifiedPackage, MAX_PACKAGE_FILES, MAX_UNPACKED_SIZE,
+    check_listed_manifest, install, verify_package, VerifiedPackage, MAX_PACKAGE_FILES, MAX_UNPACKED_SIZE,
 };
 pub use crate::pin::{check_pin, MemoryPinStore, PinDecision, PinStore};

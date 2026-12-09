@@ -116,6 +116,7 @@ async fn pick_and_parse(
     app: &AppHandle,
     state: &AppState,
     plugin_id: &str,
+    dropped: Option<PathBuf>,
 ) -> Result<Option<(plugins::Installed, PathBuf, ParseSuccess)>, String> {
     let plugin = plugins::installed(&state.plugins_dir)
         .remove(plugin_id)
@@ -133,19 +134,38 @@ async fn pick_and_parse(
         .map(|i| i.label.clone())
         .unwrap_or_else(|| plugin.manifest.name.clone());
 
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    let mut dialog = app.dialog().file();
-    if !extensions.is_empty() {
-        let refs: Vec<&str> = extensions.iter().map(String::as_str).collect();
-        dialog = dialog.add_filter(label, &refs);
-    }
-    dialog.pick_file(move |path| {
-        let _ = tx.send(path);
-    });
-    let Some(path) = rx.await.map_err(|_| "file dialog closed".to_string())? else {
-        return Ok(None);
+    let path = match dropped {
+        // A file dropped on the window: only one of the types this plugin
+        // declares reaches its parser.
+        Some(path) => {
+            let ext = path
+                .extension()
+                .map(|e| e.to_string_lossy().to_ascii_lowercase())
+                .unwrap_or_default();
+            if !extensions.iter().any(|e| e.eq_ignore_ascii_case(&ext)) {
+                return Err(format!("{} does not open this kind of file", plugin.manifest.name));
+            }
+            if !path.is_file() {
+                return Err("the dropped file cannot be read".into());
+            }
+            path
+        }
+        None => {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            let mut dialog = app.dialog().file();
+            if !extensions.is_empty() {
+                let refs: Vec<&str> = extensions.iter().map(String::as_str).collect();
+                dialog = dialog.add_filter(label, &refs);
+            }
+            dialog.pick_file(move |path| {
+                let _ = tx.send(path);
+            });
+            let Some(path) = rx.await.map_err(|_| "file dialog closed".to_string())? else {
+                return Ok(None);
+            };
+            path.into_path().map_err(|e| format!("unusable path: {e}"))?
+        }
     };
-    let path: PathBuf = path.into_path().map_err(|e| format!("unusable path: {e}"))?;
     let parsed = match plugins::parse_profile(&plugin, &path).await? {
         ParseResult::Success(ok) => ok,
         ParseResult::Failure(fail) => return Err(fail.error.message),
@@ -154,17 +174,19 @@ async fn pick_and_parse(
     Ok(Some((plugin, path, parsed)))
 }
 
-/// Asks for a profile file, has the plugin read it, and stores the VPN: its
-/// config in SQLite, its secrets in the encrypted store. With `add_rules`,
-/// each route the profile names becomes a router rule to this VPN.
+/// Asks for a profile file (or takes one dropped on the window), has the
+/// plugin read it, and stores the VPN: its config in SQLite, its secrets in
+/// the encrypted store. With `add_rules`, each route the profile names
+/// becomes a router rule to this VPN.
 #[tauri::command]
 pub async fn import_vpn(
     app: AppHandle,
     state: State<'_, AppState>,
     plugin_id: String,
     add_rules: bool,
+    path: Option<PathBuf>,
 ) -> Result<Option<VpnImported>, String> {
-    let Some((plugin, path, parsed)) = pick_and_parse(&app, &state, &plugin_id).await? else {
+    let Some((plugin, path, parsed)) = pick_and_parse(&app, &state, &plugin_id, path).await? else {
         return Ok(None);
     };
     let name = parsed
@@ -269,7 +291,7 @@ pub async fn import_vpn_profile(
         .get_vpn(id)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "this VPN no longer exists".to_string())?;
-    let Some((_, _, parsed)) = pick_and_parse(&app, &state, &vpn.plugin_id).await? else {
+    let Some((_, _, parsed)) = pick_and_parse(&app, &state, &vpn.plugin_id, None).await? else {
         return Ok(None);
     };
     let mut config = match vpn.config.clone() {

@@ -611,6 +611,8 @@ export interface PluginInfo {
   available: string | null;
   official: boolean;
   dev: boolean;
+  kind: string;
+  publisher: string | null;
   extensions: string[];
   importLabel: string | null;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { importVpn, installPlugin, listPlugins, uninstallPlugin } from "../../api";
+import { installPlugin, listPlugins, uninstallPlugin } from "../../api";
 import type { PluginInfo } from "../../types";
 import { Group, Row } from "./parts";
 
@@ -10,7 +10,7 @@ const secondaryButton =
   "shrink-0 rounded border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text hover:bg-surface-hover disabled:opacity-50";
 const badge = "ml-1.5 rounded bg-accent/12 px-1.5 py-px text-[10px] font-medium text-accent";
 
-/** Settings › Plugins: the online library, installed plugins, profile import. */
+/** Settings › Plugins: manage plugins from the online library. */
 export function PluginsPage({ onError }: { onError: (message: string) => void }) {
   const { t } = useTranslation("vpn");
   const [plugins, setPlugins] = useState<PluginInfo[] | null>(null);
@@ -48,15 +48,6 @@ export function PluginsPage({ onError }: { onError: (message: string) => void })
     }
   };
 
-  const doImport = (p: PluginInfo) =>
-    act(p.id, async () => {
-      const result = await importVpn(p.id, true);
-      if (!result) return null;
-      return result.rulesAdded > 0
-        ? t("importedRules", { name: result.vpn.name, count: result.rulesAdded })
-        : t("imported", { name: result.vpn.name });
-    });
-
   return (
     <>
       <p className="text-xs text-muted">{t("plugins.intro")}</p>
@@ -83,11 +74,6 @@ export function PluginsPage({ onError }: { onError: (message: string) => void })
               }
               control={
                 <div className="flex flex-wrap justify-end gap-1.5">
-                  {p.installed && p.extensions.length > 0 && (
-                    <button className={primaryButton} disabled={busy !== null} onClick={() => void doImport(p)}>
-                      {t("plugins.importProfile")}
-                    </button>
-                  )}
                   {!p.installed && p.available && (
                     <button
                       className={primaryButton}

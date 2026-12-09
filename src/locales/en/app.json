@@ -51,6 +51,8 @@
     "later": "Later"
   },
   "toolbar": {
+    "addSsh": "SSH tunnel",
+    "addVpn": "VPN…",
     "connected": "connected",
     "connectedHint": "Tunnels connected, of all tunnels (and how many are still connecting)",
     "search": "Search (Ctrl+F)",

@@ -5,9 +5,9 @@ use std::io::{Cursor, Write};
 use minisign::KeyPair;
 use protunel_plugin::{Feature, ImportSpec, Manifest, ManifestExecutables, ProtocolRange};
 use protunel_plugin_registry::{
-    check_pin, install, is_revoked, public_key_id, select_version, sha256_hex, verify_index,
+    check_listed_manifest, check_pin, install, is_revoked, public_key_id, select_version, sha256_hex, verify_index,
     verify_package, Badge, Index, MemoryPinStore, PackageRef, PinDecision, PluginEntry, Publisher,
-    RegistryError, Revoked, VersionEntry,
+    RegistryError, Revoked, VersionEntry, verify_index_at,
 };
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
@@ -37,6 +37,7 @@ fn sample_manifest(id: &str, version: &str) -> Manifest {
         description: "OpenVPN plugin".to_string(),
         author: "protunel".to_string(),
         license: "GPL-3.0-only".to_string(),
+        kind: None,
         homepage: Some("https://example.com/openvpn".to_string()),
         protocol: ProtocolRange::new(1, 1),
         executables: ManifestExecutables {
@@ -166,6 +167,7 @@ fn sample_index(publisher_pubkey: &str, generated_at: &str) -> Index {
     Index {
         format: 1,
         generated_at: generated_at.to_string(),
+        expires: None,
         plugins: vec![PluginEntry {
             id: "openvpn".to_string(),
             name: "OpenVPN".to_string(),
@@ -185,6 +187,7 @@ fn sample_index(publisher_pubkey: &str, generated_at: &str) -> Index {
                     min_protunel: "0.10.0".to_string(),
                     release_notes: Some("Initial release".to_string()),
                     packages: pkgs_v1,
+                    manifest: None,
                 },
                 VersionEntry {
                     version: "0.2.0".to_string(),
@@ -192,6 +195,7 @@ fn sample_index(publisher_pubkey: &str, generated_at: &str) -> Index {
                     min_protunel: "0.12.0".to_string(),
                     release_notes: None,
                     packages: pkgs_v2,
+                    manifest: None,
                 },
                 VersionEntry {
                     version: "0.3.0".to_string(),
@@ -199,6 +203,7 @@ fn sample_index(publisher_pubkey: &str, generated_at: &str) -> Index {
                     min_protunel: "0.12.0".to_string(),
                     release_notes: None,
                     packages: pkgs_v3,
+                    manifest: None,
                 },
             ],
         }],
@@ -614,5 +619,49 @@ fn pin_first_same_changed_and_other_registry() {
             ref pinned_registry,
             ref requested_registry,
         } if id == "openvpn" && pinned_registry == "official" && requested_registry == "corp-private"
+    ));
+}
+
+#[test]
+fn expired_index_is_refused() {
+    let reg_kp = gen_keypair();
+    let pub_kp = gen_keypair();
+    let mut idx = sample_index(&pub_kp.pk.to_base64(), "2026-12-09T10:00:00Z");
+    idx.expires = Some("2027-01-23T10:00:00Z".to_string());
+    let raw = serde_json::to_vec(&idx).unwrap();
+    let sig = sign_bytes(&reg_kp, &raw, "protunel-plugins index 2026-12-09T10:00:00Z");
+    let key = reg_kp.pk.to_base64();
+
+    verify_index_at(&raw, &sig, &key, None, "2027-01-23T09:59:59Z").expect("before expiry");
+    match verify_index_at(&raw, &sig, &key, None, "2027-01-23T10:00:00Z") {
+        Err(RegistryError::Expired { expires }) => assert_eq!(expires, "2027-01-23T10:00:00Z"),
+        other => panic!("expected Expired, got {other:?}"),
+    }
+}
+
+#[test]
+fn listed_manifest_must_match_the_package() {
+    let pub_kp = gen_keypair();
+    let payload = default_payload("openvpn", "0.1.0");
+    let fixture = build_package(&pub_kp, &payload, &[], None, None);
+    let verified = verify_package(
+        &fixture.bytes,
+        &fixture.pkg_ref,
+        &pub_kp.pk.to_base64(),
+        "openvpn",
+        "0.1.0",
+        "linux-x86_64",
+    )
+    .unwrap();
+    let listed: serde_json::Value = serde_json::from_slice(&payload["plugin.json"]).unwrap();
+
+    check_listed_manifest(None, &verified).expect("no listed manifest passes");
+    check_listed_manifest(Some(&listed), &verified).expect("same manifest passes");
+
+    let mut changed = listed.clone();
+    changed["description"] = serde_json::Value::String("something else".into());
+    assert!(matches!(
+        check_listed_manifest(Some(&changed), &verified),
+        Err(RegistryError::ManifestMismatch(_))
     ));
 }

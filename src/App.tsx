@@ -42,6 +42,8 @@ import { ModeChooser } from "./components/ModeChooser";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { MainFooter } from "./components/MainFooter";
 import { TunnelToolbar } from "./components/TunnelToolbar";
+import { AddVpnDialog } from "./components/AddVpnDialog";
+import { useVpnFileDrop } from "./hooks/useVpnFileDrop";
 import { openMenu } from "./contextMenu";
 import { DevToolsPage } from "./components/DevToolsPage";
 import {
@@ -65,7 +67,7 @@ import {
   updateSettings,
   updateTunnel,
 } from "./api";
-import type { Settings, Tunnel, TunnelInput, UiMode, WhatsNew } from "./types";
+import type { Settings, Tunnel, TunnelInput, UiMode, VpnImported, WhatsNew } from "./types";
 
 interface Message {
   text: string;
@@ -102,6 +104,7 @@ function suggestPort(tunnels: Tunnel[], settings: Settings | null): number {
 
 function App() {
   const { t } = useTranslation("app");
+  const { t: tVpn } = useTranslation("vpn");
   const [tunnels, setTunnels] = useState<Tunnel[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const search = useTunnelSearch(tunnels);
@@ -117,6 +120,7 @@ function App() {
   const [reviewingKey, setReviewingKey] = useState<Tunnel | null>(null);
   const [showTour, setShowTour] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
+  const [addVpnPath, setAddVpnPath] = useState<string | null | undefined>(undefined);
   const [pendingDelete, setPendingDelete] = useState<Tunnel | null>(null);
   /** A group header's Rename / Ungroup, waiting for its dialog. */
   const [groupAction, setGroupAction] = useState<{ kind: "rename" | "ungroup"; name: string } | null>(null);
@@ -197,6 +201,14 @@ function App() {
   const refresh = async () => setTunnels(await listTunnels());
 
   const simple = settings?.uiMode === "simple";
+  const importedVpn = (result: VpnImported) => setMessage({
+    text: result.rulesAdded > 0
+      ? tVpn("importedRules", { name: result.vpn.name, count: result.rulesAdded })
+      : tVpn("imported", { name: result.vpn.name }),
+    isError: false,
+  });
+  useVpnFileDrop(settings?.uiMode === "full", importedVpn, setAddVpnPath,
+    (text) => setMessage({ text, isError: true }));
   /** No mode picked yet: a fresh install, or the first launch after updating. */
   const askMode = !!settings && settings.uiMode === null;
 
@@ -546,6 +558,7 @@ function App() {
             onDisconnectAll={() => setPendingBulkAction("disconnect")}
             onSearch={search.toggle}
             onAdd={() => setFormState({ mode: "add" })}
+            onAddVpn={() => setAddVpnPath(null)}
           />
 
           <div
@@ -558,7 +571,7 @@ function App() {
               openMenu(e, [
                 { label: t("addTunnel"), action: () => setFormState({ mode: "add" }) },
                 { label: t("importConfig"), action: () => openSettings("backup") },
-                { label: t("importVpn"), action: () => openSettings("plugins") },
+                { label: t("importVpn"), action: () => setAddVpnPath(null) },
               ]);
             }}
           >
@@ -592,7 +605,7 @@ function App() {
             <VpnSection
               vpns={vpnState.vpns}
               statuses={vpnState.statuses}
-              onImport={() => openSettings("plugins")}
+              onImport={() => setAddVpnPath(null)}
               onError={(text) => setMessage({ text, isError: true })}
             />
             <TunnelList
@@ -644,6 +657,15 @@ function App() {
             ["connected", "connecting", "reconnecting"].includes(statuses[formState.tunnel.id]?.status ?? "")
           }
           onCancel={() => setFormState(null)}
+        />
+      )}
+
+      {addVpnPath !== undefined && !simple && (
+        <AddVpnDialog
+          droppedPath={addVpnPath ?? undefined}
+          onClose={() => setAddVpnPath(undefined)}
+          onDone={(text) => setMessage({ text, isError: false })}
+          onError={(text) => setMessage({ text, isError: true })}
         />
       )}
 

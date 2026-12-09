@@ -553,6 +553,10 @@ pub struct Manifest {
     pub description: String,
     pub author: String,
     pub license: String,
+    /// What the plugin provides (spec 9.1). Absent means `"vpn"`, the only
+    /// kind today; a host skips plugins of a kind it does not know.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub homepage: Option<String>,
     pub protocol: ProtocolRange,
@@ -568,6 +572,16 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signing: Option<ManifestSigning>,
 }
+
+impl Manifest {
+    /// The plugin's kind, `"vpn"` when the manifest does not say.
+    pub fn kind(&self) -> &str {
+        self.kind.as_deref().unwrap_or(KIND_VPN)
+    }
+}
+
+/// [`Manifest::kind`] of a VPN plugin.
+pub const KIND_VPN: &str = "vpn";
 
 /// Inclusive protocol version range `{ min, max }` (`min >= 1`, `max >= min`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -660,6 +674,10 @@ pub enum Feature {
     SessionToken,
     WebviewAuth,
     Parse,
+    /// A token from a newer protocol revision. Kept so an older host still
+    /// reads the manifest or `hello`; it is never active.
+    #[serde(other)]
+    Unknown,
 }
 
 impl Feature {
@@ -670,6 +688,7 @@ impl Feature {
             Self::SessionToken => "session-token",
             Self::WebviewAuth => "webview-auth",
             Self::Parse => "parse",
+            Self::Unknown => "unknown",
         }
     }
 }
@@ -698,6 +717,10 @@ pub enum ConfigFieldKind {
     Select,
     Password,
     Pem,
+    /// A control from a newer host; an older host leaves the field out of
+    /// its form.
+    #[serde(other)]
+    Unknown,
 }
 
 /// Scalar default value permitted on non-secret [`ManifestConfigField`] entries.
@@ -762,6 +785,23 @@ pub struct ManifestSigning {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn manifest_from_a_newer_plugin_still_reads() {
+        let json = r#"{
+            "manifestVersion": 1, "id": "x", "name": "X", "version": "1.0.0",
+            "description": "d", "author": "a", "license": "MIT",
+            "protocol": {"min": 1, "max": 1},
+            "executables": {"linux-x86_64": "bin/x"},
+            "features": ["parse", "teleport"],
+            "configFields": [{"name": "f", "target": "config", "kind": "slider", "label": "F"}],
+            "somethingNew": {"a": 1}
+        }"#;
+        let m: Manifest = serde_json::from_str(json).expect("newer manifest parses");
+        assert_eq!(m.kind(), KIND_VPN);
+        assert_eq!(m.features, vec![Feature::Parse, Feature::Unknown]);
+        assert_eq!(m.config_fields.unwrap()[0].kind, ConfigFieldKind::Unknown);
+    }
+
     use std::collections::{BTreeMap, BTreeSet};
     use std::fs;
     use std::path::Path;
@@ -1195,6 +1235,7 @@ mod tests {
             description: "Userspace OpenVPN 3 client plugin for protunel".to_string(),
             author: "protunel contributors".to_string(),
             license: "GPL-3.0-only".to_string(),
+            kind: None,
             homepage: Some("https://github.com/phucpham/protunel".to_string()),
             protocol: ProtocolRange { min: 1, max: 1 },
             executables: ManifestExecutables {

@@ -16,6 +16,11 @@ pub enum RegistryError {
     #[error("index rollback detected: generatedAt {got} is older than last seen {last_seen}")]
     Rollback { got: String, last_seen: String },
 
+    /// The index is past its `expires` time: a mirror or attacker may be
+    /// serving an old copy that hides newer revocations.
+    #[error("the plugin library index expired at {expires}")]
+    Expired { expires: String },
+
     /// The downloaded package size does not match the signed index metadata.
     #[error("package size mismatch: expected {expected} bytes, got {actual} bytes")]
     SizeMismatch { expected: u64, actual: u64 },

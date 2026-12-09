@@ -192,8 +192,24 @@ repository, like `TAURI_SIGNING_PRIVATE_KEY`); the public key is compiled into
 protunel. The index is published as a release asset, as `latest.json` is.
 Each entry carries `id`, name, publisher, badge (`official` or `verified`),
 the publisher's minisign public key, and per version: protocol range, minimum
-protunel version, and per platform `{url, sha256, size}`. A `revoked` list
-names versions protunel must disable at once (kill switch).
+protunel version, per platform `{url, sha256, size}`, and `manifest`, the
+package's `plugin.json` copied unchanged. A `revoked` list names versions
+protunel must disable at once (kill switch).
+
+The listed manifest is what lets protunel show a plugin before it is
+installed: its kind, the profile file types it opens (so a dropped file finds
+its plugin), its form. After download, the package's `plugin.json` must equal
+it, so what was shown is what gets installed. Hosts read it as raw JSON and
+ignore fields they do not know, so manifests can grow without breaking older
+hosts. The index also carries `expires` (45 days after `generatedAt`); the
+registry re-signs weekly, and protunel refuses an expired index, so a stale
+copy cannot hide a revocation for long.
+
+**Adding a VPN.** The + button offers "SSH tunnel" or "VPN…". The VPN dialog
+lists every VPN plugin in the library, installed or not; one not installed is
+installed ("Install and continue") and then imports a profile in the same
+step. Dropping a profile file on the main window picks the plugin by file
+type (asked when several match). Settings › Plugins only manages plugins.
 
 **Two signatures.** The publisher's key signs the package; it is pinned per
 `id` on first install, and an update signed by another key is refused. The

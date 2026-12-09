@@ -319,6 +319,31 @@ pub fn verify_package(
 /// executables and parser, files are `fsync`ed, and the temporary directory is
 /// renamed into place. Refuses to overwrite an existing version directory and
 /// removes the temporary directory on any error.
+/// Checks a downloaded package's `plugin.json` against the manifest its
+/// index entry lists. Both are compared as JSON values, so formatting and key
+/// order do not matter but every field does: what the host showed before the
+/// install is what it installs. An entry with no listed manifest passes.
+pub fn check_listed_manifest(
+    listed: Option<&serde_json::Value>,
+    verified: &VerifiedPackage,
+) -> Result<(), RegistryError> {
+    let Some(listed) = listed else {
+        return Ok(());
+    };
+    let raw = verified
+        .files()
+        .get("plugin.json")
+        .ok_or_else(|| RegistryError::ManifestMismatch("package has no plugin.json".into()))?;
+    let actual: serde_json::Value = serde_json::from_slice(raw)
+        .map_err(|e| RegistryError::ManifestMismatch(format!("plugin.json is not JSON: {e}")))?;
+    if &actual != listed {
+        return Err(RegistryError::ManifestMismatch(
+            "plugin.json differs from the manifest the library lists for this version".into(),
+        ));
+    }
+    Ok(())
+}
+
 pub fn install(verified: &VerifiedPackage, plugins_dir: &Path) -> Result<PathBuf, RegistryError> {
     let id = &verified.manifest.id;
     let version = &verified.manifest.version;
