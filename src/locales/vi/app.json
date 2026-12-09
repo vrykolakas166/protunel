@@ -10,7 +10,6 @@
   "installing": "Đang cài đặt…",
   "connectAll": "Kết nối tất cả",
   "disconnectAll": "Ngắt tất cả",
-  "addTunnel": "Thêm tunnel",
   "searchPlaceholder": "Tìm kiếm… (Esc để đóng)",
   "closeSearch": "Đóng tìm kiếm",
   "showGuidedTour": "Hiện hướng dẫn sử dụng",
@@ -51,8 +50,8 @@
     "later": "Để sau"
   },
   "toolbar": {
-    "addSsh": "Thêm tunnel SSH",
-    "addVpn": "Thêm VPN…",
+    "addSsh": "Tunnel SSH mới",
+    "addVpn": "VPN mới…",
     "connected": "đã kết nối",
     "connectedHint": "Số tunnel đã kết nối trên tổng số (và số tunnel còn đang kết nối)",
     "search": "Tìm kiếm (Ctrl+F)",
@@ -84,5 +83,5 @@
   "quitMessage": "protunel sẽ đóng. Muốn giữ lại dưới khay hệ thống thì bật Đóng xuống khay hệ thống ở Cài đặt › Chung.",
   "quitMessageRunning": "Mọi tunnel và phiên terminal sẽ bị đóng. Muốn giữ chúng chạy dưới khay hệ thống thì bật Đóng xuống khay hệ thống ở Cài đặt › Chung.",
   "quit": "Thoát",
-  "importVpn": "Nhập profile VPN…"
+  "new": "Mới"
 }

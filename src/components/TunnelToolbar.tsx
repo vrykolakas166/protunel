@@ -127,7 +127,7 @@ export function TunnelToolbar({ total, connected, connecting, searching, onConne
             <svg {...iconProps} width={14} height={14} strokeWidth={2}>
               <path d="M8 3v10M3 8h10" />
             </svg>
-            {t("addTunnel")}
+            {t("new")}
           </button>
         </div>
       </div>

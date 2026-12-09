@@ -569,9 +569,10 @@ function App() {
               const target = e.target as HTMLElement;
               if (target.closest("[data-tunnel-row], input, textarea, button")) return;
               openMenu(e, [
-                { label: t("addTunnel"), action: () => setFormState({ mode: "add" }) },
+                { label: t("toolbar.addSsh"), action: () => setFormState({ mode: "add" }) },
+                { label: t("toolbar.addVpn"), action: () => setAddVpnPath(null) },
+                "separator",
                 { label: t("importConfig"), action: () => openSettings("backup") },
-                { label: t("importVpn"), action: () => setAddVpnPath(null) },
               ]);
             }}
           >

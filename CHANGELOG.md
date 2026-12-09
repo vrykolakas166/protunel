@@ -13,7 +13,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 - **VPN sign-in and team configs.** A VPN that asks for a password or one-time code shows a sign-in box, and can remember the password. Internal names resolve through the VPN's own name servers (or ones you set in the VPN's settings). An exported config can carry its plugins and VPNs without anyone's profile or password: whoever imports it gets the plugin installed and adds their own profile with "Set up", also in Simple mode. SSH tunnels to a server on a VPN's network (a router rule sending it to that VPN) connect through the VPN too, even with the router off.
 
 ### Improvements
-- Add a VPN from the + button, install its plugin from the library in the same step, or drop a profile file onto the window to import it.
+- The Add button is now **New**: a new SSH tunnel or a new VPN (its plugin is installed from the library in the same step). A VPN profile file dropped onto the window is imported too.
 - protunel now keeps a log of tunnel, VPN and router activity (`logs/protunel.log` in the app's data folder, never with passwords or keys), so a connection problem can be looked into after the fact.
 
 ### Fixes

@@ -13,7 +13,7 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 - **Đăng nhập VPN và cấu hình cho cả nhóm.** VPN cần mật khẩu hoặc mã một lần sẽ hiện hộp đăng nhập, có thể ghi nhớ mật khẩu. Tên nội bộ được phân giải qua DNS của chính VPN (hoặc DNS bạn đặt trong cài đặt VPN). Tệp cấu hình xuất ra có thể mang theo plugin và VPN mà không kèm profile hay mật khẩu của ai: người nhập được cài plugin tự động và thêm profile của mình bằng "Thiết lập", kể cả ở Simple mode. Tunnel SSH tới máy chủ trong mạng của VPN (có quy tắc router gửi mạng đó qua VPN) cũng kết nối qua VPN, kể cả khi router đang tắt.
 
 ### Cải thiện
-- Thêm VPN từ nút +, cài plugin từ thư viện trong cùng bước, hoặc thả tệp profile vào cửa sổ để nhập.
+- Nút Thêm tunnel giờ là **Mới**: tạo tunnel SSH hoặc VPN mới (plugin được cài từ thư viện ngay trong bước đó). Thả tệp profile VPN vào cửa sổ cũng nhập được.
 - protunel giờ ghi nhật ký hoạt động của tunnel, VPN và router (`logs/protunel.log` trong thư mục dữ liệu của ứng dụng, không bao giờ kèm mật khẩu hay khóa), để xem lại khi kết nối gặp sự cố.
 
 ### Sửa lỗi
