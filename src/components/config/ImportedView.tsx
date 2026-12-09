@@ -19,6 +19,18 @@ export function ImportedView({ result, onClose }: { result: ImportResult; onClos
             <Stat value={result.secretsRestored} label={t("result.secrets")} />
             <Stat value={result.knownHostsAdded} label={t("result.hosts")} />
           </div>
+          {(result.vpnsAdded > 0 || result.pluginsInstalled.length > 0) && (
+            <div className="w-full">
+              <Callout tone="muted">
+                {t("result.vpns", { count: result.vpnsAdded, plugins: result.pluginsInstalled.join(", ") || "—" })}
+              </Callout>
+            </div>
+          )}
+          {result.pluginErrors.length > 0 && (
+            <div className="w-full">
+              <Callout tone="amber">{t("result.pluginErrors", { errors: result.pluginErrors.join("; ") })}</Callout>
+            </div>
+          )}
           {result.secretsRestored === 0 && result.tunnelsAdded + result.tunnelsUpdated > 0 && (
             <div className="w-full">
               <Callout tone="amber">{t("result.noSecretsReminder")}</Callout>

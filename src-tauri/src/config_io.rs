@@ -21,7 +21,7 @@ use uuid::Uuid;
 use zeroize::Zeroize;
 
 use crate::db::{AuthMethod, Db, PortForward, Tunnel};
-use crate::router::rules::RouterRule;
+use crate::router::rules::{RouterRule, RuleAction};
 use crate::secrets;
 use crate::settings::{RouterConfig, Settings};
 use crate::ssh::known_hosts::TrustedKey;
@@ -64,6 +64,41 @@ pub struct ConfigBundle {
     /// settings section, so it doesn't drag the exporter's theme along.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ui_mode: Option<String>,
+    /// VPN plugins the config uses, installed from the library on import.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plugins: Vec<PluginExport>,
+}
+
+/// A plugin in a config file, and the VPNs exported with it as skeletons.
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginExport {
+    pub id: String,
+    #[serde(default)]
+    pub vpns: Vec<VpnSkeleton>,
+}
+
+/// What everyone at a site shares about one VPN: its name and the plugin's
+/// `scope: "shared"` fields. Never a secret, a personal field or a profile;
+/// each person adds their own part after import.
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct VpnSkeleton {
+    pub id: Uuid,
+    pub name: String,
+    #[serde(default)]
+    pub group: Option<String>,
+    #[serde(default)]
+    pub shared: serde_json::Map<String, serde_json::Value>,
+}
+
+/// One installed plugin on the export screen.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginExportChoice {
+    pub id: String,
+    /// Also its VPNs (shared fields only) and the router rules to them.
+    pub include_vpns: bool,
 }
 
 fn now_secs() -> u64 {
@@ -166,6 +201,54 @@ pub struct ExportSections {
     /// Ask the importing machine to switch to Simple mode.
     #[serde(default)]
     pub simple_mode: bool,
+    #[serde(default)]
+    pub plugins: Vec<PluginExportChoice>,
+}
+
+/// The plugins section of an export. Shared fields come from the exporter's
+/// installed manifest; a VPN whose plugin is missing goes with its name only.
+fn export_plugins(state: &AppState, choices: &[PluginExportChoice]) -> Result<Vec<PluginExport>, String> {
+    let installed = crate::vpn::plugins::installed(&state.plugins_dir);
+    let vpns = state.db.list_vpns().map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for choice in choices {
+        let mut export = PluginExport { id: choice.id.clone(), vpns: Vec::new() };
+        if choice.include_vpns {
+            let shared_fields: Vec<String> = installed
+                .get(&choice.id)
+                .and_then(|p| p.manifest.config_fields.clone())
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|f| f.is_shared())
+                .map(|f| f.name)
+                .collect();
+            for v in vpns.iter().filter(|v| v.plugin_id == choice.id) {
+                let shared = shared_fields
+                    .iter()
+                    .filter_map(|name| Some((name.clone(), v.config.get(name)?.clone())))
+                    .collect();
+                export.vpns.push(VpnSkeleton {
+                    id: v.id,
+                    name: v.name.clone(),
+                    group: v.group.clone(),
+                    shared,
+                });
+            }
+        }
+        out.push(export);
+    }
+    Ok(out)
+}
+
+/// Rules to VPNs travel only with their VPN's skeleton: on another machine
+/// any other VPN id points at nothing.
+fn exportable_rules(rules: Vec<RouterRule>, plugins: &[PluginExport]) -> Vec<RouterRule> {
+    let exported: std::collections::HashSet<Uuid> =
+        plugins.iter().flat_map(|p| p.vpns.iter().map(|v| v.id)).collect();
+    rules
+        .into_iter()
+        .filter(|r| r.action != RuleAction::Vpn || r.target_vpn_id.is_some_and(|id| exported.contains(&id)))
+        .collect()
 }
 
 fn build_bundle(
@@ -205,6 +288,8 @@ fn build_bundle(
         }
     };
 
+    let plugins = export_plugins(state, &sections.plugins)?;
+
     Ok(ConfigBundle {
         format: FORMAT.to_string(),
         version: VERSION,
@@ -217,7 +302,7 @@ fn build_bundle(
             RouterConfig::default()
         },
         router_rules: if sections.router {
-            state.db.list_router_rules().map_err(|e| e.to_string())?
+            exportable_rules(state.db.list_router_rules().map_err(|e| e.to_string())?, &plugins)
         } else {
             Vec::new()
         },
@@ -233,6 +318,7 @@ fn build_bundle(
         },
         secrets,
         ui_mode: sections.simple_mode.then(|| "simple".to_string()),
+        plugins,
     })
 }
 
@@ -347,6 +433,16 @@ pub struct ImportPreview {
     pub secret_count: usize,
     /// The UI mode the file asks for, if any (see `ConfigBundle::ui_mode`).
     pub ui_mode: Option<String>,
+    pub plugins: Vec<PluginPreview>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginPreview {
+    pub id: String,
+    pub vpn_names: Vec<String>,
+    /// Already on this machine; otherwise import installs it from the library.
+    pub installed: bool,
 }
 
 #[derive(Deserialize)]
@@ -363,6 +459,9 @@ pub struct ImportSections {
     /// On a same-name/different-id collision: replace the existing tunnel, or
     /// bring the imported one in alongside it under a new id.
     pub overwrite_name_conflicts: bool,
+    /// Install the file's plugins and create its VPN skeletons.
+    #[serde(default)]
+    pub plugins: bool,
 }
 
 #[derive(Serialize, Default)]
@@ -373,6 +472,10 @@ pub struct ImportResult {
     pub rules_replaced: usize,
     pub secrets_restored: usize,
     pub known_hosts_added: usize,
+    pub plugins_installed: Vec<String>,
+    /// Plugins that could not be installed, with why.
+    pub plugin_errors: Vec<String>,
+    pub vpns_added: usize,
 }
 
 fn decrypt_secrets(
@@ -443,6 +546,18 @@ pub async fn preview_import(
         secrets_unlocked: secrets.is_some(),
         secret_count: secrets.map(|s| s.len()).unwrap_or(0),
         ui_mode: bundle.ui_mode,
+        plugins: {
+            let installed = crate::vpn::plugins::installed(&state.plugins_dir);
+            bundle
+                .plugins
+                .iter()
+                .map(|p| PluginPreview {
+                    id: p.id.clone(),
+                    vpn_names: p.vpns.iter().map(|v| v.name.clone()).collect(),
+                    installed: installed.contains_key(&p.id),
+                })
+                .collect()
+        },
     })
 }
 
@@ -529,9 +644,61 @@ fn remap_rules(rules: &[RouterRule], id_map: &HashMap<Uuid, Uuid>) -> Vec<Router
             rule.target_tunnel_id = r
                 .target_tunnel_id
                 .map(|id| id_map.get(&id).copied().unwrap_or(id));
+            // A rule to a VPN this import did not create would point at
+            // nothing: it comes in off, without a target.
+            if rule.action == RuleAction::Vpn {
+                match r.target_vpn_id.and_then(|id| id_map.get(&id)) {
+                    Some(new) => rule.target_vpn_id = Some(*new),
+                    None => {
+                        rule.target_vpn_id = None;
+                        rule.enabled = false;
+                    }
+                }
+            }
             rule
         })
         .collect()
+}
+
+/// Installs missing plugins and creates each VPN skeleton, marked as needing
+/// the person's own details. A skeleton whose name a VPN of the same plugin
+/// already has maps onto that VPN instead of a duplicate. VPN ids go through
+/// `id_map` like tunnel ids, so the file's rules follow.
+async fn import_plugins(
+    state: &AppState,
+    plugins: &[PluginExport],
+    id_map: &mut HashMap<Uuid, Uuid>,
+    result: &mut ImportResult,
+) {
+    let existing = state.db.list_vpns().unwrap_or_default();
+    for p in plugins {
+        let installed = crate::vpn::plugins::installed(&state.plugins_dir);
+        if !installed.contains_key(&p.id) {
+            match crate::vpn::plugins::install_from_library(&state.plugins_dir, &state.plugin_book, &p.id).await {
+                Ok(_) => result.plugins_installed.push(p.id.clone()),
+                Err(e) => result.plugin_errors.push(format!("{}: {e}", p.id)),
+            }
+        }
+        for skel in &p.vpns {
+            if let Some(same) = existing.iter().find(|v| v.plugin_id == p.id && v.name == skel.name) {
+                id_map.insert(skel.id, same.id);
+                continue;
+            }
+            let vpn = crate::db::VpnConnection {
+                id: Uuid::new_v4(),
+                name: skel.name.clone(),
+                plugin_id: p.id.clone(),
+                config: serde_json::Value::Object(skel.shared.clone()),
+                group: skel.group.clone(),
+                ready: false,
+                dns_servers: Vec::new(),
+            };
+            if state.db.insert_vpn(&vpn).is_ok() {
+                id_map.insert(skel.id, vpn.id);
+                result.vpns_added += 1;
+            }
+        }
+    }
 }
 
 #[tauri::command]
@@ -582,6 +749,13 @@ pub async fn apply_import(
             if secrets::set_secret(target, &secret).is_ok() {
                 result.secrets_restored += 1;
             }
+        }
+    }
+
+    if sections.plugins {
+        import_plugins(&state, &bundle.plugins, &mut id_map, &mut result).await;
+        if result.vpns_added > 0 || !result.plugins_installed.is_empty() {
+            let _ = app.emit(crate::events::VPNS_CHANGED_EVENT, ());
         }
     }
 
@@ -690,6 +864,7 @@ mod tests {
             known_hosts: Vec::new(),
             secrets: None,
             ui_mode: None,
+            plugins: Vec::new(),
         };
         let json = serde_json::to_string(&bundle).unwrap();
         assert!(!json.contains("secrets"), "{json}");
@@ -784,6 +959,7 @@ mod import_tests {
             known_hosts: Vec::new(),
             secrets: None,
             ui_mode: None,
+            plugins: Vec::new(),
         })
         .unwrap()
     }
@@ -884,6 +1060,31 @@ mod import_tests {
         assert_eq!(out[0].target_tunnel_id, Some(new));
         assert_eq!(out[1].target_tunnel_id, Some(stranger));
         assert_eq!(out[2].target_tunnel_id, None);
+    }
+
+    #[test]
+    fn vpn_rules_follow_their_skeleton_or_come_in_off() {
+        let (kept, other, made) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let vpn_rule = |id: Uuid| RouterRule {
+            action: RuleAction::Vpn,
+            target_tunnel_id: None,
+            target_vpn_id: Some(id),
+            ..rule(None)
+        };
+        let plugins = vec![PluginExport {
+            id: "demo".into(),
+            vpns: vec![VpnSkeleton { id: kept, name: "site".into(), group: None, shared: Default::default() }],
+        }];
+        let out = exportable_rules(vec![vpn_rule(kept), vpn_rule(other), rule(None)], &plugins);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].target_vpn_id, Some(kept));
+
+        let map = HashMap::from([(kept, made)]);
+        let imported = remap_rules(&[vpn_rule(kept), vpn_rule(other)], &map);
+        assert_eq!(imported[0].target_vpn_id, Some(made));
+        assert!(imported[0].enabled);
+        assert_eq!(imported[1].target_vpn_id, None);
+        assert!(!imported[1].enabled);
     }
 
     struct TempFile(std::path::PathBuf);

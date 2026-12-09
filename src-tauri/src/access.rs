@@ -48,9 +48,11 @@ fn routed_tunnels(state: &AppState) -> Vec<Uuid> {
 pub fn connect_routed_vpns(app: &AppHandle) {
     let state = app.state::<AppState>();
     let mut seen = HashSet::new();
+    // One still waiting for the person's profile stays off until they add it.
+    let ready: HashSet<_> = state.db.list_vpns().unwrap_or_default().into_iter().filter(|v| v.ready).map(|v| v.id).collect();
     for rule in state.db.list_router_rules().unwrap_or_default() {
         if let (true, RuleAction::Vpn, Some(id)) = (rule.enabled, rule.action, rule.target_vpn_id) {
-            if seen.insert(id) {
+            if ready.contains(&id) && seen.insert(id) {
                 crate::vpn::connect(app, &state.vpns, id);
             }
         }

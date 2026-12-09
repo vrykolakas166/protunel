@@ -37,6 +37,16 @@ pub struct VpnStatusEvent {
 pub const VPN_STATUS_EVENT: &str = "vpn-status";
 /// VPNs or installed plugins changed; reload the list.
 pub const VPNS_CHANGED_EVENT: &str = "vpns-changed";
+/// A VPN plugin asks the person something (`vpn::VpnPrompt`).
+pub const VPN_PROMPT_EVENT: &str = "vpn-prompt";
+/// That question is gone (answered, cancelled, or the VPN stopped).
+pub const VPN_PROMPT_CLOSED_EVENT: &str = "vpn-prompt-closed";
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VpnPromptClosed {
+    pub vpn_id: Uuid,
+}
 
 /// A file transfer queued, progressed or finished (`ssh::sftp::Transfer`).
 pub const FILE_TRANSFER_EVENT: &str = "file-transfer";

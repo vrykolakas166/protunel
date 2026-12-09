@@ -43,6 +43,8 @@ import type {
   VpnStatusEvent,
   VpnImported,
   PluginList,
+  VpnPrompt,
+  VpnForm,
 } from "./types";
 
 export const listTunnels = () => invoke<Tunnel[]>("list_tunnels");
@@ -336,3 +338,16 @@ export const importVpn = (pluginId: string, addRules: boolean) =>
 export const listPlugins = () => invoke<PluginList>("list_plugins");
 export const installPlugin = (id: string) => invoke<string>("install_plugin", { id });
 export const uninstallPlugin = (id: string) => invoke<void>("uninstall_plugin", { id });
+export const importVpnProfile = (id: string) => invoke<VpnConnection | null>("import_vpn_profile", { id });
+export const listVpnPrompts = () => invoke<VpnPrompt[]>("list_vpn_prompts");
+/** `values` null cancels the sign-in. */
+export const answerVpnPrompt = (id: string, promptId: string, values: Record<string, string> | null, remember: boolean) =>
+  invoke<void>("answer_vpn_prompt", { id, promptId, values, remember });
+export const getVpnForm = (id: string) => invoke<VpnForm>("get_vpn_form", { id });
+export const saveVpnForm = (
+  id: string,
+  values: Record<string, unknown>,
+  secrets: Record<string, string>,
+  clearSecrets: string[],
+  dnsServers: string[],
+) => invoke<void>("save_vpn_form", { id, values, secrets, clearSecrets, dnsServers });

@@ -10,6 +10,7 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ### Điểm nổi bật
 - **Plugin VPN.** Kết nối mạng OpenVPN ngay trong protunel, không cần cài ứng dụng OpenVPN: cài plugin trong Cài đặt › Plugin rồi nhập profile `.ovpn`. Mỗi VPN có công tắc riêng phía trên danh sách tunnel, chạy được nhiều VPN cùng lúc, và quy tắc router (thêm sẵn từ các mạng trong profile khi nhập) quyết định lưu lượng nào đi qua VPN nào. Phần còn lại của máy không bị thay đổi: không tạo card mạng, không cần quyền quản trị.
+- **Đăng nhập VPN và cấu hình cho cả nhóm.** VPN cần mật khẩu hoặc mã một lần sẽ hiện hộp đăng nhập, có thể ghi nhớ mật khẩu. Tên nội bộ được phân giải qua DNS của chính VPN (hoặc DNS bạn đặt trong cài đặt VPN). Tệp cấu hình xuất ra có thể mang theo plugin và VPN mà không kèm profile hay mật khẩu của ai: người nhập được cài plugin tự động và thêm profile của mình bằng "Thiết lập", kể cả ở Simple mode. Tunnel SSH tới máy chủ trong mạng của VPN (có quy tắc router gửi mạng đó qua VPN) cũng kết nối qua VPN, kể cả khi router đang tắt.
 
 ### Sửa lỗi
 - Terminal (Linux): bấm chuột giữa vào tab để đóng không còn dán nội dung vào shell đang chạy. Bấm chuột giữa vào shell sẽ dán như chuột phải, và vẫn hỏi trước khi gửi nhiều dòng tới mọi shell khi gõ đồng thời.

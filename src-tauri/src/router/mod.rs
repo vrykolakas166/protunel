@@ -106,7 +106,13 @@ impl RouterState {
 
     /// Runs the matcher without opening any connection — backs the panel's
     /// "test a hostname" box.
-    pub async fn evaluate(&self, target: &rules::Target) -> MatchOutcome {
+    /// `vpns`/`db` let an IP rule match a name only a VPN's name servers know.
+    pub async fn evaluate(
+        &self,
+        target: &rules::Target,
+        vpns: &crate::vpn::VpnState,
+        db: &crate::db::Db,
+    ) -> MatchOutcome {
         let config = self.config();
         let rules = self.rules();
         rules::match_target(
@@ -115,6 +121,7 @@ impl RouterState {
             config.default_action,
             config.default_tunnel_id,
             config.resolve_for_ip_rules,
+            |host| async move { vpns.resolve(db, &host, None).await },
         )
         .await
     }

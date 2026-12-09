@@ -3,8 +3,8 @@
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { exportConfig } from "../../api";
-import type { ExportSections, Tunnel } from "../../types";
+import { exportConfig, listPlugins, listVpns } from "../../api";
+import type { ExportSections, PluginInfo, Tunnel, VpnConnection } from "../../types";
 import { primaryButton, OptionCard, PasswordInput, SectionLabel, UploadIcon, ServerIcon, RouteIcon, SlidersIcon, ShieldIcon, LockIcon, CheckIcon } from "./parts";
 
 interface Props {
@@ -27,6 +27,21 @@ export function ExportView({ tunnels, busy, run }: Props) {
   /** Hand-off to someone who only browses: the file opens Simple mode. */
   const [exportSimple, setExportSimple] = useState(false);
   const [exported, setExported] = useState<{ path: string; withSecrets: boolean } | null>(null);
+  /** Installed plugins: id → off / plugin only / plugin with its VPNs. */
+  const [plugins, setPlugins] = useState<PluginInfo[]>([]);
+  const [vpns, setVpns] = useState<VpnConnection[]>([]);
+  const [pluginChoice, setPluginChoice] = useState<Record<string, "off" | "plugin" | "vpns">>({});
+
+  useEffect(() => {
+    void listPlugins()
+      .then((list) => {
+        const installed = list.plugins.filter((p) => p.installed !== null && !p.dev);
+        setPlugins(installed);
+        setPluginChoice(Object.fromEntries(installed.map((p) => [p.id, "plugin" as const])));
+      })
+      .catch(() => {});
+    void listVpns().then(setVpns).catch(() => {});
+  }, []);
 
   // New tunnels created after the panel opened should default to included.
   useEffect(() => {
@@ -58,12 +73,20 @@ export function ExportView({ tunnels, busy, run }: Props) {
         settings: exportSettings,
         knownHosts: exportKnownHosts,
         simpleMode: exportSimple,
+        plugins: Object.entries(pluginChoice)
+          .filter(([, c]) => c !== "off")
+          .map(([id, c]) => ({ id, includeVpns: c === "vpns" })),
       };
       const path = await exportConfig(exportPassphrase, sections);
       if (path) setExported({ path, withSecrets: !!exportPassphrase });
     });
 
-  const exportAnything = (exportTunnels && exportTunnelIds.size > 0) || exportRouter || exportSettings || exportKnownHosts;
+  const exportAnything =
+    (exportTunnels && exportTunnelIds.size > 0) ||
+    exportRouter ||
+    exportSettings ||
+    exportKnownHosts ||
+    Object.values(pluginChoice).some((c) => c !== "off");
 
   return (
         <div className="flex flex-col gap-4">
@@ -144,6 +167,34 @@ export function ExportView({ tunnels, busy, run }: Props) {
                       <span className="shrink-0 truncate text-muted">{tun.host}</span>
                     </label>
                   ))}
+                </div>
+              </div>
+            )}
+
+            {plugins.length > 0 && (
+              <div className="mt-3">
+                <SectionLabel>{t("export.pluginsLabel")}</SectionLabel>
+                <div className="space-y-1.5 rounded-lg border border-border bg-surface p-2">
+                  {plugins.map((p) => {
+                    const count = vpns.filter((v) => v.pluginId === p.id).length;
+                    return (
+                      <div key={p.id} className="flex items-center gap-2 text-[12px]">
+                        <span className="min-w-0 flex-1 truncate text-text">{p.name}</span>
+                        <select
+                          className="rounded border border-border bg-bg px-1.5 py-0.5 text-[11px] text-text"
+                          value={pluginChoice[p.id] ?? "plugin"}
+                          onChange={(e) =>
+                            setPluginChoice({ ...pluginChoice, [p.id]: e.target.value as "off" | "plugin" | "vpns" })
+                          }
+                        >
+                          <option value="off">{t("export.pluginOff")}</option>
+                          <option value="plugin">{t("export.pluginOnly")}</option>
+                          {count > 0 && <option value="vpns">{t("export.pluginWithVpns", { count })}</option>}
+                        </select>
+                      </div>
+                    );
+                  })}
+                  <p className="text-[11px] text-muted">{t("export.pluginsDetail")}</p>
                 </div>
               </div>
             )}

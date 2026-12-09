@@ -43,7 +43,7 @@ pub use crate::handshake::{
 pub use crate::handshake::{host_handshake_async, plugin_handshake_async};
 pub use crate::messages::{
     AnswerMessage, AuthResultMessage, AuthWebviewMessage, ChoiceOption, ConfigFieldDefault,
-    ConfigFieldKind, ExternalFileEncoding, ExternalFileRef, Feature, FieldTarget,
+    ConfigFieldKind, ExternalFileEncoding, FieldScope, ExternalFileRef, Feature, FieldTarget,
     HostHelloMessage, HostToPlugin, ImportSpec, JsonObject, LogLevel, LogMessage, Manifest,
     ManifestConfigField, ManifestExecutables, ManifestSigning, NetworkMessage, ParseErrorCode,
     ParseErrorDetail, ParseFailure, ParseResult, ParseSuccess, Phase, PluginHelloMessage,

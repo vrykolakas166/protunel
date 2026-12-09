@@ -718,6 +718,7 @@ Every plugin directory (`.ptplugin` archive root, installed version directory, o
 | `help` | `string` | No | Secondary helper text below the field. |
 | `default` | `string \| number \| boolean` | No | Default value for new connections. Forbidden when `target == "secrets"`. |
 | `options` | `ChoiceOption[]` | Conditional | Required (`minItems: 1`) when `kind == "select"`; omitted otherwise. |
+| `scope` | `"shared" \| "personal"` | No | Defaults to `"personal"`. A `"shared"` field (a gateway, a realm) is the same for everyone at a site: an administrator's config export carries it. A `"personal"` field (a user name, anything per user) is never exported. Forbidden as `"shared"` when `target == "secrets"`: secrets are never exported. |
 
 ### 9.2 Example `plugin.json`
 

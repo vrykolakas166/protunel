@@ -5,17 +5,23 @@
 //! stack for rules with the `vpn` action; nothing touches the OS routing
 //! table and no tun device exists.
 
+mod dns;
 pub mod plugins;
 mod process;
 mod session;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::net::IpAddr;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+use protunel_plugin::PromptField;
+use serde::Serialize;
+use tokio::sync::oneshot;
 
 use protunel_netstack::NetStack;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -42,9 +48,42 @@ pub struct VpnCounters {
     pub down: Arc<AtomicU64>,
 }
 
+/// Name servers and search domains a connected VPN reported.
+#[derive(Clone, Default)]
+struct NetInfo {
+    servers: Vec<IpAddr>,
+    domains: Vec<String>,
+}
+
+/// A plugin's question waiting for the person (`prompt`).
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VpnPrompt {
+    pub vpn_id: Uuid,
+    pub vpn_name: String,
+    pub prompt_id: String,
+    pub message: Option<String>,
+    pub fields: Vec<PromptField>,
+}
+
+/// The person's reply: the values, or `None` for cancel.
+pub(crate) type PromptReply = Option<BTreeMap<String, String>>;
+
+struct PendingPrompt {
+    prompt: VpnPrompt,
+    reply: oneshot::Sender<PromptReply>,
+}
+
+/// How long a looked-up name is reused, so rule matching and the dial that
+/// follows ask once.
+const DNS_CACHE_TTL: Duration = Duration::from_secs(60);
+
 #[derive(Default)]
 pub struct VpnState {
     running: Mutex<HashMap<Uuid, VpnHandle>>,
+    net: Mutex<HashMap<Uuid, NetInfo>>,
+    prompts: Mutex<HashMap<Uuid, PendingPrompt>>,
+    dns_cache: Mutex<HashMap<String, (IpAddr, Instant)>>,
     statuses: Mutex<HashMap<Uuid, VpnStatusEvent>>,
     counters: Mutex<HashMap<Uuid, Arc<VpnCounters>>>,
     next_generation: Mutex<u64>,
@@ -122,6 +161,76 @@ impl VpnState {
         self.counters.lock().unwrap().remove(&id);
     }
 
+    fn set_net(&self, id: Uuid, servers: Vec<IpAddr>, domains: Vec<String>) {
+        self.net.lock().unwrap().insert(id, NetInfo { servers, domains });
+    }
+
+    fn clear_net(&self, id: Uuid) {
+        self.net.lock().unwrap().remove(&id);
+    }
+
+    pub fn prompts(&self) -> Vec<VpnPrompt> {
+        self.prompts.lock().unwrap().values().map(|p| p.prompt.clone()).collect()
+    }
+
+    fn add_prompt(&self, prompt: VpnPrompt) -> oneshot::Receiver<PromptReply> {
+        let (tx, rx) = oneshot::channel();
+        self.prompts.lock().unwrap().insert(prompt.vpn_id, PendingPrompt { prompt, reply: tx });
+        rx
+    }
+
+    fn drop_prompt(&self, id: Uuid) {
+        self.prompts.lock().unwrap().remove(&id);
+    }
+
+    /// Delivers the person's reply to the prompt `prompt_id` of VPN `id`.
+    pub fn answer(&self, id: Uuid, prompt_id: &str, reply: PromptReply) -> Result<(), String> {
+        let mut prompts = self.prompts.lock().unwrap();
+        match prompts.get(&id) {
+            Some(p) if p.prompt.prompt_id == prompt_id => {}
+            _ => return Err("this question is no longer open".into()),
+        }
+        let pending = prompts.remove(&id).expect("checked above");
+        let _ = pending.reply.send(reply);
+        Ok(())
+    }
+
+    /// Resolves `host` through VPN name servers: `prefer` first, then VPNs
+    /// whose search domains cover it, then every other connected VPN.
+    /// Manual servers saved on the VPN replace the pushed ones.
+    pub async fn resolve(&self, db: &crate::db::Db, host: &str, prefer: Option<Uuid>) -> Option<IpAddr> {
+        let key = host.trim_end_matches('.').to_ascii_lowercase();
+        if let Some((ip, at)) = self.dns_cache.lock().unwrap().get(&key) {
+            if at.elapsed() < DNS_CACHE_TTL {
+                return Some(*ip);
+            }
+        }
+        let net = self.net.lock().unwrap().clone();
+        let mut order: Vec<Uuid> = net.keys().copied().collect();
+        order.sort_by_key(|id| {
+            let covered = net.get(id).is_some_and(|n| dns::in_domains(&key, &n.domains));
+            (Some(*id) != prefer, !covered)
+        });
+        for id in order {
+            let Some(stack) = self.stack(id) else { continue };
+            let manual: Vec<IpAddr> = db
+                .get_vpn(id)
+                .ok()
+                .flatten()
+                .map(|v| v.dns_servers.iter().filter_map(|s| s.trim().parse().ok()).collect())
+                .unwrap_or_default();
+            let servers = if manual.is_empty() { net[&id].servers.clone() } else { manual };
+            if servers.is_empty() {
+                continue;
+            }
+            if let Some(ip) = dns::resolve(&stack, &servers, &key).await {
+                self.dns_cache.lock().unwrap().insert(key, (ip, Instant::now()));
+                return Some(ip);
+            }
+        }
+        None
+    }
+
     fn running_stack_rx(&self, id: Uuid) -> Option<watch::Receiver<Option<NetStack>>> {
         self.running.lock().unwrap().get(&id).map(|h| h.stack.clone())
     }
@@ -154,6 +263,51 @@ pub fn connect(app: &AppHandle, vpns: &VpnState, id: Uuid) {
 }
 
 /// Starts the VPN if needed and waits until its stack is up.
+/// The VPN a router rule sends `host:port` to, if any. SSH tunnels use it
+/// too, so a server on a VPN-only network is reached through that VPN
+/// whether or not the router is running. Only `vpn` rules count: the
+/// router's other actions are about browser traffic.
+pub async fn vpn_for(app: &AppHandle, host: &str, port: u16) -> Option<Uuid> {
+    let state = app.state::<crate::AppState>();
+    let target = match host.parse::<IpAddr>() {
+        Ok(ip) => crate::router::rules::Target::Ip(ip, port),
+        Err(_) => crate::router::rules::Target::Domain(host.to_string(), port),
+    };
+    let outcome = state.router.evaluate(&target, &state.vpns, &state.db).await;
+    match outcome.action {
+        crate::router::rules::RuleAction::Vpn => outcome.target_vpn_id,
+        _ => None,
+    }
+}
+
+/// Opens a TCP connection to `host:port` through VPN `id`, bringing it up
+/// first. A name is looked up by the VPN's name servers, then the OS.
+pub async fn dial(
+    app: &AppHandle,
+    id: Uuid,
+    host: &str,
+    port: u16,
+) -> Result<protunel_netstack::TcpStream, String> {
+    let state = app.state::<crate::AppState>();
+    let stack = ensure_stack(app, &state.vpns, id).await?;
+    let ip = match host.parse::<IpAddr>() {
+        Ok(ip) => ip,
+        Err(_) => match state.vpns.resolve(&state.db, host, Some(id)).await {
+            Some(ip) => ip,
+            None => tokio::net::lookup_host((host, port))
+                .await
+                .ok()
+                .and_then(|mut a| a.find(|a| a.is_ipv4()))
+                .map(|a| a.ip())
+                .ok_or_else(|| format!("cannot resolve {host} for the VPN"))?,
+        },
+    };
+    stack
+        .connect_tcp(std::net::SocketAddr::new(ip, port), protunel_netstack::TcpOptions::default())
+        .await
+        .map_err(|e| format!("cannot reach {host}:{port} through the VPN: {e}"))
+}
+
 pub async fn ensure_stack(app: &AppHandle, vpns: &VpnState, id: Uuid) -> Result<NetStack, String> {
     if let Some(stack) = vpns.stack(id) {
         return Ok(stack);

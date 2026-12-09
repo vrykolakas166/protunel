@@ -727,9 +727,26 @@ pub struct ManifestConfigField {
     pub default: Option<ConfigFieldDefault>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<ChoiceOption>>,
+    /// Whether an administrator's config export carries the field. Defaults
+    /// to personal; secrets are always personal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<FieldScope>,
+}
+
+/// Who a [`ManifestConfigField`] belongs to (spec 9.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldScope {
+    Shared,
+    Personal,
 }
 
 impl ManifestConfigField {
+    /// Whether a config export may carry this field: only shared, non-secret ones.
+    pub fn is_shared(&self) -> bool {
+        self.scope == Some(FieldScope::Shared) && self.target == FieldTarget::Config
+    }
+
     /// Returns whether the field is required (defaults to `false` per Section 9.1).
     pub fn is_required(&self) -> bool {
         self.required.unwrap_or(false)
@@ -1207,6 +1224,7 @@ mod tests {
                     help: None,
                     default: None,
                     options: None,
+                    scope: None,
                 },
                 ManifestConfigField {
                     name: "password".to_string(),
@@ -1218,6 +1236,7 @@ mod tests {
                     help: None,
                     default: None,
                     options: None,
+                    scope: None,
                 },
             ]),
             signing: None,

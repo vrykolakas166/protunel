@@ -2,7 +2,9 @@
 
 use std::path::PathBuf;
 
-use protunel_plugin::{ParseResult, ParseSuccess};
+use std::collections::BTreeMap;
+
+use protunel_plugin::{FieldTarget, ManifestConfigField, ParseResult, ParseSuccess, PromptFieldKind};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
@@ -108,18 +110,15 @@ fn check_external(parsed: &ParseSuccess) -> Result<(), String> {
     }
 }
 
-/// Asks for a profile file, has the plugin read it, and stores the VPN: its
-/// config in SQLite, its secrets in the encrypted store. With `add_rules`,
-/// each route the profile names becomes a router rule to this VPN.
-#[tauri::command]
-pub async fn import_vpn(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    plugin_id: String,
-    add_rules: bool,
-) -> Result<Option<VpnImported>, String> {
+/// Asks for a profile file of `plugin_id`'s kind and has the plugin read it.
+/// `None` when the person cancelled the dialog.
+async fn pick_and_parse(
+    app: &AppHandle,
+    state: &AppState,
+    plugin_id: &str,
+) -> Result<Option<(plugins::Installed, PathBuf, ParseSuccess)>, String> {
     let plugin = plugins::installed(&state.plugins_dir)
-        .remove(&plugin_id)
+        .remove(plugin_id)
         .ok_or_else(|| format!("plugin \"{plugin_id}\" is not installed"))?;
     let extensions: Vec<String> = plugin
         .manifest
@@ -147,13 +146,27 @@ pub async fn import_vpn(
         return Ok(None);
     };
     let path: PathBuf = path.into_path().map_err(|e| format!("unusable path: {e}"))?;
-
     let parsed = match plugins::parse_profile(&plugin, &path).await? {
         ParseResult::Success(ok) => ok,
         ParseResult::Failure(fail) => return Err(fail.error.message),
     };
     check_external(&parsed)?;
+    Ok(Some((plugin, path, parsed)))
+}
 
+/// Asks for a profile file, has the plugin read it, and stores the VPN: its
+/// config in SQLite, its secrets in the encrypted store. With `add_rules`,
+/// each route the profile names becomes a router rule to this VPN.
+#[tauri::command]
+pub async fn import_vpn(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    plugin_id: String,
+    add_rules: bool,
+) -> Result<Option<VpnImported>, String> {
+    let Some((plugin, path, parsed)) = pick_and_parse(&app, &state, &plugin_id).await? else {
+        return Ok(None);
+    };
     let name = parsed
         .suggested_name
         .clone()
@@ -166,6 +179,8 @@ pub async fn import_vpn(
         plugin_id: plugin_id.clone(),
         config: serde_json::Value::Object(parsed.config.clone()),
         group: None,
+        ready: true,
+        dns_servers: Vec::new(),
     };
     // Secrets first: a VPN row without its secrets would fail on connect.
     vpn_secrets::put(&state.db, &OsVault, vpn.id, &VpnSecrets::new(parsed.secrets.clone()))
@@ -235,6 +250,199 @@ pub async fn install_plugin(app: AppHandle, state: State<'_, AppState>, id: Stri
 #[tauri::command]
 pub fn uninstall_plugin(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
     plugins::uninstall(&state.plugins_dir, &id)?;
+    vpns_changed(&app);
+    Ok(())
+}
+
+/// Puts the person's own profile into an existing VPN (one made from an
+/// administrator's export, or to replace an expired profile). Name, group,
+/// rules and DNS stay; shared fields the profile does not set are kept.
+#[tauri::command]
+pub async fn import_vpn_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: Uuid,
+) -> Result<Option<VpnConnection>, String> {
+    let mut vpn = state
+        .db
+        .get_vpn(id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "this VPN no longer exists".to_string())?;
+    let Some((_, _, parsed)) = pick_and_parse(&app, &state, &vpn.plugin_id).await? else {
+        return Ok(None);
+    };
+    let mut config = match vpn.config.clone() {
+        serde_json::Value::Object(map) => map,
+        _ => Default::default(),
+    };
+    config.extend(parsed.config.clone());
+    vpn_secrets::put(&state.db, &OsVault, id, &VpnSecrets::new(parsed.secrets.clone()))
+        .map_err(|e| e.to_string())?;
+    vpn.config = serde_json::Value::Object(config);
+    vpn.ready = true;
+    state.db.update_vpn(&vpn).map_err(|e| e.to_string())?;
+    // A running VPN picks the new profile up on its next start.
+    if state.vpns.is_running(id) {
+        state.vpns.stop(id);
+    }
+    vpns_changed(&app);
+    Ok(Some(vpn))
+}
+
+#[tauri::command]
+pub fn list_vpn_prompts(state: State<'_, AppState>) -> Vec<vpn::VpnPrompt> {
+    state.vpns.prompts()
+}
+
+/// Answers a plugin's question. With `remember`, password and text answers
+/// are saved (passwords in the encrypted store) so the next connect does not
+/// ask; one-time codes never are.
+#[tauri::command]
+pub fn answer_vpn_prompt(
+    state: State<'_, AppState>,
+    id: Uuid,
+    prompt_id: String,
+    values: Option<BTreeMap<String, String>>,
+    remember: bool,
+) -> Result<(), String> {
+    if let (true, Some(values)) = (remember, &values) {
+        let fields = state
+            .vpns
+            .prompts()
+            .into_iter()
+            .find(|p| p.vpn_id == id && p.prompt_id == prompt_id)
+            .map(|p| p.fields)
+            .unwrap_or_default();
+        let mut secrets = vpn_secrets::get(&state.db, &OsVault, id)
+            .map_err(|e| e.to_string())?
+            .unwrap_or_else(|| VpnSecrets::new(BTreeMap::new()));
+        let mut vpn = state.db.get_vpn(id).map_err(|e| e.to_string())?;
+        for f in &fields {
+            let Some(value) = values.get(&f.name) else { continue };
+            match f.kind {
+                PromptFieldKind::Password => secrets.insert(f.name.clone(), value.clone()),
+                PromptFieldKind::Text | PromptFieldKind::Choice => {
+                    if let Some(serde_json::Value::Object(map)) = vpn.as_mut().map(|v| &mut v.config) {
+                        map.insert(f.name.clone(), serde_json::Value::String(value.clone()));
+                    }
+                }
+                PromptFieldKind::Otp => {}
+            }
+        }
+        vpn_secrets::put(&state.db, &OsVault, id, &secrets).map_err(|e| e.to_string())?;
+        if let Some(v) = &vpn {
+            state.db.update_vpn(v).map_err(|e| e.to_string())?;
+        }
+    }
+    state.vpns.answer(id, &prompt_id, values)
+}
+
+/// The settings form of a VPN, drawn from its plugin's `configFields`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VpnForm {
+    pub plugin_name: String,
+    pub fields: Vec<ManifestConfigField>,
+    /// Current values of the `config` fields.
+    pub values: BTreeMap<String, serde_json::Value>,
+    /// Secret fields that hold a value (never the value itself).
+    pub secrets_set: Vec<String>,
+    pub dns_servers: Vec<String>,
+    pub can_import: bool,
+}
+
+#[tauri::command]
+pub fn get_vpn_form(state: State<'_, AppState>, id: Uuid) -> Result<VpnForm, String> {
+    let vpn = state
+        .db
+        .get_vpn(id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "this VPN no longer exists".to_string())?;
+    let plugin = plugins::installed(&state.plugins_dir).remove(&vpn.plugin_id);
+    let fields = plugin
+        .as_ref()
+        .and_then(|p| p.manifest.config_fields.clone())
+        .unwrap_or_default();
+    let secrets = vpn_secrets::get(&state.db, &OsVault, id).map_err(|e| e.to_string())?;
+    let values = fields
+        .iter()
+        .filter(|f| f.target == FieldTarget::Config)
+        .filter_map(|f| Some((f.name.clone(), vpn.config.get(&f.name)?.clone())))
+        .collect();
+    let secrets_set = fields
+        .iter()
+        .filter(|f| f.target == FieldTarget::Secrets)
+        .filter(|f| secrets.as_ref().is_some_and(|s| s.get(&f.name).is_some_and(|v| !v.is_empty())))
+        .map(|f| f.name.clone())
+        .collect();
+    Ok(VpnForm {
+        plugin_name: plugin.as_ref().map_or(vpn.plugin_id.clone(), |p| p.manifest.name.clone()),
+        can_import: plugin.as_ref().is_some_and(|p| p.manifest.import.is_some()),
+        fields,
+        values,
+        secrets_set,
+        dns_servers: vpn.dns_servers,
+    })
+}
+
+/// Saves the form. A secret left empty keeps what is stored; `clear_secrets`
+/// names the ones to remove.
+#[tauri::command]
+pub fn save_vpn_form(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: Uuid,
+    values: BTreeMap<String, serde_json::Value>,
+    secrets: BTreeMap<String, String>,
+    clear_secrets: Vec<String>,
+    dns_servers: Vec<String>,
+) -> Result<(), String> {
+    let mut vpn = state
+        .db
+        .get_vpn(id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "this VPN no longer exists".to_string())?;
+    for s in &dns_servers {
+        s.trim()
+            .parse::<std::net::IpAddr>()
+            .map_err(|_| format!("\"{s}\" is not an IP address"))?;
+    }
+    let plugin = plugins::installed(&state.plugins_dir).remove(&vpn.plugin_id);
+    // A plugin that imports profiles is ready once the profile is in; one
+    // configured only by its form is ready once the form is saved.
+    let form_only = plugin.as_ref().is_some_and(|p| p.manifest.import.is_none());
+    let fields = plugin.and_then(|p| p.manifest.config_fields).unwrap_or_default();
+    let mut config = match vpn.config.clone() {
+        serde_json::Value::Object(map) => map,
+        _ => Default::default(),
+    };
+    for f in fields.iter().filter(|f| f.target == FieldTarget::Config) {
+        match values.get(&f.name) {
+            Some(serde_json::Value::Null) | None => {
+                config.remove(&f.name);
+            }
+            Some(v) => {
+                config.insert(f.name.clone(), v.clone());
+            }
+        }
+    }
+    let mut stored = vpn_secrets::get(&state.db, &OsVault, id)
+        .map_err(|e| e.to_string())?
+        .unwrap_or_else(|| VpnSecrets::new(BTreeMap::new()));
+    let mut map = stored.as_map().clone();
+    for f in fields.iter().filter(|f| f.target == FieldTarget::Secrets) {
+        if clear_secrets.contains(&f.name) {
+            map.remove(&f.name);
+        } else if let Some(v) = secrets.get(&f.name).filter(|v| !v.is_empty()) {
+            map.insert(f.name.clone(), v.clone());
+        }
+    }
+    stored = VpnSecrets::new(map);
+    vpn_secrets::put(&state.db, &OsVault, id, &stored).map_err(|e| e.to_string())?;
+    vpn.config = serde_json::Value::Object(config);
+    vpn.dns_servers = dns_servers.into_iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+    vpn.ready = vpn.ready || form_only;
+    state.db.update_vpn(&vpn).map_err(|e| e.to_string())?;
     vpns_changed(&app);
     Ok(())
 }

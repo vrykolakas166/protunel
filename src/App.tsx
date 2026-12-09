@@ -36,6 +36,8 @@ import { VpnSection } from "./components/VpnSection";
 import { hostKeyId, useHostKeyMismatches } from "./hooks/useHostKeyMismatches";
 import { HostKeyChangedDialog } from "./components/HostKeyChangedDialog";
 import { SimpleHome } from "./components/SimpleHome";
+import { VpnPromptDialog } from "./components/VpnPromptDialog";
+import { useVpnPrompts } from "./hooks/useVpnPrompts";
 import { ModeChooser } from "./components/ModeChooser";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { MainFooter } from "./components/MainFooter";
@@ -139,6 +141,7 @@ function App() {
   tunnelsRef.current = tunnels;
   simpleRef.current = settings?.uiMode === "simple";
   const vpnState = useVpns();
+  const vpnPrompts = useVpnPrompts();
   const { statuses, stats, throughput, hostKeyQueue, dismissHostKey } = useTunnelEvents(
     (tunnelId, text) => {
       if (simpleRef.current) return;
@@ -504,6 +507,15 @@ function App() {
 
       <SetupNotice tunnels={tunnels} />
 
+      {vpnPrompts.prompts[0] && (
+        <VpnPromptDialog
+          key={vpnPrompts.prompts[0].vpnId + vpnPrompts.prompts[0].promptId}
+          prompt={vpnPrompts.prompts[0]}
+          onDone={() => vpnPrompts.dismiss(vpnPrompts.prompts[0].vpnId)}
+          onError={(text) => setMessage({ text, isError: true })}
+        />
+      )}
+
       <UpdateBanner
         updates={updates}
         restarting={restart.restarting}
@@ -518,6 +530,8 @@ function App() {
           router={router}
           hostKeyMismatches={hostKeyMismatches}
           onImport={() => openSettings("backup")}
+          vpns={vpnState.vpns}
+          vpnStatuses={vpnState.statuses}
           onError={(text) => setMessage({ text, isError: true })}
         />
       ) : (

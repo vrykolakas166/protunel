@@ -255,13 +255,21 @@ fn wildcard_to_regex(pattern: &str) -> String {
 /// `resolve_for_ip_rules` is on, the hostname is resolved locally *once* and the
 /// result reused for every later CIDR rule in the same connection; when it is
 /// off, CIDR rules simply never match hostname targets.
-pub async fn match_target(
+/// `fallback` resolves a name the OS resolver does not know (a VPN's own name
+/// servers); it runs at most once, only after the OS lookup came back empty.
+pub async fn match_target<F, Fut>(
     rules: &[CompiledRule],
     target: &Target,
     default_action: RuleAction,
     default_tunnel_id: Option<Uuid>,
     resolve_for_ip_rules: bool,
-) -> MatchOutcome {
+    fallback: F,
+) -> MatchOutcome
+where
+    F: FnOnce(String) -> Fut,
+    Fut: std::future::Future<Output = Option<IpAddr>>,
+{
+    let mut fallback = Some(fallback);
     let host_text = target.host_text();
     let port = target.port();
     // `None` = not looked up yet, `Some(None)` = looked up and got nothing.
@@ -286,7 +294,13 @@ pub async fn match_target(
             Matcher::Cidr(net) => {
                 if resolved.is_none() {
                     resolved = Some(if resolve_for_ip_rules {
-                        resolve_first(&host_text, port).await
+                        match resolve_first(&host_text, port).await {
+                            Some(ip) => Some(ip),
+                            None => match fallback.take() {
+                                Some(f) => f(host_text.to_string()).await,
+                                None => None,
+                            },
+                        }
                     } else {
                         None
                     });
@@ -345,7 +359,7 @@ mod tests {
         let (compiled, errors) = compile_all(rules);
         assert!(errors.is_empty(), "{errors:?}");
         // Resolution off keeps the test hermetic — no DNS from the test suite.
-        match_target(&compiled, &target, RuleAction::Direct, None, false)
+        match_target(&compiled, &target, RuleAction::Direct, None, false, |_| async { None })
             .await
             .action
     }

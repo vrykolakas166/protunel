@@ -27,6 +27,7 @@ export const DEFAULT_IMPORT_TOGGLES: ImportToggles = {
   settings: true,
   knownHosts: true,
   uiMode: false,
+  plugins: true,
 };
 
 /** Errors from `apply_import` that belong next to the passphrase field. */

@@ -40,7 +40,12 @@
     "doneWithSecrets": "Exported — passwords included, encrypted",
     "doneNoSecrets": "Exported — no passwords included",
     "simpleMode": "Open in Simple mode",
-    "simpleModeDetail": "For QA, testers and POs who only browse internal sites: whoever imports this file sees one Internal network switch instead of the full app."
+    "simpleModeDetail": "For QA, testers and POs who only browse internal sites: whoever imports this file sees one Internal network switch instead of the full app.",
+    "pluginsLabel": "VPN plugins",
+    "pluginOff": "Leave out",
+    "pluginOnly": "Plugin only",
+    "pluginWithVpns": "With its {{count}} VPN(s) and their rules",
+    "pluginsDetail": "The importing machine installs each plugin from the library. VPNs travel without profiles, passwords or personal fields: each person adds their own."
   },
   "import": {
     "notConfig": "This is not a protunel config file.",
@@ -74,7 +79,11 @@
     "buttonWithSecrets": "Import with passwords",
     "buttonWithoutSecrets": "Import without passwords",
     "simpleMode": "Switch to Simple mode",
-    "simpleModeDetail": "The person who exported this file set it up for browsing only. You can switch back under Settings › General."
+    "simpleModeDetail": "The person who exported this file set it up for browsing only. You can switch back under Settings › General.",
+    "plugins": "VPN plugins",
+    "pluginInstalled": "installed",
+    "pluginWillInstall": "will be installed",
+    "pluginVpns": "VPNs: {{names}}"
   },
   "result": {
     "heading": "Import complete",
@@ -85,7 +94,9 @@
     "secrets": "passwords restored",
     "hosts": "known hosts added",
     "noSecretsReminder": "No passwords were restored — open each imported tunnel and re-enter its password or key passphrase before connecting.",
-    "close": "Done"
+    "close": "Done",
+    "vpns": "{{count}} VPN(s) added (plugins installed: {{plugins}}). Each needs your own profile or details: open it under VPN.",
+    "pluginErrors": "Some plugins could not be installed: {{errors}}"
   },
   "winscp": {
     "heading": "Import from WinSCP",

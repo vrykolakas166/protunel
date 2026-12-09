@@ -6,8 +6,9 @@ import type { RouterRuntimeState } from "../hooks/useRouterEvents";
 import type { TunnelRuntimeState } from "../hooks/useTunnelEvents";
 import { isWindows } from "../platform";
 import { classifyError, routedTunnels } from "../simpleMode";
-import type { HostKeyMismatch, RouterConfig, RouterRule, Tunnel } from "../types";
+import type { HostKeyMismatch, RouterConfig, RouterRule, Tunnel, VpnConnection, VpnStatusEvent } from "../types";
 import { CopyLine } from "./CopyLine";
+import { VpnSettingsDialog } from "./VpnSettingsDialog";
 import { openMenu } from "../contextMenu";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 
@@ -18,6 +19,8 @@ interface Props {
   hostKeyMismatches: Record<string, HostKeyMismatch>;
   /** Opens Settings › Backup to import the administrator's file. */
   onImport: () => void;
+  vpns: VpnConnection[];
+  vpnStatuses: Record<string, VpnStatusEvent>;
   onError: (text: string) => void;
 }
 
@@ -35,8 +38,10 @@ const DOT: Record<string, string> = {
  * through tunnels an administrator set up and never need to change them; anything that
  * needs fixing is the administrator's job, so errors say who to ask, not how to fix.
  */
-export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImport, onError }: Props) {
+export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImport, vpns, vpnStatuses, onError }: Props) {
   const { t } = useTranslation("simple");
+  const { t: tv } = useTranslation("vpn");
+  const [editingVpn, setEditingVpn] = useState<VpnConnection | null>(null);
   const [rules, setRules] = useState<RouterRule[]>([]);
   const [config, setConfig] = useState<RouterConfig | null>(null);
   const [pending, setPending] = useState(false);
@@ -60,7 +65,7 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImp
     }
   };
 
-  if (tunnels.length === 0) {
+  if (tunnels.length === 0 && vpns.length === 0) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
         <div className="max-w-sm space-y-3 text-center">
@@ -147,6 +152,37 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImp
           </div>
         )}
       </section>
+
+      {/* VPNs show only when they need the person: their own profile or
+          details, or a problem. The switch above turns them on and off. */}
+      {vpns.some((v) => !v.ready || vpnStatuses[v.id]?.status === "error") && (
+        <section className="space-y-1.5">
+          <h3 className="px-1 text-xs font-semibold text-text">{tv("title")}</h3>
+          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
+            {vpns
+              .filter((v) => !v.ready || vpnStatuses[v.id]?.status === "error")
+              .map((v) => (
+                <li key={v.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-coral" />
+                  <span className="min-w-0 flex-1 truncate text-sm text-text">{v.name}</span>
+                  <span
+                    title={vpnStatuses[v.id]?.message ?? undefined}
+                    className="max-w-[45%] shrink-0 truncate text-right text-[11px] text-coral"
+                  >
+                    {!v.ready ? tv("needsDetails") : t("problem.other")}
+                  </span>
+                  <button
+                    onClick={() => setEditingVpn(v)}
+                    className="shrink-0 rounded px-2 py-0.5 text-xs font-medium text-accent hover:bg-surface-hover"
+                  >
+                    {tv("setUp")}
+                  </button>
+                </li>
+              ))}
+          </ul>
+        </section>
+      )}
+      {editingVpn && <VpnSettingsDialog vpn={editingVpn} onClose={() => setEditingVpn(null)} onError={onError} />}
 
       <section className="space-y-1.5">
         <h3 className="px-1 text-xs font-semibold text-text">{t("servers")}</h3>

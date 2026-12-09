@@ -26,5 +26,31 @@
     "libraryError": "Không đọc được thư viện plugin: {{error}}",
     "empty": "Chưa có plugin nào.",
     "installedOk": "Đã cài {{name}} {{version}}."
-  }
+  },
+  "settings": {
+    "title": "{{name}}: cài đặt",
+    "loading": "Đang tải…",
+    "plugin": "Plugin: {{name}}",
+    "profileReady": "Đã có profile của bạn.",
+    "profileMissing": "VPN này cần profile của bạn trước khi kết nối.",
+    "profileImported": "Đã nhập profile. Áp dụng từ lần kết nối sau.",
+    "importProfile": "Nhập profile của bạn…",
+    "shared": "dùng chung với nhóm",
+    "secretKept": "Đã lưu: để trống để giữ nguyên",
+    "clear": "Xóa",
+    "dns": "Máy chủ DNS (không bắt buộc)",
+    "dnsHelp": "Dùng cho tên nội bộ. Để trống: dùng DNS mà máy chủ VPN gửi, không có thì dùng DNS của máy.",
+    "cancel": "Hủy",
+    "save": "Lưu"
+  },
+  "prompt": {
+    "title": "Đăng nhập {{name}}",
+    "remember": "Ghi nhớ trên máy này (mã một lần không bao giờ được lưu)",
+    "cancel": "Hủy",
+    "submit": "Kết nối"
+  },
+  "menuSettings": "Cài đặt…",
+  "menuImportProfile": "Nhập profile của bạn…",
+  "needsDetails": "Cần profile hoặc thông tin của bạn",
+  "setUp": "Thiết lập"
 }

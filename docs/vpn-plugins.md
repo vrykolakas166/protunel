@@ -136,6 +136,29 @@ plus `<tls-crypt>` exceeds it.
   them when turned off. A VPN shows itself only for a prompt (OTP, password)
   or an error the app cannot recover from, worded "ask your administrator".
 
+## Decisions (2026-12-09, after M1)
+
+Credentials are issued per person (an OpenVPN profile with its own
+certificate, a Check Point or Forti account, OTP), so an administrator cannot
+hand them out. Each side brings its own part:
+
+- The administrator shares what is the same for everyone: which plugin, the
+  router rules, and the plugin's `scope: "shared"` config fields. A config
+  export lists the plugins used and, per plugin, optionally ("include its
+  settings and rules") each VPN as a skeleton: name, shared fields, rules.
+  Never a secret, never a `personal` field, never a whole profile.
+- Importing installs missing plugins from the library and creates each
+  skeleton VPN, with its rules pointing at it, marked "needs your details".
+- The person fills in their part through the plugin's UI, which protunel
+  draws from the manifest: import their own profile into that VPN (`import`),
+  the form from `configFields`, and `prompt` / `auth_webview` while
+  connecting. No plugin draws its own UI.
+- Simple mode keeps one switch. A VPN card lists the VPNs, with no on/off of
+  their own: it shows a VPN only when it needs the person (profile, details,
+  a prompt) or failed.
+- Prompts are plugin-driven: a dialog appears only when the plugin sends
+  `prompt`. An OpenVPN profile with an embedded certificate never prompts.
+
 ## Data model
 
 - New table `vpn_connections` (id, plugin_id, name, config JSON, group,

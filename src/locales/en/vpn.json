@@ -26,5 +26,31 @@
     "libraryError": "The plugin library could not be read: {{error}}",
     "empty": "No plugins available.",
     "installedOk": "{{name}} {{version}} is installed."
-  }
+  },
+  "settings": {
+    "title": "{{name}}: settings",
+    "loading": "Loading…",
+    "plugin": "Plugin: {{name}}",
+    "profileReady": "Your profile is in.",
+    "profileMissing": "This VPN needs your own profile before it can connect.",
+    "profileImported": "Profile imported. It is used from the next connect.",
+    "importProfile": "Import your profile…",
+    "shared": "shared with your team",
+    "secretKept": "Saved: leave empty to keep it",
+    "clear": "Clear",
+    "dns": "Name servers (optional)",
+    "dnsHelp": "For internal names. Empty: the ones the VPN server sends, else your computer's.",
+    "cancel": "Cancel",
+    "save": "Save"
+  },
+  "prompt": {
+    "title": "Sign in to {{name}}",
+    "remember": "Remember on this computer (one-time codes never are)",
+    "cancel": "Cancel",
+    "submit": "Connect"
+  },
+  "menuSettings": "Settings…",
+  "menuImportProfile": "Import your profile…",
+  "needsDetails": "Needs your profile or details",
+  "setUp": "Set up"
 }

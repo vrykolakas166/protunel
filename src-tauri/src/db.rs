@@ -157,7 +157,9 @@ const SCHEMA: &str = "
         plugin_id TEXT NOT NULL,
         config TEXT NOT NULL,
         group_name TEXT,
-        position INTEGER NOT NULL DEFAULT 0
+        position INTEGER NOT NULL DEFAULT 0,
+        ready INTEGER NOT NULL DEFAULT 1,
+        dns_servers TEXT
     );
     CREATE TABLE IF NOT EXISTS vpn_secrets (
         vpn_id TEXT PRIMARY KEY,
@@ -182,6 +184,8 @@ fn migrate(conn: &Connection) {
     let _ = conn.execute("ALTER TABLE tunnels ADD COLUMN group_name TEXT", []);
     let _ = conn.execute("ALTER TABLE tunnels ADD COLUMN bookmarks TEXT", []);
     let _ = conn.execute("ALTER TABLE router_rules ADD COLUMN target_vpn_id TEXT", []);
+    let _ = conn.execute("ALTER TABLE vpn_connections ADD COLUMN ready INTEGER NOT NULL DEFAULT 1", []);
+    let _ = conn.execute("ALTER TABLE vpn_connections ADD COLUMN dns_servers TEXT", []);
 }
 
 /// One `vpn_secrets` row: AES-256-GCM ciphertext of a VPN's secret map.
@@ -204,9 +208,20 @@ pub struct VpnConnection {
     pub config: serde_json::Value,
     #[serde(default)]
     pub group: Option<String>,
+    /// False for a VPN made from an administrator's export until the person
+    /// adds their own part (profile, account): it cannot connect before.
+    #[serde(default = "crate::db::yes")]
+    pub ready: bool,
+    /// Name servers typed by the user. Empty: use the ones the VPN pushes.
+    #[serde(default)]
+    pub dns_servers: Vec<String>,
 }
 
-const VPN_COLUMNS: &str = "id, name, plugin_id, config, group_name";
+pub(crate) fn yes() -> bool {
+    true
+}
+
+const VPN_COLUMNS: &str = "id, name, plugin_id, config, group_name, ready, dns_servers";
 
 fn row_to_vpn(row: &rusqlite::Row) -> rusqlite::Result<VpnConnection> {
     let id: String = row.get(0)?;
@@ -217,6 +232,11 @@ fn row_to_vpn(row: &rusqlite::Row) -> rusqlite::Result<VpnConnection> {
         plugin_id: row.get(2)?,
         config: serde_json::from_str(&config).unwrap_or(serde_json::Value::Null),
         group: row.get(4)?,
+        ready: row.get(5)?,
+        dns_servers: row
+            .get::<_, Option<String>>(6)?
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default(),
     })
 }
 
@@ -692,25 +712,34 @@ impl Db {
     pub fn insert_vpn(&self, v: &VpnConnection) -> rusqlite::Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
-            "INSERT INTO vpn_connections (id, name, plugin_id, config, group_name, position)
-             VALUES (?1, ?2, ?3, ?4, ?5, (SELECT COALESCE(MAX(position), -1) + 1 FROM vpn_connections))",
+            "INSERT INTO vpn_connections (id, name, plugin_id, config, group_name, ready, dns_servers, position)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT COALESCE(MAX(position), -1) + 1 FROM vpn_connections))",
             params![
                 v.id.to_string(),
                 v.name,
                 v.plugin_id,
                 v.config.to_string(),
                 clean_group(v.group.clone()),
+                v.ready,
+                serde_json::to_string(&v.dns_servers).unwrap_or_default(),
             ],
         )?;
         Ok(())
     }
 
-    /// Name, group and config; never the position.
+    /// Everything but the position.
     pub fn update_vpn(&self, v: &VpnConnection) -> rusqlite::Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
-            "UPDATE vpn_connections SET name = ?2, config = ?3, group_name = ?4 WHERE id = ?1",
-            params![v.id.to_string(), v.name, v.config.to_string(), clean_group(v.group.clone())],
+            "UPDATE vpn_connections SET name = ?2, config = ?3, group_name = ?4, ready = ?5, dns_servers = ?6 WHERE id = ?1",
+            params![
+                v.id.to_string(),
+                v.name,
+                v.config.to_string(),
+                clean_group(v.group.clone()),
+                v.ready,
+                serde_json::to_string(&v.dns_servers).unwrap_or_default(),
+            ],
         )?;
         Ok(())
     }

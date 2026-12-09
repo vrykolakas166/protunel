@@ -40,7 +40,12 @@
     "doneWithSecrets": "Đã xuất — có kèm mật khẩu, đã mã hóa",
     "doneNoSecrets": "Đã xuất — không kèm mật khẩu",
     "simpleMode": "Mở ở chế độ Đơn giản",
-    "simpleModeDetail": "Dành cho QA, tester, PO chỉ cần vào trang nội bộ: người nhập tệp này chỉ thấy một công tắc Mạng nội bộ thay vì toàn bộ ứng dụng."
+    "simpleModeDetail": "Dành cho QA, tester, PO chỉ cần vào trang nội bộ: người nhập tệp này chỉ thấy một công tắc Mạng nội bộ thay vì toàn bộ ứng dụng.",
+    "pluginsLabel": "Plugin VPN",
+    "pluginOff": "Bỏ qua",
+    "pluginOnly": "Chỉ plugin",
+    "pluginWithVpns": "Kèm {{count}} VPN và quy tắc của chúng",
+    "pluginsDetail": "Máy nhập sẽ tự cài plugin từ thư viện. VPN đi kèm không có profile, mật khẩu hay thông tin cá nhân: mỗi người tự thêm phần của mình."
   },
   "import": {
     "notConfig": "Đây không phải tệp cấu hình protunel.",
@@ -74,7 +79,11 @@
     "buttonWithSecrets": "Nhập kèm mật khẩu",
     "buttonWithoutSecrets": "Nhập không kèm mật khẩu",
     "simpleMode": "Chuyển sang chế độ Đơn giản",
-    "simpleModeDetail": "Người xuất tệp này đã thiết lập để chỉ dùng vào trang. Có thể đổi lại trong Cài đặt › Chung."
+    "simpleModeDetail": "Người xuất tệp này đã thiết lập để chỉ dùng vào trang. Có thể đổi lại trong Cài đặt › Chung.",
+    "plugins": "Plugin VPN",
+    "pluginInstalled": "đã cài",
+    "pluginWillInstall": "sẽ được cài",
+    "pluginVpns": "VPN: {{names}}"
   },
   "result": {
     "heading": "Đã nhập xong",
@@ -85,7 +94,9 @@
     "secrets": "mật khẩu khôi phục",
     "hosts": "máy chủ đã biết",
     "noSecretsReminder": "Không có mật khẩu nào được khôi phục — hãy mở từng tunnel vừa nhập và nhập lại mật khẩu hoặc passphrase khóa trước khi kết nối.",
-    "close": "Xong"
+    "close": "Xong",
+    "vpns": "Đã thêm {{count}} VPN (plugin đã cài: {{plugins}}). Mỗi VPN cần profile hoặc thông tin của bạn: mở nó trong mục VPN.",
+    "pluginErrors": "Không cài được một số plugin: {{errors}}"
   },
   "winscp": {
     "heading": "Nhập từ WinSCP",

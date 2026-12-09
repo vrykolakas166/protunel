@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use protunel_netstack::{IpCidr, NetStack, StackConfig};
 use protunel_plugin::{
-    encode_frame, host_handshake_async, AsyncControlReader, AsyncControlWriter, FrameDecoder,
-    HostToPlugin, NetworkMessage, Phase, PluginToHost, ProtocolRange, StartMessage, StateError,
+    encode_frame, host_handshake_async, AnswerMessage, AsyncControlReader, AsyncControlWriter,
+    FrameDecoder, HostToPlugin, NetworkMessage, Phase, PluginToHost, ProtocolRange, StartMessage, StateError,
 };
 use tauri::{AppHandle, Manager};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
@@ -15,8 +15,8 @@ use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::{emit_status, plugins, process};
-use crate::events::TunnelStatus;
+use super::{emit_status, plugins, process, PromptReply, VpnPrompt};
+use crate::events::{TunnelStatus, VpnPromptClosed, VPN_PROMPT_CLOSED_EVENT, VPN_PROMPT_EVENT};
 use crate::vpn_secrets::{self, OsVault};
 use crate::AppState;
 
@@ -24,6 +24,8 @@ use crate::AppState;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(60);
 const STOP_GRACE: Duration = Duration::from_secs(5);
+/// How long a plugin's question waits for the person (spec 5).
+const PROMPT_TIMEOUT: Duration = Duration::from_secs(300);
 /// Packets queued between the plugin and the stack before tail-drop.
 const PACKET_QUEUE: usize = 1024;
 /// A session that stayed up this long resets the retry counter.
@@ -118,6 +120,10 @@ async fn run_once(
         Ok(None) => return RunEnd::Fatal("this VPN no longer exists".into()),
         Err(e) => return RunEnd::Fatal(e.to_string()),
     };
+    if !vpn.ready {
+        return RunEnd::Fatal("this VPN needs your details first".into());
+    }
+    let vpn_name = vpn.name.clone();
     let Some(plugin) = plugins::installed(&state.plugins_dir).remove(&vpn.plugin_id) else {
         return RunEnd::Fatal(format!("plugin \"{}\" is not installed", vpn.plugin_id));
     };
@@ -240,13 +246,38 @@ async fn run_once(
     let mut network: Option<NetworkMessage> = None;
     let connect_deadline = tokio::time::sleep(CONNECT_TIMEOUT);
     tokio::pin!(connect_deadline);
+    let prompt_deadline = tokio::time::sleep(PROMPT_TIMEOUT);
+    tokio::pin!(prompt_deadline);
     let mut connected = false;
+    // The open question: its id and where the reply arrives.
+    let mut pending: Option<(String, tokio::sync::oneshot::Receiver<PromptReply>)> = None;
+    let close_prompt = |app: &AppHandle| {
+        state.vpns.drop_prompt(id);
+        let _ = tauri::Emitter::emit(app, VPN_PROMPT_CLOSED_EVENT, VpnPromptClosed { vpn_id: id });
+    };
 
     let end = loop {
         tokio::select! {
             _ = cancel.cancelled() => break RunEnd::Cancelled,
-            _ = &mut connect_deadline, if !connected => {
+            // Waiting for the person does not count against the server.
+            _ = &mut connect_deadline, if !connected && pending.is_none() => {
                 break RunEnd::Retry("the VPN server did not answer in time".into());
+            }
+            _ = &mut prompt_deadline, if pending.is_some() => {
+                break RunEnd::Fatal("the sign-in question was not answered in time".into());
+            }
+            reply = async { (&mut pending.as_mut().expect("guarded").1).await }, if pending.is_some() => {
+                let (prompt_id, _) = pending.take().expect("guarded");
+                match reply {
+                    Ok(Some(values)) => {
+                        let answer = HostToPlugin::Answer(AnswerMessage { id: prompt_id, values });
+                        if let Err(e) = writer.write_message(&answer).await {
+                            break RunEnd::Retry(e.to_string());
+                        }
+                        connect_deadline.as_mut().reset(tokio::time::Instant::now() + CONNECT_TIMEOUT);
+                    }
+                    _ => break RunEnd::Fatal("sign-in cancelled".into()),
+                }
             }
             msg = msg_rx.recv() => {
                 let Some(msg) = msg else {
@@ -270,6 +301,8 @@ async fn run_once(
                                 }
                             }
                         }
+                        let servers = net.dns_servers.iter().filter_map(|s| s.parse().ok()).collect();
+                        state.vpns.set_net(id, servers, net.dns_domains.clone());
                         network = Some(net);
                     }
                     PluginToHost::State(s) => match s.phase {
@@ -298,8 +331,21 @@ async fn run_once(
                             };
                         }
                     },
-                    PluginToHost::Prompt(_) | PluginToHost::AuthWebview(_) => {
-                        break RunEnd::Fatal("this VPN asks for a sign-in, which protunel cannot show yet".into());
+                    PluginToHost::Prompt(p) => {
+                        let prompt = VpnPrompt {
+                            vpn_id: id,
+                            vpn_name: vpn_name.clone(),
+                            prompt_id: p.id.clone(),
+                            message: p.message,
+                            fields: p.fields,
+                        };
+                        let rx = state.vpns.add_prompt(prompt.clone());
+                        pending = Some((p.id, rx));
+                        prompt_deadline.as_mut().reset(tokio::time::Instant::now() + PROMPT_TIMEOUT);
+                        let _ = tauri::Emitter::emit(app, VPN_PROMPT_EVENT, prompt);
+                    }
+                    PluginToHost::AuthWebview(_) => {
+                        break RunEnd::Fatal("this VPN asks for a browser sign-in, which protunel cannot show yet".into());
                     }
                     PluginToHost::Log(l) => log::debug!("vpn {id} [{:?}] {}", l.level, l.message),
                     PluginToHost::Hello(_) | PluginToHost::Session(_) | PluginToHost::Stats(_) => {}
@@ -308,6 +354,10 @@ async fn run_once(
         }
     };
 
+    if pending.is_some() {
+        close_prompt(app);
+    }
+    state.vpns.clear_net(id);
     if let Some(st) = &stack {
         st.abort_all();
     }

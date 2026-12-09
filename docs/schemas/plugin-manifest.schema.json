@@ -307,6 +307,15 @@
           "items": {
             "$ref": "#/$defs/ChoiceOption"
           }
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "shared",
+            "personal"
+          ],
+          "default": "personal",
+          "description": "Whether an administrator's config export carries this field. Secrets are always personal."
         }
       },
       "allOf": [
