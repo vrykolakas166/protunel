@@ -151,6 +151,12 @@ const SCHEMA: &str = "
         action TEXT NOT NULL,
         target_tunnel_id TEXT
     );
+    CREATE TABLE IF NOT EXISTS vpn_secrets (
+        vpn_id TEXT PRIMARY KEY,
+        format INTEGER NOT NULL,
+        nonce BLOB NOT NULL,
+        ciphertext BLOB NOT NULL
+    );
 ";
 
 fn migrate(conn: &Connection) {
@@ -167,6 +173,14 @@ fn migrate(conn: &Connection) {
     );
     let _ = conn.execute("ALTER TABLE tunnels ADD COLUMN group_name TEXT", []);
     let _ = conn.execute("ALTER TABLE tunnels ADD COLUMN bookmarks TEXT", []);
+}
+
+/// One `vpn_secrets` row: AES-256-GCM ciphertext of a VPN's secret map.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VpnSecretBlob {
+    pub format: i64,
+    pub nonce: Vec<u8>,
+    pub ciphertext: Vec<u8>,
 }
 
 const FORWARD_COLUMNS: &str = "id, tunnel_id, remote_host, remote_port, local_port";
@@ -391,6 +405,43 @@ impl Db {
             )?;
         }
         tx.commit()
+    }
+
+    /// Encrypted VPN secret map (`vpn_secrets.rs`). The row holds ciphertext
+    /// only; its key lives in the OS vault.
+    pub fn put_vpn_secret_blob(&self, vpn_id: Uuid, blob: &VpnSecretBlob) -> rusqlite::Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO vpn_secrets (vpn_id, format, nonce, ciphertext) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(vpn_id) DO UPDATE SET format = ?2, nonce = ?3, ciphertext = ?4",
+            params![vpn_id.to_string(), blob.format, blob.nonce, blob.ciphertext],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_vpn_secret_blob(&self, vpn_id: Uuid) -> rusqlite::Result<Option<VpnSecretBlob>> {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row(
+            "SELECT format, nonce, ciphertext FROM vpn_secrets WHERE vpn_id = ?1",
+            params![vpn_id.to_string()],
+            |row| {
+                Ok(VpnSecretBlob {
+                    format: row.get(0)?,
+                    nonce: row.get(1)?,
+                    ciphertext: row.get(2)?,
+                })
+            },
+        )
+        .optional()
+    }
+
+    pub fn delete_vpn_secret_blob(&self, vpn_id: Uuid) -> rusqlite::Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM vpn_secrets WHERE vpn_id = ?1",
+            params![vpn_id.to_string()],
+        )?;
+        Ok(())
     }
 
     pub fn delete(&self, id: Uuid) -> rusqlite::Result<()> {

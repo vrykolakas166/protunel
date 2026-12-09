@@ -14,6 +14,7 @@ mod ssh;
 mod tray;
 mod tunnel;
 mod updates;
+mod vpn_secrets;
 mod window_anim;
 mod winscp;
 
