@@ -1,0 +1,28 @@
+[package]
+name = "protunel-netstack"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+smoltcp = { version = "0.14", default-features = false, features = [
+  "std",
+  "log",
+  "async",
+  "medium-ip",
+  "proto-ipv4",
+  "proto-ipv6",
+  "socket-tcp",
+  "socket-tcp-cubic",
+  "socket-udp",
+  "iface-max-addr-count-8",
+  "assembler-max-segment-count-16",
+] }
+tokio = { version = "1", default-features = false, features = [
+  "rt",
+  "sync",
+  "time",
+  "macros",
+] }
