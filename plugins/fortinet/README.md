@@ -14,7 +14,7 @@ cp /tmp/protunel-fortinet-build/protunel-vpn-fortinet /tmp/protunel-fortinet-plu
 crates/protunel-plugin-test/target/debug/protunel-plugin-test run --plugin-dir /tmp/protunel-fortinet-plugin --offline
 ```
 
-The Linux build requires CMake, a C++17 compiler, pkg-config and the system libopenconnect development package. Runtime loading requires libopenconnect 9.x. The Windows package builds OpenConnect v9.21 with `patches/0001-win32-accept-pipe-tun-handle.patch` and bundles its native DLLs.
+The Linux build requires CMake, a C++17 compiler, pkg-config and the system libopenconnect development package. Runtime loading requires libopenconnect 9.x. The Windows package builds OpenConnect v9.21 with the patches in `patches/` (pipe tun handle; a mingw-w64 header fix) and bundles its native DLLs.
 
 ## Real gateway test (run by the user)
 
