@@ -131,10 +131,18 @@ jobs:
             pkg=$(pacman -Qqo "$source_dll")
             mkdir -p "$stage/licenses/$pkg"
             mapfile -t files < <(pacman -Qlq "$pkg" | grep '/share/licenses/' | grep -v '/$' || true)
-            if [ "${#files[@]}" -eq 0 ]; then
-              echo "Missing license for $dll ($pkg)" >&2; exit 1
-            fi
             for license in "${files[@]}"; do cp "$license" "$stage/licenses/$pkg/$(basename "$license")"; done
+            # Some packages (gmp) ship no license file: record the package's
+            # declared licenses and add their SPDX texts.
+            pacman -Qi "$pkg" | grep -E '^(Name|Version|Licenses|URL) ' > "$stage/licenses/$pkg/PACKAGE-INFO.txt"
+            if [ "${#files[@]}" -eq 0 ]; then
+              ids=$(sed -n 's/^Licenses *: *//p' "$stage/licenses/$pkg/PACKAGE-INFO.txt" | tr ' ()' '\n\n\n' | grep -E '^[A-Za-z0-9.+-]+$' | grep -vE '^(OR|AND|WITH)$' || true)
+              test -n "$ids" || { echo "No license information for $dll ($pkg)" >&2; exit 1; }
+              for id in $ids; do
+                curl -fsSL "https://raw.githubusercontent.com/spdx/license-list-data/main/text/$id.txt" -o "$stage/licenses/$pkg/$id.txt" \
+                  || { echo "No SPDX text for $id ($pkg)" >&2; exit 1; }
+              done
+            fi
           done < <(find "$stage/bin" -iname '*.dll')
       - name: Offline Windows checks
         shell: pwsh
