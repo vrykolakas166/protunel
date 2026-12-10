@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { connectVpn, deleteVpn, disconnectVpn, importVpnProfile, renameVpn } from "../api";
+import { connectVpn, deleteVpn, importVpnProfile, renameVpn } from "../api";
 import { openMenu } from "../contextMenu";
 import type { VpnConnection, VpnStatusEvent } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -27,10 +27,11 @@ interface Props {
   statuses: Record<string, VpnStatusEvent>;
   /** Opens Settings › Plugins, where profiles are imported. */
   onError: (text: string) => void;
+  onDisconnect: (vpn: VpnConnection) => void;
 }
 
 /** The VPN connections, above the tunnel list. Hidden while there are none. */
-export function VpnSection({ vpns, statuses, onError }: Props) {
+export function VpnSection({ vpns, statuses, onError, onDisconnect }: Props) {
   const { t } = useTranslation("vpn");
   const { t: tc } = useTranslation("common");
   const [deleting, setDeleting] = useState<VpnConnection | null>(null);
@@ -60,7 +61,7 @@ export function VpnSection({ vpns, statuses, onError }: Props) {
               data-tunnel-row
               onContextMenu={(e) =>
                 openMenu(e, [
-                  { label: on ? t("disconnect") : t("connect"), action: () => void run(on ? disconnectVpn(vpn.id) : connectVpn(vpn.id)) },
+                  { label: on ? t("disconnect") : t("connect"), action: () => on ? onDisconnect(vpn) : void run(connectVpn(vpn.id)) },
                   "separator",
                   { label: t("menuSettings"), action: () => setEditing(vpn) },
                   { label: t("menuImportProfile"), action: () => void run(importVpnProfile(vpn.id)) },
@@ -96,7 +97,7 @@ export function VpnSection({ vpns, statuses, onError }: Props) {
                 </button>
               ) : (
               <button
-                onClick={() => void run(on ? disconnectVpn(vpn.id) : connectVpn(vpn.id))}
+                onClick={() => on ? onDisconnect(vpn) : void run(connectVpn(vpn.id))}
                 aria-pressed={on}
                 aria-label={on ? t("disconnect") : t("connect")}
                 className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-40 ${

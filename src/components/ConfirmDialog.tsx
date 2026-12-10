@@ -36,7 +36,7 @@ export function ConfirmDialog({
       size="sm"
       borderClassName={TONE_BORDER[tone]}
     >
-      <p className="text-sm text-muted">{message}</p>
+      <p className="whitespace-pre-line text-sm text-muted">{message}</p>
       <div className="mt-4 flex justify-end gap-2">
         <button
           onClick={onCancel}

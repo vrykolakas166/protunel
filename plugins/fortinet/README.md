@@ -35,6 +35,8 @@ For automated prompts, `PROTUNEL_TEST_PROMPT_PASSWORD` and `PROTUNEL_TEST_PROMPT
 
 When the gateway certificate fails system trust, the plugin reports `untrusted_server` with a proposed SHA-256 pin. The host must ask for Trust, save `config.serverCert`, and reconnect. A saved pin mismatch reports `server_identity_changed` and is never accepted automatically.
 
-## Windows TODO
+## Windows blocker
 
-Add a Windows sidecar and packaging job. The OpenVPN workflow builds an MSVC sidecar with static vcpkg dependencies, stages a Windows plugin directory, smoke tests the executable, uploads it as an artifact, then signs the Windows `.ptplugin` on Linux.
+The current libopenconnect Windows API cannot use a private named pipe as its packet handle. In `tun-win32.c`, `openconnect_setup_tun_fd()` sends `TAP_IOCTL_SET_MEDIA_STATUS` to the supplied handle twice and returns `-1` if either `DeviceIoControl()` fails. A named pipe does not implement TAP driver ioctls. The function therefore fails before its overlapped `ReadFile()` and `WriteFile()` packet paths can run. Its Wintun branch expects a Wintun session handle, not a packet pipe. `mainloop.c` uses the resulting TUN state and falls back to opening an OS tunnel if setup did not establish one. A working userspace packet bridge on Windows needs an upstream libopenconnect change that accepts a non-TAP packet handle, or a maintained library patch. No Windows executable or package is advertised until that path is proven on Windows.
+
+Source: OpenConnect 9.21 [`tun-win32.c`](https://sources.debian.org/src/openconnect/9.21-5/tun-win32.c/), [`wintun.c`](https://sources.debian.org/src/openconnect/9.21-5/wintun.c/), and [`mainloop.c`](https://sources.debian.org/src/openconnect/9.21-5/mainloop.c/).

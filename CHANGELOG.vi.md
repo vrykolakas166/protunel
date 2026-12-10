@@ -9,6 +9,7 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 ## [Unreleased]
 
 ### Cải thiện
+- Khi tắt VPN đang được tunnel SSH sử dụng, xem các kết nối sẽ dừng và xác nhận trước khi ngắt kết nối tất cả.
 - Tạo VPN bằng cách điền thông tin khi plugin không cần tệp profile. Xem và tin cậy chứng chỉ máy chủ chưa quen thuộc, hoặc kiểm tra chứng chỉ đã thay đổi trước khi quên mã pin đã lưu.
 
 ## [0.13.0] - 2026-12-09

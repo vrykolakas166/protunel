@@ -26,6 +26,7 @@ interface Props {
   vpnStatuses: Record<string, VpnStatusEvent>;
   onError: (text: string) => void;
   onNewVpn: () => void;
+  onDisconnectVpn: (vpn: VpnConnection) => void;
 }
 
 const DOT: Record<string, string> = {
@@ -42,7 +43,7 @@ const DOT: Record<string, string> = {
  * through tunnels an administrator set up and never need to change them; anything that
  * needs fixing is the administrator's job, so errors say who to ask, not how to fix.
  */
-export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImport, vpns, vpnStatuses, onError, onNewVpn }: Props) {
+export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImport, vpns, vpnStatuses, onError, onNewVpn, onDisconnectVpn }: Props) {
   const { t } = useTranslation("simple");
   const { t: tv } = useTranslation("vpn");
   const { t: tc } = useTranslation("common");
@@ -74,9 +75,10 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImp
   ];
 
   const toggleVpn = async (vpn: VpnConnection) => {
+    if (vpn.manualOn) { onDisconnectVpn(vpn); return; }
     setPendingVpn(vpn.id);
     try {
-      await setSimpleVpn(vpn.id, !vpn.manualOn);
+      await setSimpleVpn(vpn.id, true);
     } catch (err) {
       onError(String(err));
     } finally {

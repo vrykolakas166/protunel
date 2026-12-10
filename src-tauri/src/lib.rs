@@ -272,6 +272,8 @@ pub fn run() {
             commands::set_simple_vpn,
             commands::connect_vpn,
             commands::disconnect_vpn,
+            commands::list_vpn_dependents,
+            commands::disconnect_vpn_and_dependents,
             commands::rename_vpn,
             commands::delete_vpn,
             commands::import_vpn,

@@ -34,6 +34,8 @@ struct Session {
     bool answered = false;
     unsigned prompt_seq = 0;
     int mtu = 9000;
+    bool initial_reconnect_callback_seen = false;
+    std::string last_network;
 };
 static std::atomic<bool> signal_stop{false};
 static int control_fd = STDOUT_FILENO;
@@ -152,7 +154,7 @@ static std::string route(const char *r) {
     int p = prefix4(v.c_str() + slash + 1);
     return p < 0 ? "" : v.substr(0, slash + 1) + std::to_string(p);
 }
-static bool network(Session &s) {
+static bool network(Session &s, bool reconnect = false) {
     const oc_ip_info *i = nullptr;
     if (openconnect_get_ip_info(s.vpn, &i, nullptr, nullptr) || !i) return false;
     Array addresses, routes, excluded, dns, domains;
@@ -168,16 +170,24 @@ static bool network(Session &s) {
     for (auto d : i->dns) if (d && *d) dns.emplace_back(d);
     if (i->domain && *i->domain) domains.emplace_back(i->domain);
     s.mtu = i->mtu >= 576 && i->mtu <= 9000 ? i->mtu : 1400;
-    emit(s, Object{{"type","network"},{"addresses",addresses},{"routes",routes},{"excludedRoutes",excluded},
-                   {"dnsServers",dns},{"dnsDomains",domains},{"mtu",s.mtu}});
+    Value current = Object{{"type","network"},{"addresses",addresses},{"routes",routes},{"excludedRoutes",excluded},
+                           {"dnsServers",dns},{"dnsDomains",domains},{"mtu",s.mtu}};
+    std::string encoded = j::dump(current);
+    if (encoded != s.last_network) {
+        if (reconnect) state(s,"reconnecting");
+        s.last_network = std::move(encoded);
+        emit(s, current);
+        if (reconnect) state(s,"connected");
+    }
     return true;
 }
 static void stop(Session &s);
 static void reconnected(void *ctx) {
     auto &s = *static_cast<Session *>(ctx);
     if (s.stopping) return;
-    state(s,"reconnecting");
-    if (network(s)) state(s,"connected");
+    // OpenConnect also invokes this handler for the initial CSTP connection.
+    if (!s.initial_reconnect_callback_seen) { s.initial_reconnect_callback_seen = true; return; }
+    if (network(s, true)) return;
     else { error(s,"protocol_error","Gateway supplied no usable address",true,false); stop(s); }
 }
 static void stop(Session &s) {
@@ -229,7 +239,7 @@ static void bridge(Session &s) {
 }
 static void connect_worker(Session &s, std::string gateway, int port) {
     WorkerStop guard{s};
-    s.vpn = openconnect_vpninfo_new("protunel-fortinet/0.1.0", validate_cert, nullptr, auth_form, progress, &s);
+    s.vpn = openconnect_vpninfo_new("protunel-fortinet/0.2.0", validate_cert, nullptr, auth_form, progress, &s);
     if (!s.vpn) { error(s,"internal_error","Could not create OpenConnect session",true,false); return; }
     s.cmd = openconnect_setup_cmd_pipe(s.vpn);
     openconnect_set_reconnected_handler(s.vpn, reconnected);
@@ -297,7 +307,7 @@ int main(int argc, char **) {
                 if (!lo || !hi || !lo->is_int() || !hi->is_int() || lo->as_int() > 1 || hi->as_int() < 1) {
                     error(s,"unsupported_protocol","Protocol version 1 is required",false,false); exit_code=1; stop(s); break;
                 }
-                emit(s,Object{{"type","hello"},{"protocol",1},{"id","fortinet"},{"version","0.1.0"},{"features",Array{}}}); hello=true;
+                emit(s,Object{{"type","hello"},{"protocol",1},{"id","fortinet"},{"version","0.2.0"},{"features",Array{}}}); hello=true;
             } else if (type == "start" && !started) {
                 started=true; const Value *cfg=msg->find("config"), *sec=msg->find("secrets");
                 std::string gateway=cfg ? field(*cfg,"gateway") : "", username=cfg ? field(*cfg,"username") : "";

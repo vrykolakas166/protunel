@@ -40,6 +40,7 @@ import type {
   WinscpOutcome,
   WinscpPreview,
   VpnConnection,
+  VpnDependent,
   VpnStatusEvent,
   VpnImported,
   PluginList,
@@ -329,6 +330,9 @@ export const listVpns = () => invoke<VpnConnection[]>("list_vpns");
 export const listVpnStatuses = () => invoke<VpnStatusEvent[]>("list_vpn_statuses");
 export const connectVpn = (id: string) => invoke<void>("connect_vpn", { id });
 export const disconnectVpn = (id: string) => invoke<void>("disconnect_vpn", { id });
+export const listVpnDependents = (id: string) => invoke<VpnDependent[]>("list_vpn_dependents", { id });
+export const disconnectVpnAndDependents = (id: string, simple: boolean) =>
+  invoke<void>("disconnect_vpn_and_dependents", { id, simple });
 export const setSimpleVpn = (id: string, on: boolean) => invoke<void>("set_simple_vpn", { id, on });
 export const renameVpn = (id: string, name: string, group: string | null) =>
   invoke<VpnConnection>("rename_vpn", { id, name, group });

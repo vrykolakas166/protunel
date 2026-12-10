@@ -537,6 +537,8 @@ export interface FileTransfer {
 }
 
 /** A VPN connection run by a plugin (`vpn_connections`). */
+export interface VpnDependent { id: string; name: string }
+
 export interface VpnConnection {
   id: string;
   name: string;

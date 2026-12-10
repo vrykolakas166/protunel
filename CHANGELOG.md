@@ -9,6 +9,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 ## [Unreleased]
 
 ### Improvements
+- When turning off a VPN used by SSH tunnels, see which connections will stop and confirm before disconnecting them all.
 - Create a VPN by entering its details when the plugin does not need a profile file. Review and trust an unfamiliar server certificate, or inspect a changed certificate before forgetting its saved pin.
 
 ## [0.13.0] - 2026-12-09

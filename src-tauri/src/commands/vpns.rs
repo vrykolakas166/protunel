@@ -6,11 +6,11 @@ use std::collections::{BTreeMap, HashSet};
 
 use protunel_plugin::{FieldTarget, ManifestConfigField, ParseResult, ParseSuccess, PromptFieldKind};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
-use crate::db::VpnConnection;
+use crate::db::{Tunnel, VpnConnection};
 use crate::events::{VpnStatusEvent, VPNS_CHANGED_EVENT};
 use crate::router::rules::{RuleAction, RuleKind, RouterRule};
 use crate::vpn::{self, plugins};
@@ -149,6 +149,103 @@ pub fn connect_vpn(app: AppHandle, state: State<'_, AppState>, id: Uuid) -> Resu
 #[tauri::command]
 pub fn disconnect_vpn(state: State<'_, AppState>, id: Uuid) {
     state.vpns.stop(id);
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VpnDependent {
+    id: Uuid,
+    name: String,
+}
+
+fn depends_on_vpn(tunnel: &Tunnel, running: bool, transport: Option<Uuid>, vpn_id: Uuid) -> bool {
+    running && tunnel.jump_tunnel_id.is_none() && transport == Some(vpn_id)
+}
+
+fn select_dependents(candidates: Vec<(Tunnel, bool, Option<Uuid>)>, vpn_id: Uuid) -> Vec<VpnDependent> {
+    let mut dependent_ids: HashSet<Uuid> = candidates.iter()
+        .filter(|(tunnel, running, transport)| depends_on_vpn(tunnel, *running, *transport, vpn_id))
+        .map(|(tunnel, _, _)| tunnel.id)
+        .collect();
+    // A live child using a jump session also loses its path when the parent
+    // stops. Include the entire running jump chain in the confirmation.
+    loop {
+        let before = dependent_ids.len();
+        for (tunnel, running, _) in &candidates {
+            if *running && tunnel.jump_tunnel_id.is_some_and(|id| dependent_ids.contains(&id)) {
+                dependent_ids.insert(tunnel.id);
+            }
+        }
+        if dependent_ids.len() == before { break; }
+    }
+    candidates.into_iter().filter_map(|(tunnel, _, _)| {
+        dependent_ids.contains(&tunnel.id).then_some(VpnDependent { id: tunnel.id, name: tunnel.name })
+    }).collect()
+}
+
+/// Uses the same VPN selection as the SSH dial, then includes running tunnels
+/// whose jump chain relies on a selected tunnel.
+async fn vpn_dependents(app: &AppHandle, vpn_id: Uuid) -> Result<Vec<VpnDependent>, String> {
+    let state = app.state::<AppState>();
+    let mut candidates = Vec::new();
+    for tunnel in state.db.list().map_err(|e| e.to_string())? {
+        let running = state.is_connected(tunnel.id);
+        let transport = if running && tunnel.jump_tunnel_id.is_none() {
+            vpn::vpn_for(app, &tunnel.host, tunnel.port).await
+        } else { None };
+        candidates.push((tunnel, running, transport));
+    }
+    Ok(select_dependents(candidates, vpn_id))
+}
+
+#[tauri::command]
+pub async fn list_vpn_dependents(app: AppHandle, id: Uuid) -> Result<Vec<VpnDependent>, String> {
+    vpn_dependents(&app, id).await
+}
+
+/// Called only after the webview has confirmed the displayed dependents.
+/// Recheck before stopping, since a tunnel can start while the dialog is open.
+#[tauri::command]
+pub async fn disconnect_vpn_and_dependents(app: AppHandle, id: Uuid, simple: bool) -> Result<(), String> {
+    let dependents = vpn_dependents(&app, id).await?;
+    let state = app.state::<AppState>();
+    for dependent in dependents { state.stop(dependent.id); }
+    if simple { crate::access::set_vpn(&app, id, false).await }
+    else { state.vpns.stop(id); Ok(()) }
+}
+
+#[cfg(test)]
+mod dependent_tests {
+    use super::*;
+    use crate::db::AuthMethod;
+
+    #[test]
+    fn dependency_requires_a_running_direct_vpn_transport() {
+        let vpn_id = Uuid::new_v4();
+        let tunnel = Tunnel {
+            id: Uuid::new_v4(), name: "example".into(), host: "192.0.2.1".into(),
+            port: 22, username: "example".into(), auth: AuthMethod::Password,
+            local_socks_port: 0, auto_connect: false, forwards: vec![],
+            jump_tunnel_id: None, socks_enabled: false, group: None, bookmarks: vec![],
+        };
+        let mut jumped = tunnel.clone();
+        jumped.id = Uuid::new_v4();
+        jumped.name = "jumped".into();
+        jumped.jump_tunnel_id = Some(tunnel.id);
+        let mut unrelated = tunnel.clone();
+        unrelated.id = Uuid::new_v4();
+        unrelated.name = "unrelated".into();
+        let listed = select_dependents(vec![
+            (tunnel.clone(), true, Some(vpn_id)),
+            (unrelated.clone(), false, Some(vpn_id)),
+            (unrelated, true, Some(Uuid::new_v4())),
+            (jumped.clone(), true, None),
+        ], vpn_id);
+        assert_eq!(listed.len(), 2);
+        assert_eq!(listed[0].id, tunnel.id);
+        assert_eq!(listed[0].name, "example");
+        assert_eq!(listed[1].id, jumped.id);
+    }
 }
 
 #[tauri::command]

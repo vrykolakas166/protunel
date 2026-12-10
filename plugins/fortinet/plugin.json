@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "fortinet",
   "name": "FortiGate SSL VPN",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Userspace FortiGate SSL VPN plugin for protunel",
   "author": "protunel contributors",
   "license": "MPL-2.0",
