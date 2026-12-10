@@ -105,6 +105,7 @@ jobs:
         run: |
           set -euo pipefail
           trap 'echo "stage failed at line $LINENO: $BASH_COMMAND" >&2' ERR
+          missing=()
           stage=dist/plugin-windows-x86_64
           mkdir -p "$stage/bin" "$stage/licenses"
           cp plugins/fortinet/plugin.json "$stage/plugin.json"
@@ -136,8 +137,11 @@ jobs:
             # declared licenses and add their SPDX texts.
             pacman -Qi "$pkg" | grep -E '^(Name|Version|Licenses|URL) ' > "$stage/licenses/$pkg/PACKAGE-INFO.txt"
             if [ "${#files[@]}" -eq 0 ]; then
-              ids=$(sed -n 's/^Licenses *: *//p' "$stage/licenses/$pkg/PACKAGE-INFO.txt" | tr ' ()' '\n\n\n' | grep -E '^[A-Za-z0-9.+-]+$' | grep -vE '^(OR|AND|WITH)$' || true)
-              test -n "$ids" || { echo "No license information for $dll ($pkg)" >&2; exit 1; }
+              ids=$(sed -n 's/^Licenses *: *//p' "$stage/licenses/$pkg/PACKAGE-INFO.txt" | tr ' (),' '\n\n\n\n' | sed 's/^spdx://' | grep -E '^[A-Za-z0-9.+-]+$' | grep -vE '^(OR|AND|WITH)$' || true)
+              if [ -z "$ids" ]; then
+                echo "No license information for $dll ($pkg): $(grep Licenses "$stage/licenses/$pkg/PACKAGE-INFO.txt")" >&2
+                missing+=("$pkg"); continue
+              fi
               for id in $ids; do
                 # Older packages use pacman's legacy names, not SPDX ids.
                 case "$id" in
@@ -150,9 +154,12 @@ jobs:
                   || echo "No SPDX text for $id ($pkg); kept in PACKAGE-INFO.txt" >&2
               done
               ls "$stage/licenses/$pkg/"*.txt | grep -v PACKAGE-INFO >/dev/null \
-                || { echo "No license text for $dll ($pkg)" >&2; exit 1; }
+                || { echo "No license text for $dll ($pkg)" >&2; missing+=("$pkg"); }
             fi
           done < <(find "$stage/bin" -iname '*.dll')
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "Packages without a license text: ${missing[*]}" >&2; exit 1
+          fi
       - name: Offline Windows checks
         shell: pwsh
         run: |
