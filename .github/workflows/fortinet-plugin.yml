@@ -194,8 +194,12 @@ jobs:
               }
               $process.StandardInput.WriteLine('{"type":"stop"}')
               if (-not $process.WaitForExit(5000)) { throw 'stop timed out' }
+              Write-Host "after stop: exit $($process.ExitCode)"
+              if ($process.ExitCode -ne 0) { throw "stop: expected exit 0, got $($process.ExitCode)" }
             } finally { if (-not $process.HasExited) { $process.Kill() }; $process.Dispose() }
           } finally { $pipe.Dispose() }
+          # The runner exits with the last native exit code (the expected 2 above).
+          exit 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: fortinet-plugin-dir-windows-x86_64
