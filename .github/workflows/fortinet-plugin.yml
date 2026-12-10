@@ -163,9 +163,13 @@ jobs:
       - name: Offline Windows checks
         shell: pwsh
         run: |
+          # A non-zero exit is expected below; check it by hand, not as an error.
+          $PSNativeCommandUseErrorActionPreference = $false
           $exe = (Resolve-Path 'dist/plugin-windows-x86_64/bin/protunel-vpn-fortinet.exe').Path
-          & $exe
-          if ($LASTEXITCODE -ne 2) { throw 'missing --packet-handle was accepted' }
+          Write-Host "run without --packet-handle"
+          $out = & $exe 2>&1
+          Write-Host "exit $LASTEXITCODE; output: $out"
+          if ($LASTEXITCODE -ne 2) { throw "missing --packet-handle: expected exit 2, got $LASTEXITCODE" }
           $pipe = [System.IO.Pipes.AnonymousPipeServerStream]::new(
             [System.IO.Pipes.PipeDirection]::In,
             [System.IO.HandleInheritability]::Inheritable)
@@ -181,9 +185,12 @@ jobs:
             try {
               $pipe.DisposeLocalCopyOfClientHandle()
               $process.StandardInput.WriteLine('{"type":"hello","minProtocol":1,"maxProtocol":1}')
-              $answer = $process.StandardOutput.ReadLine() | ConvertFrom-Json
+              $line = $process.StandardOutput.ReadLine()
+              Write-Host "hello reply: $line"
+              if ($null -eq $line) { throw "no hello reply; stderr: $($process.StandardError.ReadToEnd())" }
+              $answer = $line | ConvertFrom-Json
               if ($answer.type -ne 'hello' -or $answer.protocol -ne 1 -or $answer.version -ne '0.3.0') {
-                throw 'hello check failed'
+                throw "hello check failed: $line"
               }
               $process.StandardInput.WriteLine('{"type":"stop"}')
               if (-not $process.WaitForExit(5000)) { throw 'stop timed out' }
