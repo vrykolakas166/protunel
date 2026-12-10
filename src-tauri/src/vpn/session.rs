@@ -15,7 +15,7 @@ use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::{emit_status, plugins, process, PromptReply, VpnPrompt};
+use super::{emit_status, emit_status_error, plugins, process, PromptReply, VpnPrompt};
 use crate::events::{TunnelStatus, VpnPromptClosed, VPN_PROMPT_CLOSED_EVENT, VPN_PROMPT_EVENT};
 use crate::vpn_secrets::{self, OsVault};
 use crate::AppState;
@@ -43,6 +43,7 @@ enum RunEnd {
     Retry(String),
     /// Retrying cannot help (bad credentials, missing plugin, needs input).
     Fatal(String),
+    Identity(StateError),
 }
 
 pub fn spawn_supervisor(
@@ -75,6 +76,10 @@ pub fn spawn_supervisor(
                     emit_status(&app, vpns, id, TunnelStatus::Error, Some(msg), Vec::new());
                     break;
                 }
+                RunEnd::Identity(err) => {
+                    emit_status_error(&app, vpns, id, TunnelStatus::Error, Some(err.message.clone()), Vec::new(), Some(&err));
+                    break;
+                }
                 RunEnd::Retry(msg) => {
                     log::info!("vpn {id}: {msg}; retrying");
                     emit_status(&app, vpns, id, TunnelStatus::Reconnecting, Some(msg), Vec::new());
@@ -99,6 +104,9 @@ fn parse_cidr(text: &str) -> Option<IpCidr> {
 }
 
 fn error_end(err: &StateError) -> RunEnd {
+    if matches!(err.code.as_str(), "untrusted_server" | "server_identity_changed") {
+        return RunEnd::Identity(err.clone());
+    }
     let msg = err.message.clone();
     if err.retryable && !err.interactive {
         RunEnd::Retry(msg)

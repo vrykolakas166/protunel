@@ -4,6 +4,10 @@ Status: proposal, revised after review. Spike code: `spikes/ovpn-spike/`.
 
 ## Goal
 
+Form-only VPN plugins declare `configFields` without `import` or a parser. The Add VPN dialog collects those fields, stores non-secret configuration in the VPN row and secrets in the vault, and offers the same name-clash choices as profile import. For TLS gateways, a certificate that fails system trust prompts for its SHA-256 pin; a changed saved pin requires forgetting it before a fresh trust prompt. See [the protocol's server identity flow](vpn-plugin-protocol.md#64-server-identity).
+
+The Fortinet manifest uses id `fortinet`, name `FortiGate SSL VPN`, and kind `vpn`. It has no `import` or parser. Its fields are `gateway` (required shared text, placeholder `vpn.example.com`), `port` (optional shared text, placeholder `443`), `username` (required personal text), `password` (optional personal secret password), and `serverCert` (optional shared text labeled “Server certificate pin”, placeholder `pin-sha256:...`). An empty password triggers a password prompt. Gateway challenges are relayed as an OTP prompt for token codes and a text prompt for other codes. Gateway split routes in `CISCO_SPLIT_INC` style become `network.routes`; gateway DNS servers and MTU become `network.dnsServers` and `network.mtu`.
+
 protunel reads a VPN profile (first `.ovpn`, later Fortinet, GlobalProtect,
 Check Point) and replaces the system VPN client. Several VPNs can be up at
 once, overlapping subnets included. protunel keeps running without admin

@@ -336,6 +336,9 @@ export const deleteVpn = (id: string) => invoke<void>("delete_vpn", { id });
 /** Opens the file dialog in Rust; null when the user cancelled. */
 export const importVpn = (pluginId: string, addRules: boolean, path?: string | null) =>
   invoke<VpnImported | null>("import_vpn", { pluginId, addRules, path: path ?? null });
+export const createVpn = (pluginId: string, name: string, config: Record<string, unknown>, secrets: Record<string, string>) =>
+  invoke<VpnConnection | null>("create_vpn", { pluginId, name, config, secrets });
+export const resolveVpnIdentity = (id: string, trust: boolean) => invoke<void>("resolve_vpn_identity", { id, trust });
 export const listPlugins = () => invoke<PluginList>("list_plugins");
 export const installPlugin = (id: string) => invoke<string>("install_plugin", { id });
 export const uninstallPlugin = (id: string) => invoke<void>("uninstall_plugin", { id });

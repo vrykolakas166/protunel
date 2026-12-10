@@ -26,7 +26,13 @@ enum Commands {
         plugin_dir: PathBuf,
         /// Path to a profile file to parse and pass to start.
         #[arg(long)]
-        profile: PathBuf,
+        profile: Option<PathBuf>,
+        /// JSON file containing {"config":{...},"secrets":{...}} for form plugins.
+        #[arg(long, conflicts_with = "profile")]
+        config: Option<PathBuf>,
+        /// Run handshake, invalid-config, stop and stdin-EOF checks without a server.
+        #[arg(long)]
+        offline: bool,
         /// Optional JSON file mapping secret key names to string values.
         #[arg(long)]
         secrets: Option<PathBuf>,
@@ -68,6 +74,8 @@ async fn main() -> ExitCode {
             Commands::Run {
                 plugin_dir,
                 profile,
+                config,
+                offline,
                 secrets,
                 tcp,
                 ping,
@@ -76,6 +84,8 @@ async fn main() -> ExitCode {
                 run_conformance(&RunOptions {
                     plugin_dir,
                     profile,
+                    config_file: config,
+                    offline,
                     secrets_file: secrets,
                     tcp_target: tcp,
                     ping_target: ping,

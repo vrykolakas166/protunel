@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { importVpn, installPlugin, listPlugins } from "../api";
+import { createVpn, importVpn, installPlugin, listPlugins } from "../api";
 import type { PluginInfo } from "../types";
 import { matchingVpnPlugins, profileFileName } from "../vpnPluginMatch";
 import { Modal } from "./Modal";
+import { inputClass, primaryButton, ghostButton } from "./config/parts";
+import { VpnConfigFields } from "./VpnConfigFields";
 
 interface Props {
   droppedPath?: string;
@@ -17,6 +19,10 @@ export function AddVpnDialog({ droppedPath, onClose, onDone, onError }: Props) {
   const [plugins, setPlugins] = useState<PluginInfo[] | null>(null);
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [selected, setSelected] = useState<PluginInfo | null>(null);
+  const [name, setName] = useState("");
+  const [config, setConfig] = useState<Record<string, unknown>>({});
+  const [secrets, setSecrets] = useState<Record<string, string>>({});
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
 
@@ -44,10 +50,19 @@ export function AddVpnDialog({ droppedPath, onClose, onDone, onError }: Props) {
     if (busy !== null) return;
     setBusy(plugin.id);
     try {
+      let current = plugin;
       if (!plugin.installed) {
         const version = await installPlugin(plugin.id);
         setPlugins((current) => current?.map((item) => item.id === plugin.id ? { ...item, installed: version } : item) ?? null);
+        current = (await listPlugins()).plugins.find((item) => item.id === plugin.id) ?? plugin;
       }
+      if (!droppedPath && current.extensions.length === 0 && current.configFields.length > 0) {
+        setSelected(current);
+        setName(current.name);
+        setConfig(Object.fromEntries(current.configFields.filter((f) => f.target === "config" && f.default !== undefined).map((f) => [f.name, f.default])));
+        return;
+      }
+      if (current.extensions.length === 0) throw new Error(t("add.unavailable"));
       const result = await importVpn(plugin.id, true, droppedPath);
       if (result) {
         onDone(result.rulesAdded > 0
@@ -62,10 +77,29 @@ export function AddVpnDialog({ droppedPath, onClose, onDone, onError }: Props) {
     }
   };
 
+  const create = async () => {
+    if (!selected) return;
+    setBusy(selected.id);
+    try {
+      const result = await createVpn(selected.id, name, config, secrets);
+      if (result) { onDone(t("created", { name: result.name })); onClose(); }
+    } catch (error) { onError(String(error)); }
+    finally { setBusy(null); }
+  };
+
   return (
     <Modal title={t("add.title")}
       onClose={() => { if (busy === null) onClose(); }} size="lg" dismissible={busy === null}>
       <div className="space-y-3">
+        {selected ? <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void create(); }}>
+          <label className="flex flex-col gap-1 text-xs text-muted">{t("nameLabel")}
+            <input className={inputClass} value={name} required onChange={(e) => setName(e.target.value)} />
+          </label>
+          <VpnConfigFields fields={selected.configFields} values={config} onValues={setConfig}
+            secrets={secrets} onSecrets={setSecrets} />
+          <div className="flex justify-end gap-2"><button type="button" className={ghostButton} onClick={() => setSelected(null)}>{t("settings.cancel")}</button>
+            <button type="submit" disabled={busy !== null} className={primaryButton}>{t("add.create")}</button></div>
+        </form> : <>
         <p className="text-sm text-muted">
           {droppedPath ? t("add.droppedFile", { name: profileFileName(droppedPath) }) : t("add.intro")}
         </p>
@@ -84,15 +118,16 @@ export function AddVpnDialog({ droppedPath, onClose, onDone, onError }: Props) {
               {plugin.publisher && <p className="text-xs text-muted">{t("add.publisher", { name: plugin.publisher })}</p>}
               <p className="text-xs text-muted">{t("add.fileTypes", { types: plugin.extensions.map((ext) => `.${ext}`).join(", ") || t("add.none") })}</p>
             </div>
-            {plugin.installed && plugin.extensions.length > 0 ? (
+            {plugin.installed && (plugin.extensions.length > 0 || plugin.configFields.length > 0) ? (
               <button className="rounded bg-accent px-3 py-1.5 text-xs font-medium text-on-accent hover:bg-accent-hover disabled:opacity-50"
-                disabled={busy !== null} onClick={() => void run(plugin)}>{busy === plugin.id ? t("add.working") : t("plugins.importProfile")}</button>
+                disabled={busy !== null} onClick={() => void run(plugin)}>{busy === plugin.id ? t("add.working") : plugin.extensions.length > 0 ? t("plugins.importProfile") : t("add.create")}</button>
             ) : !plugin.installed && plugin.available ? (
               <button className="rounded bg-accent px-3 py-1.5 text-xs font-medium text-on-accent hover:bg-accent-hover disabled:opacity-50"
                 disabled={busy !== null} onClick={() => void run(plugin)}>{busy === plugin.id ? t("add.working") : t("add.installContinue")}</button>
             ) : <span className="text-xs text-muted">{t("add.unavailable")}</span>}
           </div>
         ))}
+        </>}
       </div>
     </Modal>
   );

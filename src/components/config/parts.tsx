@@ -128,6 +128,7 @@ export function PasswordInput({
   invalid,
   autoFocus,
   inputRef,
+  required,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -137,6 +138,7 @@ export function PasswordInput({
   invalid?: boolean;
   autoFocus?: boolean;
   inputRef?: Ref<HTMLInputElement>;
+  required?: boolean;
 }) {
   const { t } = useTranslation("configPanel");
   const [shown, setShown] = useState(false);
@@ -150,6 +152,8 @@ export function PasswordInput({
         placeholder={placeholder}
         disabled={disabled}
         autoFocus={autoFocus}
+        required={required}
+        autoComplete="off"
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && onEnter) onEnter();

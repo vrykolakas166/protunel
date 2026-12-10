@@ -19,7 +19,7 @@
   "importedRules_other": "Imported “{{name}}” and added {{count}} router rules for its networks.",
   "add": {
     "title": "Add VPN",
-    "intro": "Choose a VPN plugin to import a profile. Plugins from the library can be installed here.",
+    "intro": "Choose a VPN plugin to import a profile or enter connection details.",
     "droppedFile": "Import {{name}} with a VPN plugin:",
     "publisher": "Publisher: {{name}}",
     "fileTypes": "Profile types: {{types}}",
@@ -28,7 +28,8 @@
     "working": "Working…",
     "unavailable": "Not available for this system",
     "empty": "No VPN plugins available.",
-    "noMatch": "No VPN plugin can import this file."
+    "noMatch": "No VPN plugin can import this file.",
+    "create": "Create VPN"
   },
   "plugins": {
     "title": "Plugins",
@@ -73,5 +74,18 @@
   "needsDetails": "Needs your profile or details",
   "setUp": "Set up",
   "options": "Options for {{name}}",
-  "profileAndDns": "Profile and DNS…"
+  "profileAndDns": "Profile and DNS…",
+  "created": "Created “{{name}}”.",
+  "identity": {
+    "untrustedTitle": "Trust server certificate?",
+    "changedTitle": "Server certificate changed",
+    "untrustedBody": "“{{name}}” at {{gateway}} presented a certificate your computer does not trust. Check the pin before trusting it.",
+    "changedBody": "“{{name}}” at {{gateway}} presented a different server certificate. Check with your administrator before forgetting the saved pin.",
+    "subject": "Certificate subject: {{subject}}",
+    "savedPin": "Saved pin: {{pin}}",
+    "offeredPin": "New pin: {{pin}}",
+    "warning": "Forgetting the saved pin does not trust the new certificate. The next connection will ask again.",
+    "trust": "Trust and connect",
+    "forget": "Forget saved pin"
+  }
 }

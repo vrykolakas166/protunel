@@ -19,7 +19,7 @@
   "importedRules_other": "Đã nhập “{{name}}” và thêm {{count}} quy tắc router cho các mạng của nó.",
   "add": {
     "title": "Thêm VPN",
-    "intro": "Chọn plugin VPN để nhập profile. Có thể cài plugin từ thư viện tại đây.",
+    "intro": "Chọn plugin VPN để nhập hồ sơ hoặc điền thông tin kết nối.",
     "droppedFile": "Nhập {{name}} bằng plugin VPN:",
     "publisher": "Nhà phát hành: {{name}}",
     "fileTypes": "Loại profile: {{types}}",
@@ -28,7 +28,8 @@
     "working": "Đang xử lý…",
     "unavailable": "Không khả dụng trên hệ thống này",
     "empty": "Không có plugin VPN nào.",
-    "noMatch": "Không có plugin VPN nào nhập được tệp này."
+    "noMatch": "Không có plugin VPN nào nhập được tệp này.",
+    "create": "Tạo VPN"
   },
   "plugins": {
     "title": "Plugin",
@@ -73,5 +74,18 @@
   "needsDetails": "Cần profile hoặc thông tin của bạn",
   "setUp": "Thiết lập",
   "options": "Tùy chọn cho {{name}}",
-  "profileAndDns": "Profile và DNS…"
+  "profileAndDns": "Profile và DNS…",
+  "created": "Đã tạo “{{name}}”.",
+  "identity": {
+    "untrustedTitle": "Tin cậy chứng chỉ máy chủ?",
+    "changedTitle": "Chứng chỉ máy chủ đã thay đổi",
+    "untrustedBody": "“{{name}}” tại {{gateway}} cung cấp chứng chỉ máy chủ mà máy tính chưa tin cậy. Hãy kiểm tra mã pin trước khi tin cậy.",
+    "changedBody": "“{{name}}” tại {{gateway}} cung cấp chứng chỉ máy chủ khác. Hãy hỏi quản trị viên trước khi quên mã pin đã lưu.",
+    "subject": "Chủ thể chứng chỉ: {{subject}}",
+    "savedPin": "Mã pin đã lưu: {{pin}}",
+    "offeredPin": "Mã pin mới: {{pin}}",
+    "warning": "Quên mã pin đã lưu không tin cậy chứng chỉ mới. Lần kết nối tiếp theo sẽ hỏi lại.",
+    "trust": "Tin cậy và kết nối",
+    "forget": "Quên mã pin đã lưu"
+  }
 }

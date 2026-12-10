@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.16)
+project(protunel_vpn_fortinet LANGUAGES CXX)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(OPENCONNECT REQUIRED IMPORTED_TARGET openconnect)
+add_executable(protunel-vpn-fortinet src/main.cpp src/json.cpp)
+target_compile_features(protunel-vpn-fortinet PRIVATE cxx_std_17)
+target_compile_options(protunel-vpn-fortinet PRIVATE -Wall -Wextra)
+target_link_libraries(protunel-vpn-fortinet PRIVATE PkgConfig::OPENCONNECT pthread)

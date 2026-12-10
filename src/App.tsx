@@ -43,6 +43,7 @@ import { UpdateBanner } from "./components/UpdateBanner";
 import { MainFooter } from "./components/MainFooter";
 import { TunnelToolbar } from "./components/TunnelToolbar";
 import { AddVpnDialog } from "./components/AddVpnDialog";
+import { VpnIdentityDialog } from "./components/VpnIdentityDialog";
 import { useVpnFileDrop } from "./hooks/useVpnFileDrop";
 import { openMenu } from "./contextMenu";
 import { DevToolsPage } from "./components/DevToolsPage";
@@ -115,6 +116,7 @@ function App() {
   const setFormState = (form: FormState | null) => setPanel(form ? { kind: "form", form } : null);
   /** Stacks on Settings (opened from its Backup page), so not a `panel`. */
   const [showKnownHosts, setShowKnownHosts] = useState(false);
+  const [dismissedVpnIdentity, setDismissedVpnIdentity] = useState<string | null>(null);
   const { mismatches: hostKeyMismatches, dismiss: dismissMismatch } = useHostKeyMismatches();
   /** Tunnel whose changed host key is being reviewed. */
   const [reviewingKey, setReviewingKey] = useState<Tunnel | null>(null);
@@ -527,6 +529,15 @@ function App() {
           onError={(text) => setMessage({ text, isError: true })}
         />
       )}
+      {(() => {
+        const warning = vpnState.vpns.map((vpn) => ({ vpn, status: vpnState.statuses[vpn.id] }))
+          .find(({ vpn, status }) => status?.status === "error" && status.serverIdentity
+            && ["untrusted_server", "server_identity_changed"].includes(status.errorCode ?? "")
+            && `${vpn.id}:${status.errorCode}:${status.serverIdentity.value}` !== dismissedVpnIdentity);
+        return warning && <VpnIdentityDialog vpn={warning.vpn} status={warning.status}
+          onClose={() => setDismissedVpnIdentity(`${warning.vpn.id}:${warning.status.errorCode}:${warning.status.serverIdentity?.value}`)}
+          onError={(text) => setMessage({ text, isError: true })} />;
+      })()}
 
       <UpdateBanner
         updates={updates}

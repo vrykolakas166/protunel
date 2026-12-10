@@ -48,7 +48,7 @@ pub use crate::messages::{
     ManifestConfigField, ManifestExecutables, ManifestSigning, NetworkMessage, ParseErrorCode,
     ParseErrorDetail, ParseFailure, ParseResult, ParseSuccess, Phase, PluginHelloMessage,
     PluginToHost, PromptField, PromptFieldKind, PromptMessage, ProtocolRange,
-    SecretFieldDescriptor, SecretFieldKind, SessionMessage, StartMessage, StateError, StateMessage,
+    SecretFieldDescriptor, SecretFieldKind, SessionMessage, StartMessage, StateError, ServerIdentity, StateMessage,
     StatsMessage, WebviewFinish,
 };
 pub use crate::queue::{

@@ -275,6 +275,8 @@ pub fn run() {
             commands::rename_vpn,
             commands::delete_vpn,
             commands::import_vpn,
+            commands::create_vpn,
+            commands::resolve_vpn_identity,
             commands::list_plugins,
             commands::install_plugin,
             commands::uninstall_plugin,
