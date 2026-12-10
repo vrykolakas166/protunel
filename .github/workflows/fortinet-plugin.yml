@@ -90,6 +90,9 @@ jobs:
           for p in ../../plugins/fortinet/patches/*.patch; do git apply "$p"; done
           ./autogen.sh
           ./configure --prefix="$(pwd)/../openconnect-install" --disable-nls --with-vpnc-script=/dev/null
+          # The Windows build otherwise downloads vpnc-script-win.js; the plugin
+          # never runs a vpnc script, so an empty placeholder is enough.
+          : > vpnc-script-win.js
           make -j2
           make install
       - name: Build sidecar
