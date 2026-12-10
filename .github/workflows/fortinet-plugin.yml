@@ -144,9 +144,13 @@ jobs:
                   LGPL3) id=LGPL-3.0-or-later ;; LGPL2.1) id=LGPL-2.1-or-later ;; LGPL2) id=LGPL-2.0-or-later ;;
                   GPL3) id=GPL-3.0-or-later ;; GPL2) id=GPL-2.0-or-later ;; Apache) id=Apache-2.0 ;;
                 esac
+                # An ambiguous legacy name (plain "GPL") has no SPDX text; it stays
+                # in PACKAGE-INFO.txt and the other declared licenses are added.
                 curl -fsSL "https://raw.githubusercontent.com/spdx/license-list-data/main/text/$id.txt" -o "$stage/licenses/$pkg/$id.txt" \
-                  || { echo "No SPDX text for $id ($pkg)" >&2; exit 1; }
+                  || echo "No SPDX text for $id ($pkg); kept in PACKAGE-INFO.txt" >&2
               done
+              ls "$stage/licenses/$pkg/"*.txt | grep -v PACKAGE-INFO >/dev/null \
+                || { echo "No license text for $dll ($pkg)" >&2; exit 1; }
             fi
           done < <(find "$stage/bin" -iname '*.dll')
       - name: Offline Windows checks
