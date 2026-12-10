@@ -1,7 +1,7 @@
 # VPN plugins (plan)
 
 Status: proposal, revised after review. Spike code: `spikes/ovpn-spike/`.
-Fortinet status: Linux sidecar v0.2.0; Windows is blocked by libopenconnect's TAP-only `openconnect_setup_tun_fd()` path (see `plugins/fortinet/README.md`).
+Fortinet status: sidecar v0.3.0 supports Linux and has a Windows build with a patched OpenConnect v9.21; Windows packet traffic awaits integration verification (see `plugins/fortinet/README.md`).
 
 ## Goal
 

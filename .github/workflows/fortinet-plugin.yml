@@ -64,3 +64,142 @@ jobs:
           name: fortinet-plugin-linux-x86_64
           path: dist/*.ptplugin
           if-no-files-found: error
+
+  windows-x86_64:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            git make autoconf automake libtool gettext-devel
+            mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-pkgconf mingw-w64-x86_64-gnutls
+            mingw-w64-x86_64-libxml2 mingw-w64-x86_64-zlib
+            mingw-w64-x86_64-lz4 mingw-w64-x86_64-gettext
+      - name: Build patched OpenConnect 9.21
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v9.21 https://gitlab.com/openconnect/openconnect.git build/openconnect-9.21
+          cd build/openconnect-9.21
+          git apply ../../plugins/fortinet/patches/0001-win32-accept-pipe-tun-handle.patch
+          ./autogen.sh
+          ./configure --prefix="$(pwd)/../openconnect-install" --disable-nls --with-vpnc-script=/dev/null
+          make -j2
+          make install
+      - name: Build sidecar
+        run: |
+          set -euo pipefail
+          export PKG_CONFIG_PATH="$(pwd)/build/openconnect-install/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          cmake -G 'Unix Makefiles' -S plugins/fortinet/sidecar -B build/fortinet-sidecar -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/fortinet-sidecar --parallel
+      - name: Stage executable, DLLs, and licenses
+        run: |
+          set -euo pipefail
+          stage=dist/plugin-windows-x86_64
+          mkdir -p "$stage/bin" "$stage/licenses"
+          cp plugins/fortinet/plugin.json "$stage/plugin.json"
+          cp build/fortinet-sidecar/protunel-vpn-fortinet.exe "$stage/bin/"
+          cp build/openconnect-9.21/COPYING.LGPL "$stage/licenses/openconnect-LGPL-2.1.txt"
+          cp plugins/fortinet/patches/0001-win32-accept-pipe-tun-handle.patch "$stage/licenses/"
+          cp build/openconnect-install/bin/*.dll "$stage/bin/"
+          # Recursively walk native dependencies; system DLLs resolve outside MINGW64.
+          for pass in 1 2 3 4 5 6; do
+            before=$(find "$stage/bin" -iname '*.dll' | wc -l)
+            while IFS= read -r binary; do
+              ldd "$binary" | awk '/=> \/mingw64\/bin\// {print $3}' | while IFS= read -r dll; do
+                test -f "$stage/bin/$(basename "$dll")" || cp "$dll" "$stage/bin/"
+              done
+            done < <(find "$stage/bin" \( -iname '*.exe' -o -iname '*.dll' \))
+            after=$(find "$stage/bin" -iname '*.dll' | wc -l)
+            test "$after" = "$before" && break
+          done
+          while IFS= read -r dll; do
+            source_dll="/mingw64/bin/$(basename "$dll")"
+            # The patched OpenConnect DLL was built above; its LGPL text is staged separately.
+            test -f "$source_dll" || continue
+            pkg=$(pacman -Qqo "$source_dll")
+            mkdir -p "$stage/licenses/$pkg"
+            mapfile -t files < <(pacman -Qlq "$pkg" | grep '/share/licenses/' | grep -v '/$' || true)
+            if [ "${#files[@]}" -eq 0 ]; then
+              echo "Missing license for $dll ($pkg)" >&2; exit 1
+            fi
+            for license in "${files[@]}"; do cp "$license" "$stage/licenses/$pkg/$(basename "$license")"; done
+          done < <(find "$stage/bin" -iname '*.dll')
+      - name: Offline Windows checks
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'dist/plugin-windows-x86_64/bin/protunel-vpn-fortinet.exe').Path
+          & $exe
+          if ($LASTEXITCODE -ne 2) { throw 'missing --packet-handle was accepted' }
+          $pipe = [System.IO.Pipes.AnonymousPipeServerStream]::new(
+            [System.IO.Pipes.PipeDirection]::In,
+            [System.IO.HandleInheritability]::Inheritable)
+          try {
+            $info = [System.Diagnostics.ProcessStartInfo]::new($exe)
+            $info.UseShellExecute = $false
+            $info.RedirectStandardInput = $true
+            $info.RedirectStandardOutput = $true
+            $info.RedirectStandardError = $true
+            $info.ArgumentList.Add('--packet-handle')
+            $info.ArgumentList.Add($pipe.GetClientHandleAsString())
+            $process = [System.Diagnostics.Process]::Start($info)
+            try {
+              $pipe.DisposeLocalCopyOfClientHandle()
+              $process.StandardInput.WriteLine('{"type":"hello","minProtocol":1,"maxProtocol":1}')
+              $answer = $process.StandardOutput.ReadLine() | ConvertFrom-Json
+              if ($answer.type -ne 'hello' -or $answer.protocol -ne 1 -or $answer.version -ne '0.3.0') {
+                throw 'hello check failed'
+              }
+              $process.StandardInput.WriteLine('{"type":"stop"}')
+              if (-not $process.WaitForExit(5000)) { throw 'stop timed out' }
+            } finally { if (-not $process.HasExited) { $process.Kill() }; $process.Dispose() }
+          } finally { $pipe.Dispose() }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fortinet-plugin-dir-windows-x86_64
+          path: dist/plugin-windows-x86_64
+          if-no-files-found: error
+
+  pack-windows:
+    needs: windows-x86_64
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fortinet-plugin-dir-windows-x86_64
+          path: dist/plugin-windows-x86_64
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: vrykolakas166/protunel-plugins
+          path: _protunel-plugins
+      - name: Install minisign
+        run: sudo apt-get update && sudo apt-get install -y minisign
+      - name: Pack and sign .ptplugin
+        env:
+          OFFICIAL_PUBLISHER_KEY: ${{ secrets.OFFICIAL_PUBLISHER_KEY }}
+          OFFICIAL_PUBLISHER_KEY_PASSWORD: ${{ secrets.OFFICIAL_PUBLISHER_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          version=$(python3 -c "import json; print(json.load(open('dist/plugin-windows-x86_64/plugin.json'))['version'])")
+          key_file="$RUNNER_TEMP/official-publisher.key"
+          umask 077
+          printf '%s\n' "$OFFICIAL_PUBLISHER_KEY" > "$key_file"
+          trap 'rm -f "$key_file"' EXIT
+          output="dist/fortinet-${version}-windows-x86_64.ptplugin"
+          if [ -n "$OFFICIAL_PUBLISHER_KEY_PASSWORD" ]; then
+            printf '%s\n' "$OFFICIAL_PUBLISHER_KEY_PASSWORD" | python3 _protunel-plugins/scripts/registry.py pack dist/plugin-windows-x86_64 "$output" --key "$key_file"
+          else
+            python3 _protunel-plugins/scripts/registry.py pack dist/plugin-windows-x86_64 "$output" --key "$key_file" </dev/null
+          fi
+          minisign -V -q -m dist/plugin-windows-x86_64/SHA256SUMS -x dist/plugin-windows-x86_64/SHA256SUMS.minisig -p _protunel-plugins/keys/official-publisher.pub
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fortinet-plugin-windows-x86_64
+          path: dist/*.ptplugin
+          if-no-files-found: error

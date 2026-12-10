@@ -1,4 +1,4 @@
-# FortiGate SSL VPN plugin (Linux)
+# FortiGate SSL VPN plugin
 
 This plugin uses libopenconnect 9.x dynamically (LGPL-2.1). The sidecar is MPL-2.0 and uses the protunel VPN plugin protocol v1. It creates no OS tunnel or host routes. The host owns packet routing and DNS.
 
@@ -14,7 +14,7 @@ cp /tmp/protunel-fortinet-build/protunel-vpn-fortinet /tmp/protunel-fortinet-plu
 crates/protunel-plugin-test/target/debug/protunel-plugin-test run --plugin-dir /tmp/protunel-fortinet-plugin --offline
 ```
 
-The Linux build requires CMake, a C++17 compiler, pkg-config and the system libopenconnect development package. Runtime loading requires libopenconnect 9.x.
+The Linux build requires CMake, a C++17 compiler, pkg-config and the system libopenconnect development package. Runtime loading requires libopenconnect 9.x. The Windows package builds OpenConnect v9.21 with `patches/0001-win32-accept-pipe-tun-handle.patch` and bundles its native DLLs.
 
 ## Real gateway test (run by the user)
 
@@ -27,7 +27,7 @@ JSON
 crates/protunel-plugin-test/target/debug/protunel-plugin-test run \
   --plugin-dir /tmp/protunel-fortinet-plugin \
   --config /tmp/fortinet-test-config.json \
-  --tcp 192.0.2.10:443 --ping 198.51.100.10
+  --tcp 192.0.2.10:443 --ping 192.0.2.11
 rm -f /tmp/fortinet-test-config.json
 ```
 
@@ -35,8 +35,19 @@ For automated prompts, `PROTUNEL_TEST_PROMPT_PASSWORD` and `PROTUNEL_TEST_PROMPT
 
 When the gateway certificate fails system trust, the plugin reports `untrusted_server` with a proposed SHA-256 pin. The host must ask for Trust, save `config.serverCert`, and reconnect. A saved pin mismatch reports `server_identity_changed` and is never accepted automatically.
 
-## Windows blocker
+## Windows packet handle review (OpenConnect v9.21)
 
-The current libopenconnect Windows API cannot use a private named pipe as its packet handle. In `tun-win32.c`, `openconnect_setup_tun_fd()` sends `TAP_IOCTL_SET_MEDIA_STATUS` to the supplied handle twice and returns `-1` if either `DeviceIoControl()` fails. A named pipe does not implement TAP driver ioctls. The function therefore fails before its overlapped `ReadFile()` and `WriteFile()` packet paths can run. Its Wintun branch expects a Wintun session handle, not a packet pipe. `mainloop.c` uses the resulting TUN state and falls back to opening an OS tunnel if setup did not establish one. A working userspace packet bridge on Windows needs an upstream libopenconnect change that accepts a non-TAP packet handle, or a maintained library patch. No Windows executable or package is advertised until that path is proven on Windows.
+The sidecar receives an inherited host packet handle through `--packet-handle`. It creates a private, message-mode, overlapped named pipe with a random name, an owner-only DACL, and remote clients rejected. One end goes to `openconnect_setup_tun_fd()`; the bridge owns the other and translates between pipe messages and the host's two-byte-length packet frames. Both directions use overlapped reads and writes. Queues are capped at 512 packets and 2 MiB; new packets are dropped at capacity. Control uses binary stdin/stdout, and `stop` or stdin EOF sends `OC_CMD_CANCEL` with Winsock `send()`.
 
-Source: OpenConnect 9.21 [`tun-win32.c`](https://sources.debian.org/src/openconnect/9.21-5/tun-win32.c/), [`wintun.c`](https://sources.debian.org/src/openconnect/9.21-5/wintun.c/), and [`mainloop.c`](https://sources.debian.org/src/openconnect/9.21-5/mainloop.c/).
+Review of every v9.21 Windows path touching `tun_fh`:
+
+| Path | Non-TAP behavior |
+| --- | --- |
+| `openconnect_setup_tun_fd()` | The patch skips `TAP_IOCTL_SET_MEDIA_STATUS` for `FILE_TYPE_PIPE`. The Wintun branch is inactive. It stores the handle, creates a read completion event, and marks the TUN readable. A failed setup leaves the handle with the caller. |
+| `tun_mainloop()` and Windows wait in `mainloop.c` | Packet reads and writes call the functions below. The wait uses `tun_rd_overlap.hEvent`; it never treats the pipe as a socket or issues an ioctl. |
+| `os_read_tun()` | `ReadFile` and `GetOverlappedResult` use `tun_fh` and its read event. The bridge writes one complete IP packet per pipe message, no longer than the negotiated MTU. Frames within the protocol's MTU + 64 allowance but above the MTU are dropped. This keeps every message within OpenConnect's read buffer, so `ERROR_MORE_DATA` and partial message reads are outside the valid framing. If they occur, OpenConnect's read path cannot reassemble them; the bridge treats an incomplete message as fatal rather than forwarding a truncated packet. |
+| `os_write_tun()` | `WriteFile` and `GetOverlappedResult` send a whole IP packet as one message. It may wait for a pending write, so the bridge keeps an overlapped read active and closes its pipe end on failure or stop, releasing a waiting writer. A partial pipe message is fatal; it is never forwarded as a packet. |
+| `os_shutdown_tun()` / `shutdown_tun()` | The disconnect script callback is inert because the sidecar does not configure a TUN script. The patch cancels and drains a pending read before closing its event, then marks the closed handle `INVALID_HANDLE_VALUE` as `tun_is_up()` expects. The sidecar releases ownership after successful setup and closes only its peer end. Closing either end ends pending pipe I/O; the bridge cancels and drains its own overlapped operations before joining. |
+| Other `TAP_IOCTL_*` calls | They are in the separate TAP adapter open/configure path. A supplied pipe handle bypasses that path, so no TAP ioctl reaches it. `tun_is_up()` checks only whether `tun_fh` is a valid handle. |
+
+The CI Windows job builds the tagged v9.21 source with the patch, stages runtime DLLs and their license files, checks startup and the hello/stop control exchange, then signs the package. End-to-end packet traffic and Windows cancellation under a stalled peer still require a Windows integration run. Source review: tagged [`tun-win32.c`](https://gitlab.com/openconnect/openconnect/-/blob/v9.21/tun-win32.c), [`mainloop.c`](https://gitlab.com/openconnect/openconnect/-/blob/v9.21/mainloop.c), and [`openconnect-internal.h`](https://gitlab.com/openconnect/openconnect/-/blob/v9.21/openconnect-internal.h).

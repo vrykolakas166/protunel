@@ -1,8 +1,18 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "json.hpp"
 #include "platform.hpp"
+#include "win_bridge.hpp"
 #include <openconnect.h>
+#ifdef _WIN32
+#include <ws2tcpip.h>
+#include <io.h>
+#include <fcntl.h>
+#include <memory>
+#else
 #include <arpa/inet.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 #include <atomic>
 #include <condition_variable>
 #include <cstdio>
@@ -12,8 +22,6 @@
 #include <thread>
 #include <vector>
 #include <deque>
-#include <sys/socket.h>
-#include <unistd.h>
 
 using protunel::json::Value;
 using protunel::json::Object;
@@ -22,9 +30,16 @@ namespace j = protunel::json;
 
 struct Session {
     openconnect_info *vpn = nullptr;
+#ifdef _WIN32
+    SOCKET cmd = INVALID_SOCKET;
+    HANDLE packet = INVALID_HANDLE_VALUE;
+    std::unique_ptr<WinBridge> bridge;
+#else
     int cmd = -1;
     int tun[2] = {-1, -1};
+#endif
     std::atomic<bool> stopping{false};
+    std::atomic<bool> bridge_failed{false};
     std::atomic<bool> reported_error{false};
     std::mutex output_mu, answer_mu;
     std::condition_variable answer_cv;
@@ -33,21 +48,30 @@ struct Session {
     bool password_used = false;
     bool answered = false;
     unsigned prompt_seq = 0;
-    int mtu = 9000;
+    std::atomic<int> mtu{9000};
     bool initial_reconnect_callback_seen = false;
     std::string last_network;
 };
+#ifndef _WIN32
 static std::atomic<bool> signal_stop{false};
-static int control_fd = STDOUT_FILENO;
 static void on_signal(int) { signal_stop = true; }
+#endif
+static int control_fd = 1;
 static void emit(Session &s, const Value &v) {
     std::lock_guard<std::mutex> lock(s.output_mu);
     std::string line = j::dump(v) + "\n";
     size_t pos = 0;
     while (pos < line.size()) {
-        ssize_t n = write(control_fd, line.data() + pos, line.size() - pos);
+        auto n =
+#ifdef _WIN32
+            _write(control_fd, line.data() + pos, static_cast<unsigned>(line.size() - pos));
+#else
+            write(control_fd, line.data() + pos, line.size() - pos);
+#endif
         if (n > 0) pos += size_t(n);
+#ifndef _WIN32
         else if (n < 0 && errno == EINTR) continue;
+#endif
         else break;
     }
 }
@@ -171,7 +195,7 @@ static bool network(Session &s, bool reconnect = false) {
     if (i->domain && *i->domain) domains.emplace_back(i->domain);
     s.mtu = i->mtu >= 576 && i->mtu <= 9000 ? i->mtu : 1400;
     Value current = Object{{"type","network"},{"addresses",addresses},{"routes",routes},{"excludedRoutes",excluded},
-                           {"dnsServers",dns},{"dnsDomains",domains},{"mtu",s.mtu}};
+                           {"dnsServers",dns},{"dnsDomains",domains},{"mtu",s.mtu.load()}};
     std::string encoded = j::dump(current);
     if (encoded != s.last_network) {
         if (reconnect) state(s,"reconnecting");
@@ -193,9 +217,14 @@ static void reconnected(void *ctx) {
 static void stop(Session &s) {
     if (s.stopping.exchange(true)) return;
     s.answer_cv.notify_all();
+#ifdef _WIN32
+    if (s.cmd != INVALID_SOCKET) { char c = OC_CMD_CANCEL; (void)send(s.cmd, &c, 1, 0); }
+#else
     if (s.cmd >= 0) { char c = OC_CMD_CANCEL; (void)write(s.cmd, &c, 1); }
+#endif
 }
 struct WorkerStop { Session &s; ~WorkerStop() { stop(s); } };
+#ifndef _WIN32
 static void bridge(Session &s) {
     // Both sockets are nonblocking. One complete datagram is buffered per direction;
     // a full buffer is tail-dropped, and a partially written frame is completed.
@@ -237,13 +266,17 @@ static void bridge(Session &s) {
         if (p[0].revents & (POLLERR | POLLHUP | POLLNVAL)) { stop(s); break; }
     }
 }
+#endif
 static void connect_worker(Session &s, std::string gateway, int port) {
     WorkerStop guard{s};
-    s.vpn = openconnect_vpninfo_new("protunel-fortinet/0.2.0", validate_cert, nullptr, auth_form, progress, &s);
+    s.vpn = openconnect_vpninfo_new("protunel-fortinet/0.3.0", validate_cert, nullptr, auth_form, progress, &s);
     if (!s.vpn) { error(s,"internal_error","Could not create OpenConnect session",true,false); return; }
     s.cmd = openconnect_setup_cmd_pipe(s.vpn);
+#ifdef _WIN32
+    if (s.cmd == INVALID_SOCKET) { error(s,"internal_error","Could not create cancel channel",true,false); return; }
+#endif
     openconnect_set_reconnected_handler(s.vpn, reconnected);
-    if (s.stopping) { char c=OC_CMD_CANCEL; (void)write(s.cmd,&c,1); return; }
+    if (s.stopping) return;
     if (openconnect_set_protocol(s.vpn,"fortinet") || openconnect_parse_url(s.vpn,("https://" + gateway + ":" + std::to_string(port)).c_str())) {
         error(s,"config_invalid","Invalid Fortinet gateway configuration",false,false); return;
     }
@@ -264,39 +297,83 @@ static void connect_worker(Session &s, std::string gateway, int port) {
     }
     if (openconnect_make_cstp_connection(s.vpn)) { if (!s.stopping) error(s,"network_unreachable","VPN connection failed",true,false); return; }
     if (!network(s)) { error(s,"protocol_error","Gateway supplied no usable address",true,false); return; }
+#ifdef _WIN32
+    try { s.bridge = std::make_unique<WinBridge>(s.packet); }
+    catch (const std::exception &) { error(s,"internal_error","Could not create private packet pipe",true,false); return; }
+    if (openconnect_setup_tun_fd(s.vpn, reinterpret_cast<intptr_t>(s.bridge->tun_handle()))) {
+        error(s,"internal_error","Could not initialize packet channel",true,false); return;
+    }
+    s.bridge->release_tun(); // libopenconnect closes this end during shutdown.
+    s.bridge->start(s.stopping, s.mtu, [&s] {
+        if (!s.stopping) s.bridge_failed = true;
+        stop(s);
+    });
+#else
     if (socketpair(AF_UNIX, SOCK_DGRAM, 0, s.tun) || openconnect_setup_tun_fd(s.vpn,s.tun[0])) {
         error(s,"internal_error","Could not initialize packet channel",true,false); return;
     }
     std::thread pump([&] { bridge(s); });
+#endif
     state(s,"connected");
     int rc = openconnect_mainloop(s.vpn, 300, 10);
-    bool requested_stop = s.stopping || signal_stop;
-    stop(s); pump.join();
+    bool requested_stop = s.stopping && !s.bridge_failed;
+#ifndef _WIN32
+    requested_stop = requested_stop || signal_stop;
+#endif
+    stop(s);
+#ifdef _WIN32
+    s.bridge->join();
+#else
+    pump.join();
+#endif
     if (!s.reported_error) {
         if (requested_stop || !rc) state(s,"disconnected");
         else error(s,"network_unreachable","VPN session ended",true,false);
     }
 }
-int main(int argc, char **) {
+int main(int argc, char **argv) {
+#ifdef _WIN32
+    if (argc != 3 || std::string(argv[1]) != "--packet-handle") return 2;
+    HANDLE packet = INVALID_HANDLE_VALUE;
+    try { packet = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(std::stoull(argv[2]))); }
+    catch (...) { return 2; }
+    if (GetFileType(packet) != FILE_TYPE_PIPE) return 2;
+    WSADATA wsa{};
+    if (WSAStartup(MAKEWORD(2,2), &wsa)) return 2;
+    _setmode(_fileno(stdin), _O_BINARY);
+    _setmode(_fileno(stdout), _O_BINARY);
+    control_fd = _dup(_fileno(stdout));
+    if (control_fd < 0) { WSACleanup(); return 2; }
+    _dup2(_fileno(stderr), _fileno(stdout));
+#else
+    (void)argv;
     if (argc != 1 || fcntl(3,F_GETFD) < 0) return 2;
     signal(SIGTERM,on_signal); signal(SIGINT,on_signal);
     // Third-party output must never contaminate the JSON control channel.
     control_fd = dup(STDOUT_FILENO);
     if (control_fd < 0) return 2;
     dup2(STDERR_FILENO,STDOUT_FILENO);
+#endif
     Session s;
+#ifdef _WIN32
+    s.packet = packet;
+#endif
     std::string line; char buf[4096]; bool hello = false, started = false;
     std::thread worker;
     int exit_code = 0;
     while (!s.stopping) {
+#ifndef _WIN32
         if (signal_stop) { stop(s); break; }
         pollfd p{STDIN_FILENO,POLLIN,0};
         if (poll(&p,1,100) < 0 && errno != EINTR) break;
         if (p.revents & (POLLHUP | POLLERR)) { stop(s); break; }
         if (!(p.revents & POLLIN)) continue;
         ssize_t n = read(STDIN_FILENO,buf,sizeof(buf));
+#else
+        int n = _read(_fileno(stdin), buf, sizeof(buf));
+#endif
         if (n <= 0) { stop(s); break; }
-        for (ssize_t k=0;k<n;k++) {
+        for (int k=0;k<n;k++) {
             if (buf[k] != '\n') { line += buf[k]; if (line.size() > 1048576) { stop(s); break; } continue; }
             std::string parse_error; auto msg = j::parse(line,parse_error); line.clear();
             if (!msg || !msg->is_object()) { stop(s); break; }
@@ -307,7 +384,7 @@ int main(int argc, char **) {
                 if (!lo || !hi || !lo->is_int() || !hi->is_int() || lo->as_int() > 1 || hi->as_int() < 1) {
                     error(s,"unsupported_protocol","Protocol version 1 is required",false,false); exit_code=1; stop(s); break;
                 }
-                emit(s,Object{{"type","hello"},{"protocol",1},{"id","fortinet"},{"version","0.2.0"},{"features",Array{}}}); hello=true;
+                emit(s,Object{{"type","hello"},{"protocol",1},{"id","fortinet"},{"version","0.3.0"},{"features",Array{}}}); hello=true;
             } else if (type == "start" && !started) {
                 started=true; const Value *cfg=msg->find("config"), *sec=msg->find("secrets");
                 std::string gateway=cfg ? field(*cfg,"gateway") : "", username=cfg ? field(*cfg,"username") : "";
@@ -337,8 +414,13 @@ int main(int argc, char **) {
     stop(s);
     if (worker.joinable()) worker.join();
     if (s.vpn) openconnect_vpninfo_free(s.vpn);
+#ifndef _WIN32
     if (s.tun[0]>=0) close(s.tun[0]);
     if (s.tun[1]>=0) close(s.tun[1]);
+#endif
     protunel::secure_zero_string(s.password); protunel::secure_zero_string(s.answer);
+#ifdef _WIN32
+    WSACleanup();
+#endif
     return exit_code;
 }
