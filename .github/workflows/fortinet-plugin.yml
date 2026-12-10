@@ -104,6 +104,7 @@ jobs:
       - name: Stage executable, DLLs, and licenses
         run: |
           set -euo pipefail
+          trap 'echo "stage failed at line $LINENO: $BASH_COMMAND" >&2' ERR
           stage=dist/plugin-windows-x86_64
           mkdir -p "$stage/bin" "$stage/licenses"
           cp plugins/fortinet/plugin.json "$stage/plugin.json"
@@ -115,12 +116,13 @@ jobs:
           for pass in 1 2 3 4 5 6; do
             before=$(find "$stage/bin" -iname '*.dll' | wc -l)
             while IFS= read -r binary; do
-              ldd "$binary" | awk '/=> \/mingw64\/bin\// {print $3}' | while IFS= read -r dll; do
+              # ldd exits non-zero on some DLLs it cannot fully walk; take what it lists.
+              { ldd "$binary" || true; } | awk '/=> \/mingw64\/bin\// {print $3}' | while IFS= read -r dll; do
                 test -f "$stage/bin/$(basename "$dll")" || cp "$dll" "$stage/bin/"
               done
             done < <(find "$stage/bin" \( -iname '*.exe' -o -iname '*.dll' \))
             after=$(find "$stage/bin" -iname '*.dll' | wc -l)
-            test "$after" = "$before" && break
+            if [ "$after" = "$before" ]; then break; fi
           done
           while IFS= read -r dll; do
             source_dll="/mingw64/bin/$(basename "$dll")"
