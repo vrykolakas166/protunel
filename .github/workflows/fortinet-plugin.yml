@@ -85,7 +85,7 @@ jobs:
       - name: Build patched OpenConnect 9.21
         run: |
           set -euo pipefail
-          git clone --depth 1 --branch v9.21 https://gitlab.com/openconnect/openconnect.git build/openconnect-9.21
+          git -c core.autocrlf=false clone --depth 1 --branch v9.21 https://gitlab.com/openconnect/openconnect.git build/openconnect-9.21
           cd build/openconnect-9.21
           git apply ../../plugins/fortinet/patches/0001-win32-accept-pipe-tun-handle.patch
           ./autogen.sh

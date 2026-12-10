@@ -1,0 +1,2 @@
+# Patches must keep LF: a CRLF checkout on Windows stops them applying.
+plugins/*/patches/*.patch text eol=lf
