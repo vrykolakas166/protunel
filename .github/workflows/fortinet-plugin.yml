@@ -87,7 +87,7 @@ jobs:
           set -euo pipefail
           git -c core.autocrlf=false clone --depth 1 --branch v9.21 https://gitlab.com/openconnect/openconnect.git build/openconnect-9.21
           cd build/openconnect-9.21
-          git apply ../../plugins/fortinet/patches/0001-win32-accept-pipe-tun-handle.patch
+          for p in ../../plugins/fortinet/patches/*.patch; do git apply "$p"; done
           ./autogen.sh
           ./configure --prefix="$(pwd)/../openconnect-install" --disable-nls --with-vpnc-script=/dev/null
           make -j2

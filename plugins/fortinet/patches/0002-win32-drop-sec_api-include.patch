@@ -1,0 +1,19 @@
+From: protunel contributors
+Subject: [PATCH] win32: include stdlib.h instead of sec_api/stdlib_s.h
+
+Newer mingw-w64 headers no longer ship sec_api/stdlib_s.h; errno_t and
+size_t come from stdlib.h.
+
+diff --git a/compat.c b/compat.c
+index dc678a9..9d1c3f8 100644
+--- a/compat.c
++++ b/compat.c
+@@ -27,7 +27,7 @@
+ #include <inttypes.h>
+ 
+ #ifdef _WIN32
+-#include <sec_api/stdlib_s.h> /* errno_t, size_t */
++#include <stdlib.h> /* errno_t, size_t; newer mingw-w64 dropped sec_api/stdlib_s.h */
+ #ifndef HAVE_GETENV_S_DECL
+ errno_t getenv_s(
+ 	size_t     *ret_required_buf_size,
