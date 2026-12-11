@@ -41,7 +41,12 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y cmake g++ pkg-config autoconf automake libtool gettext \
-            libssl-dev libxml2-dev zlib1g-dev liblz4-dev libicu-dev liblzma-dev minisign
+            libssl-dev libxml2-dev zlib1g-dev liblz4-dev libicu-dev liblzma-dev
+          # Ubuntu 22.04 has no minisign package: take the upstream static build, pinned.
+          curl -fsSL -o "$RUNNER_TEMP/minisign.tgz" https://github.com/jedisct1/minisign/releases/download/2.0.1/minisign-2.0.1-linux.tar.gz
+          echo "a6e6f0eb5affcd13b730fcd04acc0537c9260ef03eee0b510af2c35255c4273d  $RUNNER_TEMP/minisign.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/minisign.tgz" -C "$RUNNER_TEMP" minisign-linux/x86_64/minisign
+          sudo install -m 0755 "$RUNNER_TEMP/minisign-linux/x86_64/minisign" /usr/local/bin/minisign
       - name: Build OpenConnect 9.21 static library
         run: |
           set -euo pipefail
