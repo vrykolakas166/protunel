@@ -15,54 +15,126 @@ permissions:
 
 jobs:
   linux-x86_64:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v7.0.1
+      - name: Resolve and verify plugin version
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version=$(python3 -c "import json; print(json.load(open('plugins/fortinet/plugin.json'))['version'])")
+          test -n "$version"
+          if [ "$REF_TYPE" = tag ] && [ "$REF_NAME" != "fortinet-v${version}" ]; then
+            echo "::error::Tag $REF_NAME differs from plugin.json version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=fortinet-v${version}" >> "$GITHUB_OUTPUT"
       - name: Install build dependencies
         run: |
+          set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y cmake g++ pkg-config libopenconnect-dev minisign
+          sudo apt-get install -y cmake g++ pkg-config autoconf automake libtool gettext \
+            libssl-dev libxml2-dev zlib1g-dev liblz4-dev libicu-dev liblzma-dev minisign
+      - name: Build OpenConnect 9.21 static library
+        run: |
+          set -euo pipefail
+          git -c core.autocrlf=false clone --depth 1 --branch v9.21 https://gitlab.com/openconnect/openconnect.git build/openconnect-9.21
+          cd build/openconnect-9.21
+          ./autogen.sh
+          ./configure --prefix="${GITHUB_WORKSPACE}/build/openconnect-install" \
+            --enable-static --disable-shared --with-openssl --without-gnutls \
+            --without-libproxy --without-stoken --without-libpskc \
+            --without-gssapi --with-gnutls-tss2=no --without-libpcsclite \
+            --with-builtin-json --disable-nls --disable-docs \
+            --with-vpnc-script=/dev/null
+          make -j2 libopenconnect.la
+          make install-libLTLIBRARIES install-includeHEADERS install-pkgconfigDATA
+          test -f "${GITHUB_WORKSPACE}/build/openconnect-install/lib/libopenconnect.a"
       - uses: dtolnay/rust-toolchain@stable
       - name: Build sidecar
         run: |
-          cmake -S plugins/fortinet/sidecar -B build/fortinet-sidecar -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/fortinet-sidecar --parallel
+          set -euo pipefail
+          export PKG_CONFIG_PATH="${GITHUB_WORKSPACE}/build/openconnect-install/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          pkg-config --static --libs openconnect
+          cmake -S plugins/fortinet/sidecar -B build/fortinet-sidecar \
+            -DCMAKE_BUILD_TYPE=Release -DFORTINET_STATIC=ON
+          cmake --build build/fortinet-sidecar --parallel --verbose
+      - name: Check only glibc is dynamically linked
+        run: |
+          set -euo pipefail
+          binary=build/fortinet-sidecar/protunel-vpn-fortinet
+          ldd "$binary" | tee "$RUNNER_TEMP/fortinet-ldd.txt"
+          readelf -d "$binary" | tee "$RUNNER_TEMP/fortinet-dynamic.txt"
+          if grep -Ei 'lib(openconnect|ssl|crypto|xml2|z|lz4|gnutls|stdc\+\+)' \
+              "$RUNNER_TEMP/fortinet-ldd.txt" "$RUNNER_TEMP/fortinet-dynamic.txt"; then
+            echo "::error::Fortinet sidecar has a dynamic non-glibc dependency"
+            exit 1
+          fi
+          if grep 'NEEDED' "$RUNNER_TEMP/fortinet-dynamic.txt" \
+              | grep -Ev '\[(libc|libm|libpthread|libdl)\.so\.[0-9]+\]'; then
+            echo "::error::Fortinet sidecar needs a library other than glibc"
+            exit 1
+          fi
       - name: Build test runner
         run: cargo build --release --locked --manifest-path crates/protunel-plugin-test/Cargo.toml --bin protunel-plugin-test
       - name: Stage and run offline conformance
         run: |
-          install -d dist/plugin-linux-x86_64/bin
-          install -m 0644 plugins/fortinet/plugin.json dist/plugin-linux-x86_64/plugin.json
-          install -m 0755 build/fortinet-sidecar/protunel-vpn-fortinet dist/plugin-linux-x86_64/bin/protunel-vpn-fortinet
-          crates/protunel-plugin-test/target/release/protunel-plugin-test run --plugin-dir dist/plugin-linux-x86_64 --offline
+          set -euo pipefail
+          stage=dist/plugin-linux-x86_64
+          install -d "$stage/bin" "$stage/licenses"
+          install -m 0644 plugins/fortinet/plugin.json "$stage/plugin.json"
+          install -m 0755 build/fortinet-sidecar/protunel-vpn-fortinet "$stage/bin/protunel-vpn-fortinet"
+          install -m 0644 build/openconnect-9.21/COPYING.LGPL "$stage/licenses/openconnect-LGPL-2.1.txt"
+          for spec in 'Apache-2.0 openssl' 'MIT libxml2' 'Zlib zlib' 'BSD-2-Clause lz4'; do
+            read -r license library <<< "$spec"
+            curl -fsSL "https://raw.githubusercontent.com/spdx/license-list-data/v3.25.0/text/${license}.txt" \
+              -o "$stage/licenses/${library}-${license}.txt"
+          done
+          # libxml2's static pkg-config requirements vary by distro build.
+          # Preserve the Debian license notices for its optional ICU/lzma deps.
+          for package in libicu-dev liblzma-dev; do
+            install -m 0644 "/usr/share/doc/$package/copyright" \
+              "$stage/licenses/$package-copyright.txt"
+          done
+          crates/protunel-plugin-test/target/release/protunel-plugin-test run --plugin-dir "$stage" --offline
       - name: Checkout plugin packer
         uses: actions/checkout@v7.0.1
         with:
           repository: vrykolakas166/protunel-plugins
           path: _protunel-plugins
       - name: Pack and sign .ptplugin
+        id: pack
         env:
+          VERSION: ${{ steps.version.outputs.version }}
           OFFICIAL_PUBLISHER_KEY: ${{ secrets.OFFICIAL_PUBLISHER_KEY }}
           OFFICIAL_PUBLISHER_KEY_PASSWORD: ${{ secrets.OFFICIAL_PUBLISHER_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           test -n "$OFFICIAL_PUBLISHER_KEY"
-          version=$(python3 -c "import json; print(json.load(open('plugins/fortinet/plugin.json'))['version'])")
           key_file="$RUNNER_TEMP/official-publisher.key"
           umask 077
           printf '%s\n' "$OFFICIAL_PUBLISHER_KEY" > "$key_file"
           trap 'rm -f "$key_file"' EXIT
-          output="dist/fortinet-${version}-linux-x86_64.ptplugin"
+          output="dist/fortinet-${VERSION}-linux-x86_64.ptplugin"
           if [ -n "$OFFICIAL_PUBLISHER_KEY_PASSWORD" ]; then
             printf '%s\n' "$OFFICIAL_PUBLISHER_KEY_PASSWORD" | python3 _protunel-plugins/scripts/registry.py pack dist/plugin-linux-x86_64 "$output" --key "$key_file"
           else
             python3 _protunel-plugins/scripts/registry.py pack dist/plugin-linux-x86_64 "$output" --key "$key_file" </dev/null
           fi
           minisign -V -q -m dist/plugin-linux-x86_64/SHA256SUMS -x dist/plugin-linux-x86_64/SHA256SUMS.minisig -p _protunel-plugins/keys/official-publisher.pub
+          echo "artifact_name=fortinet-plugin-linux-x86_64" >> "$GITHUB_OUTPUT"
+          echo "package_filename=$(basename "$output")" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: fortinet-plugin-linux-x86_64
-          path: dist/*.ptplugin
+          path: dist/fortinet-*-linux-x86_64.ptplugin
           if-no-files-found: error
 
   windows-x86_64:
@@ -207,8 +279,11 @@ jobs:
           if-no-files-found: error
 
   pack-windows:
-    needs: windows-x86_64
+    needs: [linux-x86_64, windows-x86_64]
     runs-on: ubuntu-24.04
+    outputs:
+      artifact_name: ${{ steps.pack.outputs.artifact_name }}
+      package_filename: ${{ steps.pack.outputs.package_filename }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -221,12 +296,18 @@ jobs:
       - name: Install minisign
         run: sudo apt-get update && sudo apt-get install -y minisign
       - name: Pack and sign .ptplugin
+        id: pack
         env:
+          VERSION: ${{ needs.linux-x86_64.outputs.version }}
           OFFICIAL_PUBLISHER_KEY: ${{ secrets.OFFICIAL_PUBLISHER_KEY }}
           OFFICIAL_PUBLISHER_KEY_PASSWORD: ${{ secrets.OFFICIAL_PUBLISHER_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           version=$(python3 -c "import json; print(json.load(open('dist/plugin-windows-x86_64/plugin.json'))['version'])")
+          if [ "$version" != "$VERSION" ]; then
+            echo "::error::Windows manifest version $version differs from Linux version $VERSION"
+            exit 1
+          fi
           key_file="$RUNNER_TEMP/official-publisher.key"
           umask 077
           printf '%s\n' "$OFFICIAL_PUBLISHER_KEY" > "$key_file"
@@ -238,8 +319,95 @@ jobs:
             python3 _protunel-plugins/scripts/registry.py pack dist/plugin-windows-x86_64 "$output" --key "$key_file" </dev/null
           fi
           minisign -V -q -m dist/plugin-windows-x86_64/SHA256SUMS -x dist/plugin-windows-x86_64/SHA256SUMS.minisig -p _protunel-plugins/keys/official-publisher.pub
+          echo "artifact_name=fortinet-plugin-windows-x86_64" >> "$GITHUB_OUTPUT"
+          echo "package_filename=$(basename "$output")" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: fortinet-plugin-windows-x86_64
-          path: dist/*.ptplugin
+          path: dist/fortinet-*-windows-x86_64.ptplugin
           if-no-files-found: error
+
+  release:
+    needs: [linux-x86_64, pack-windows]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Download Linux .ptplugin
+        uses: actions/download-artifact@v4
+        with:
+          name: fortinet-plugin-linux-x86_64
+          path: dist
+      - name: Download Windows .ptplugin
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.pack-windows.outputs.artifact_name }}
+          path: dist
+      - name: Attach packages and write registry entry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.linux-x86_64.outputs.tag }}
+          VERSION: ${{ needs.linux-x86_64.outputs.version }}
+          LINUX_PACKAGE: ${{ needs.linux-x86_64.outputs.package_filename }}
+          WINDOWS_PACKAGE: ${{ needs.pack-windows.outputs.package_filename }}
+        run: |
+          set -euo pipefail
+          manifest_version=$(python3 -c "import json; print(json.load(open('plugins/fortinet/plugin.json'))['version'])")
+          if [ "$TAG" != "fortinet-v${manifest_version}" ] || [ "$VERSION" != "$manifest_version" ]; then
+            echo "::error::Tag or job version differs from plugin.json"
+            exit 1
+          fi
+          test -f "dist/$LINUX_PACKAGE"
+          test -f "dist/$WINDOWS_PACKAGE"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --target "$GITHUB_SHA" \
+              --title "Fortinet plugin v${VERSION}" \
+              --latest=false \
+              --prerelease=false \
+              --notes "Official FortiGate SSL VPN plugin packages for protunel (v${VERSION})."
+          fi
+          gh release upload "$TAG" "dist/$LINUX_PACKAGE" "dist/$WINDOWS_PACKAGE" --clobber
+          latest_tag=$(gh api "repos/${GH_REPO}/releases/latest" -q .tag_name 2>/dev/null || true)
+          if [ "$latest_tag" = "$TAG" ]; then
+            echo "::error::Plugin release ${TAG} became releases/latest"
+            exit 1
+          fi
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          manifest = json.loads(Path('plugins/fortinet/plugin.json').read_text())
+          version = os.environ['VERSION']
+          tag = os.environ['TAG']
+          repo = os.environ['GH_REPO']
+          packages = {}
+          for platform, key in [('linux-x86_64', 'LINUX_PACKAGE'),
+                                ('windows-x86_64', 'WINDOWS_PACKAGE')]:
+              name = os.environ[key]
+              data = Path('dist', name).read_bytes()
+              packages[platform] = {
+                  'url': f'https://github.com/{repo}/releases/download/{tag}/{name}',
+                  'sha256': hashlib.sha256(data).hexdigest(),
+                  'size': len(data),
+              }
+          entry = {
+              'version': version,
+              'protocol': manifest['protocol'],
+              'minProtunel': '0.13.0',
+              'releaseNotes': f'FortiGate SSL VPN plugin {version}.',
+              'packages': packages,
+          }
+          print(f'## Fortinet plugin `{version}`')
+          print()
+          print('### Registry `plugins/fortinet.json` `versions[]` entry')
+          print()
+          print('```json')
+          print(json.dumps(entry, indent=2))
+          print('```')
+          PY

@@ -1,6 +1,6 @@
 # FortiGate SSL VPN plugin
 
-This plugin uses libopenconnect 9.x dynamically (LGPL-2.1). The sidecar is MPL-2.0 and uses the protunel VPN plugin protocol v1. It creates no OS tunnel or host routes. The host owns packet routing and DNS.
+This plugin uses libopenconnect 9.x (LGPL-2.1). The sidecar is MPL-2.0 and uses the protunel VPN plugin protocol v1. It creates no OS tunnel or host routes. The host owns packet routing and DNS.
 
 ## Build and offline checks
 
@@ -14,7 +14,7 @@ cp /tmp/protunel-fortinet-build/protunel-vpn-fortinet /tmp/protunel-fortinet-plu
 crates/protunel-plugin-test/target/debug/protunel-plugin-test run --plugin-dir /tmp/protunel-fortinet-plugin --offline
 ```
 
-The Linux build requires CMake, a C++17 compiler, pkg-config and the system libopenconnect development package. Runtime loading requires libopenconnect 9.x. The Windows package builds OpenConnect v9.21 with the patches in `patches/` (pipe tun handle; a mingw-w64 header fix) and bundles its native DLLs.
+This local Linux build requires CMake, a C++17 compiler, pkg-config and the system libopenconnect development package; it links libopenconnect dynamically. Set `-DFORTINET_STATIC=ON` to use `pkg-config --static` and static development archives. CI builds the unpatched OpenConnect v9.21 library from source on Ubuntu 22.04, links OpenConnect, OpenSSL, libxml2, zlib, lz4 and the C++ runtime statically, and checks that only glibc remains dynamic. Its package includes license texts for the bundled libraries. OpenConnect requires a configured vpnc-script path even though the sidecar never invokes it, so CI sets that path to `/dev/null`. The patches in `patches/` are Windows only (pipe tun handle; a mingw-w64 header fix); the Windows package builds OpenConnect v9.21 with them and bundles its native DLLs.
 
 ## Real gateway test (run by the user)
 
