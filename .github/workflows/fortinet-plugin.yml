@@ -83,7 +83,7 @@ jobs:
             exit 1
           fi
           if grep 'NEEDED' "$RUNNER_TEMP/fortinet-dynamic.txt" \
-              | grep -Ev '\[(libc|libm|libpthread|libdl)\.so\.[0-9]+\]'; then
+              | grep -Ev '\[(libc|libm|libpthread|libdl|ld-linux-x86-64)\.so\.[0-9]+\]'; then
             echo "::error::Fortinet sidecar needs a library other than glibc"
             exit 1
           fi
