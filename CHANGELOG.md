@@ -8,6 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ## [Unreleased]
 
+### Improvements
+- The Windows installer has its own icon and artwork, and the uninstaller its own icon.
+
+
 ## [0.14.1] - 2026-12-14
 
 ### Fixes
