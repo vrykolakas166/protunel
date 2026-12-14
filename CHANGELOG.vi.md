@@ -8,6 +8,10 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ## [Unreleased]
 
+### Cải thiện
+- Bộ cài đặt Windows có icon và hình ảnh riêng; trình gỡ cài đặt cũng có icon riêng.
+
+
 ## [0.14.1] - 2026-12-14
 
 ### Sửa lỗi
