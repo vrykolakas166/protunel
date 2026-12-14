@@ -39,8 +39,40 @@ export interface GhostStyle {
   color: () => string;
 }
 
+export interface GhostSegment {
+  /** Rows below the cursor's row. */
+  row: number;
+  x: number;
+  text: string;
+}
+
+/**
+ * Lays the ghost out like the shell will wrap it: the rest of the cursor's
+ * row, then whole rows below while they are blank (`blankBelow` of them).
+ * Text that still does not fit ends in "…", so a cut is never silent.
+ */
+export function layoutGhost(rest: string, x: number, cols: number, blankBelow: number): GhostSegment[] {
+  const out: GhostSegment[] = [];
+  let left = rest;
+  let col = x;
+  for (let row = 0; left && row <= blankBelow; row++) {
+    const room = cols - col;
+    if (room > 0) {
+      const last = row === blankBelow;
+      const fits = left.length <= room;
+      const text = fits || !last ? left.slice(0, room) : `${left.slice(0, room - 1)}…`;
+      if (text) out.push({ row, x: col, text });
+      left = fits ? "" : left.slice(room);
+    }
+    col = 0;
+  }
+  return out;
+}
+
+type Placed = { marker: IMarker; decoration: IDecoration };
+
 export class GhostSuggest {
-  private ghost: { rest: string; x: number; y: number; marker: IMarker; decoration: IDecoration } | null = null;
+  private ghost: { rest: string; x: number; y: number; placed: Placed[] } | null = null;
   private timer = 0;
   private tabStreak = 0;
   private tabAt = 0;
@@ -66,8 +98,10 @@ export class GhostSuggest {
   clear() {
     window.clearTimeout(this.timer);
     if (!this.ghost) return;
-    this.ghost.decoration.dispose();
-    this.ghost.marker.dispose();
+    for (const p of this.ghost.placed) {
+      p.decoration.dispose();
+      p.marker.dispose();
+    }
     this.ghost = null;
   }
 
@@ -109,26 +143,58 @@ export class GhostSuggest {
     const current = this.ghost;
     if (current && current.rest === rest && current.x === x && current.y === y) return;
     this.clear();
-    const width = Math.min(rest.length, this.term.cols - x);
-    if (width <= 0) return;
-    const marker = this.term.registerMarker(0);
-    const decoration = marker && this.term.registerDecoration({ marker, x, width, layer: "top" });
-    if (!marker || !decoration) {
-      marker?.dispose();
-      return;
+    let blankBelow = 0;
+    while (
+      buf.cursorY + blankBelow + 1 < this.term.rows &&
+      buf.getLine(y + blankBelow + 1)?.translateToString(true) === ""
+    ) {
+      blankBelow++;
     }
-    decoration.onRender((el) => {
-      el.textContent = rest.slice(0, width);
-      el.style.color = this.style.color();
-      el.style.opacity = "0.4";
-      el.style.fontFamily = this.style.fontFamily;
-      el.style.fontSize = `${this.style.fontSize}px`;
-      el.style.lineHeight = el.style.height;
-      el.style.whiteSpace = "pre";
-      el.style.overflow = "hidden";
-      el.style.pointerEvents = "none";
-    });
-    this.ghost = { rest, x, y, marker, decoration };
+    const placed: Placed[] = [];
+    for (const seg of layoutGhost(rest, x, this.term.cols, blankBelow)) {
+      const marker = this.term.registerMarker(seg.row);
+      const decoration = marker && this.term.registerDecoration({ marker, x: seg.x, width: seg.text.length, layer: "top" });
+      if (!marker || !decoration) {
+        marker?.dispose();
+        break;
+      }
+      decoration.onRender((el) => this.paint(el, seg.text));
+      placed.push({ marker, decoration });
+    }
+    if (placed.length) this.ghost = { rest, x, y, placed };
+  }
+
+  /**
+   * One box per character, each exactly a cell wide: the font's own advance
+   * is not the grid's (xterm rounds cells to device pixels), and drawn as one
+   * run the text drifts off the grid and its end gets clipped.
+   */
+  private paint(el: HTMLElement, text: string) {
+    const cells = [...text];
+    const cell = (parseFloat(el.style.width) || el.clientWidth) / Math.max(1, text.length);
+    if (el.childElementCount !== cells.length) {
+      el.replaceChildren(
+        ...cells.map((ch) => {
+          const span = document.createElement("span");
+          span.textContent = ch;
+          return span;
+        }),
+      );
+    }
+    el.style.color = this.style.color();
+    el.style.opacity = "0.4";
+    el.style.fontFamily = this.style.fontFamily;
+    el.style.fontSize = `${this.style.fontSize}px`;
+    el.style.lineHeight = el.style.height;
+    el.style.whiteSpace = "pre";
+    el.style.display = "flex";
+    el.style.pointerEvents = "none";
+    for (const span of el.children as HTMLCollectionOf<HTMLElement>) {
+      span.style.flex = `0 0 ${cell}px`;
+      span.style.width = `${cell}px`;
+      span.style.textAlign = "center";
+      span.style.overflow = "visible";
+    }
   }
 
   private watchTab(data: string) {
