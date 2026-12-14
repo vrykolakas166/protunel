@@ -36,3 +36,6 @@ docker/it/keys/
 # Standalone crates build in place; spikes hold vendored clones and run data
 crates/*/target/
 spikes/
+
+# Local knowledge graph (graphify); rebuild with /graphify . --update
+graphify-out/
