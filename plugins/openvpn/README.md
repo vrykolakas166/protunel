@@ -64,7 +64,7 @@ The resulting binary is `build/openvpn-sidecar/protunel-vpn-openvpn` (placed at 
 
 ## Windows Support
 
-**Windows is not yet supported.** The overlapped named pipe packet channel (`--packet-handle <uint64-decimal>`, Section 2.4 of `docs/vpn-plugin-protocol.md`) is out of scope for this task. POSIX-specific code is isolated behind `#ifndef _WIN32` guards in `platform.hpp`, `control_channel.cpp`, `packet_channel.cpp`, and `main.cpp` so Windows overlapped named pipe I/O can be added without restructuring the control channel, profile builder, tun builder, or OpenVPN client layers.
+Version 0.2.0 runs on Windows x86-64. The sidecar receives packets over an overlapped named pipe passed as `--packet-handle <uint64-decimal>` and uses the same length-prefixed packet framing as Linux. The Windows workflow builds with MSVC, the static CRT (`x64-windows-static`), and static OpenSSL, then packages the sidecar with the profile parser.
 
 ## License
 

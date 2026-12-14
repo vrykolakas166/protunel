@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::net::IpAddr;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use protunel_plugin::PromptField;
 use serde::Serialize;
@@ -52,7 +52,6 @@ pub struct VpnCounters {
 #[derive(Clone, Default)]
 struct NetInfo {
     servers: Vec<IpAddr>,
-    domains: Vec<String>,
 }
 
 /// A plugin's question waiting for the person (`prompt`).
@@ -74,16 +73,11 @@ struct PendingPrompt {
     reply: oneshot::Sender<PromptReply>,
 }
 
-/// How long a looked-up name is reused, so rule matching and the dial that
-/// follows ask once.
-const DNS_CACHE_TTL: Duration = Duration::from_secs(60);
-
 #[derive(Default)]
 pub struct VpnState {
     running: Mutex<HashMap<Uuid, VpnHandle>>,
     net: Mutex<HashMap<Uuid, NetInfo>>,
     prompts: Mutex<HashMap<Uuid, PendingPrompt>>,
-    dns_cache: Mutex<HashMap<String, (IpAddr, Instant)>>,
     statuses: Mutex<HashMap<Uuid, VpnStatusEvent>>,
     counters: Mutex<HashMap<Uuid, Arc<VpnCounters>>>,
     next_generation: Mutex<u64>,
@@ -177,8 +171,8 @@ impl VpnState {
         self.statuses.lock().unwrap().remove(&id);
     }
 
-    fn set_net(&self, id: Uuid, servers: Vec<IpAddr>, domains: Vec<String>) {
-        self.net.lock().unwrap().insert(id, NetInfo { servers, domains });
+    fn set_net(&self, id: Uuid, servers: Vec<IpAddr>) {
+        self.net.lock().unwrap().insert(id, NetInfo { servers });
     }
 
     fn clear_net(&self, id: Uuid) {
@@ -211,45 +205,24 @@ impl VpnState {
         Ok(())
     }
 
-    /// Resolves `host` through VPN name servers: `prefer` first, then VPNs
-    /// whose search domains cover it, then every other connected VPN.
-    /// Manual servers saved on the VPN replace the pushed ones.
-    pub async fn resolve(&self, db: &crate::db::Db, host: &str, prefer: Option<Uuid>) -> Option<IpAddr> {
-        let key = host.trim_end_matches('.').to_ascii_lowercase();
-        if let Some((ip, at)) = self.dns_cache.lock().unwrap().get(&key) {
-            if at.elapsed() < DNS_CACHE_TTL {
-                return Some(*ip);
-            }
-        }
-        let net = self.net.lock().unwrap().clone();
-        let mut order: Vec<Uuid> = net.keys().copied().collect();
-        order.sort_by_key(|id| {
-            let covered = net.get(id).is_some_and(|n| dns::in_domains(&key, &n.domains));
-            (Some(*id) != prefer, !covered)
-        });
-        for id in order {
-            let Some(stack) = self.stack(id) else { continue };
-            let manual: Vec<IpAddr> = db
-                .get_vpn(id)
-                .ok()
-                .flatten()
-                .map(|v| v.dns_servers.iter().filter_map(|s| s.trim().parse().ok()).collect())
-                .unwrap_or_default();
-            let servers = if manual.is_empty() { net[&id].servers.clone() } else { manual };
-            if servers.is_empty() {
-                continue;
-            }
-            if let Some(ip) = dns::resolve(&stack, &servers, &key).await {
-                self.dns_cache.lock().unwrap().insert(key, (ip, Instant::now()));
-                return Some(ip);
-            }
-        }
-        None
+    /// Resolve a VPN-bound name only through that VPN's configured or pushed DNS.
+    pub async fn resolve_via(&self, db: &crate::db::Db, id: Uuid, host: &str) -> Option<IpAddr> {
+        let stack = self.stack(id)?;
+        let pushed = self.net.lock().unwrap().get(&id)?.servers.clone();
+        let vpn = db.get_vpn(id).ok()??;
+        let servers = dns_servers_for_vpn(&vpn.dns_servers, &pushed);
+        if servers.is_empty() { return None; }
+        dns::resolve(&stack, &servers, host.trim_end_matches('.')).await
     }
 
     fn running_stack_rx(&self, id: Uuid) -> Option<watch::Receiver<Option<NetStack>>> {
         self.running.lock().unwrap().get(&id).map(|h| h.stack.clone())
     }
+}
+
+fn dns_servers_for_vpn(configured: &[String], pushed: &[IpAddr]) -> Vec<IpAddr> {
+    if configured.is_empty() { pushed.to_vec() }
+    else { configured.iter().filter_map(|s| s.trim().parse().ok()).collect() }
 }
 
 pub(crate) fn emit_status(
@@ -341,7 +314,7 @@ pub async fn vpn_for(app: &AppHandle, host: &str, port: u16) -> Option<Uuid> {
 }
 
 /// Opens a TCP connection to `host:port` through VPN `id`, bringing it up
-/// first. A name is looked up by the VPN's name servers, then the OS.
+/// first. A name is looked up only by this VPN's name servers.
 pub async fn dial(
     app: &AppHandle,
     id: Uuid,
@@ -352,20 +325,17 @@ pub async fn dial(
     let stack = ensure_stack(app, &state.vpns, id).await?;
     let ip = match host.parse::<IpAddr>() {
         Ok(ip) => ip,
-        Err(_) => match state.vpns.resolve(&state.db, host, Some(id)).await {
-            Some(ip) => ip,
-            None => tokio::net::lookup_host((host, port))
-                .await
-                .ok()
-                .and_then(|mut a| a.find(|a| a.is_ipv4()))
-                .map(|a| a.ip())
-                .ok_or_else(|| format!("cannot resolve {host} for the VPN"))?,
-        },
+        Err(_) => require_vpn_ip(host, &state.db.get_vpn(id).ok().flatten().map(|v| v.name).unwrap_or_else(|| id.to_string()),
+            state.vpns.resolve_via(&state.db, id, host).await)?,
     };
     stack
         .connect_tcp(std::net::SocketAddr::new(ip, port), protunel_netstack::TcpOptions::default())
         .await
         .map_err(|e| format!("cannot reach {host}:{port} through the VPN: {e}"))
+}
+
+fn require_vpn_ip(host: &str, vpn_name: &str, answer: Option<IpAddr>) -> Result<IpAddr, String> {
+    answer.ok_or_else(|| format!("cannot resolve {host} through VPN {vpn_name}"))
 }
 
 pub async fn ensure_stack(app: &AppHandle, vpns: &VpnState, id: Uuid) -> Result<NetStack, String> {
@@ -405,6 +375,19 @@ pub async fn ensure_stack(app: &AppHandle, vpns: &VpnState, id: Uuid) -> Result<
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn vpn_dns_failure_is_explicit() {
+        assert_eq!(super::require_vpn_ip("host.example.com", "Work", None).unwrap_err(),
+            "cannot resolve host.example.com through VPN Work");
+    }
+
+    #[test]
+    fn configured_dns_replaces_pushed_dns_even_if_invalid() {
+        let pushed = ["192.0.2.53".parse().unwrap()];
+        assert_eq!(super::dns_servers_for_vpn(&[], &pushed), pushed);
+        assert_eq!(super::dns_servers_for_vpn(&["10.0.0.53".into()], &pushed), vec!["10.0.0.53".parse::<std::net::IpAddr>().unwrap()]);
+        assert!(super::dns_servers_for_vpn(&["invalid".into()], &pushed).is_empty());
+    }
     #[test]
     fn networks_from_addresses() {
         let got = super::networks_of(&["10.20.1.14/24".into(), "10.20.9.1/32".into(), "fd00::5/64".into()]);

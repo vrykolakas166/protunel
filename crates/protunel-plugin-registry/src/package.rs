@@ -28,6 +28,71 @@ const S_IFLNK: u32 = 0o120000;
 const S_IFREG: u32 = 0o100000;
 const S_IFDIR: u32 = 0o040000;
 
+/// Re-check an installed tree immediately before execution. Directory entries
+/// are walked rather than trusting paths from the checksum file.
+pub fn verify_installed_dir(dir: &Path, key: &str, id: &str, version: &str) -> Result<Manifest, RegistryError> {
+    if fs::symlink_metadata(dir)?.file_type().is_symlink() { return Err(RegistryError::Symlink(dir.display().to_string())); }
+    if let Some(parent) = dir.parent() {
+        if fs::symlink_metadata(parent)?.file_type().is_symlink() { return Err(RegistryError::Symlink(parent.display().to_string())); }
+    }
+    let sums = fs::read(dir.join(SHA256SUMS_PATH))?;
+    let sig = fs::read_to_string(dir.join(SHA256SUMS_SIG_PATH))?;
+    verify_minisign(&sums, &sig, key)?;
+    verify_installed_files(dir, &sums, id, version)
+}
+
+fn verify_installed_files(dir: &Path, sums: &[u8], id: &str, version: &str) -> Result<Manifest, RegistryError> {
+    let listed = parse_sha256sums(std::str::from_utf8(&sums)
+        .map_err(|_| RegistryError::Malformed("SHA256SUMS is not UTF-8".into()))?)?;
+    let mut seen = BTreeSet::new();
+    let mut pending = vec![(dir.to_path_buf(), String::new())];
+    while let Some((folder, prefix)) = pending.pop() {
+        for entry in fs::read_dir(folder)? {
+            let entry = entry?;
+            let name = entry.file_name().into_string().map_err(|_| RegistryError::Malformed("non-UTF-8 plugin path".into()))?;
+            let rel = format!("{prefix}{name}");
+            let kind = entry.file_type()?;
+            if kind.is_symlink() { return Err(RegistryError::Malformed(format!("symlink in plugin: {rel}"))); }
+            if kind.is_dir() { pending.push((entry.path(), format!("{rel}/"))); continue; }
+            if !kind.is_file() { return Err(RegistryError::Malformed(format!("non-regular plugin file: {rel}"))); }
+            if rel == SHA256SUMS_PATH || rel == SHA256SUMS_SIG_PATH { continue; }
+            let expected = listed.get(&rel).ok_or_else(|| RegistryError::Malformed(format!("unlisted plugin file: {rel}")))?;
+            let actual = sha256_hex(&fs::read(entry.path())?);
+            if &actual != expected { return Err(RegistryError::HashMismatch { subject: rel, expected: expected.clone(), actual }); }
+            seen.insert(rel);
+        }
+    }
+    if seen.len() != listed.len() { return Err(RegistryError::Malformed("listed plugin file is missing".into())); }
+    let manifest: Manifest = serde_json::from_slice(&fs::read(dir.join(MANIFEST_PATH))?)
+        .map_err(|e| RegistryError::Malformed(format!("invalid plugin.json: {e}")))?;
+    if manifest.id != id || manifest.version != version {
+        return Err(RegistryError::Malformed("installed plugin identity changed".into()));
+    }
+    Ok(manifest)
+}
+
+#[cfg(test)]
+mod installed_tests {
+    use super::*;
+
+    #[test]
+    fn installed_files_reject_tampering_and_unlisted_files() {
+        let root = std::env::temp_dir().join(format!("pt-verify-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let manifest = br#"{"manifestVersion":1,"id":"demo","name":"Demo","version":"0.2.0","description":"d","author":"a","license":"MIT","protocol":{"min":1,"max":1},"executables":{"linux-x86_64":"bin/demo"},"features":[]}"#;
+        fs::write(root.join("plugin.json"), manifest).unwrap();
+        let sums = format!("{}  plugin.json", sha256_hex(manifest));
+        assert!(verify_installed_files(&root, sums.as_bytes(), "demo", "0.2.0").is_ok());
+        fs::write(root.join("extra"), b"x").unwrap();
+        assert!(verify_installed_files(&root, sums.as_bytes(), "demo", "0.2.0").is_err());
+        fs::remove_file(root.join("extra")).unwrap();
+        fs::write(root.join("plugin.json"), b"changed").unwrap();
+        assert!(verify_installed_files(&root, sums.as_bytes(), "demo", "0.2.0").is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
 /// A `.ptplugin` package whose outer hash, size, zip safety, publisher
 /// signature, `SHA256SUMS`, and `plugin.json` manifest have all been verified.
 #[derive(Debug, Clone)]

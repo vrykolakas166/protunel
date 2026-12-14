@@ -6,7 +6,7 @@ use minisign::KeyPair;
 use protunel_plugin::{Feature, ImportSpec, Manifest, ManifestExecutables, ProtocolRange};
 use protunel_plugin_registry::{
     check_listed_manifest, check_pin, install, is_revoked, public_key_id, select_version, sha256_hex, verify_index,
-    verify_package, Badge, Index, MemoryPinStore, PackageRef, PinDecision, PluginEntry, Publisher,
+    verify_package, verify_installed_dir, Badge, Index, MemoryPinStore, PackageRef, PinDecision, PluginEntry, Publisher,
     RegistryError, Revoked, VersionEntry, verify_index_at,
 };
 use zip::write::SimpleFileOptions;
@@ -413,6 +413,9 @@ fn verify_good_package_and_install_atomically() {
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     assert_eq!(entries, vec!["0.1.0".to_string()]);
+    assert!(verify_installed_dir(&installed_dir, &pub_kp.pk.to_base64(), "openvpn", "0.1.0").is_ok());
+    fs::write(installed_dir.join("bin/protunel-vpn-openvpn"), b"tampered").unwrap();
+    assert!(verify_installed_dir(&installed_dir, &pub_kp.pk.to_base64(), "openvpn", "0.1.0").is_err());
 }
 
 #[test]

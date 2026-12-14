@@ -8,6 +8,12 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ## [Unreleased]
 
+### Fixes
+- Block as the default router action now also blocks addresses on a VPN’s own network when no rule matches.
+- Names sent through a VPN now use only that VPN’s name servers. If lookup fails, the connection stops instead of using your computer’s DNS.
+- VPN network rules now check names with that VPN’s name servers, so an unrelated public DNS answer cannot bypass the rule.
+- Revoked or changed VPN plugins are stopped before they run, with a reason shown in the app.
+
 ## [0.14.0] - 2026-12-14
 
 ### Highlights

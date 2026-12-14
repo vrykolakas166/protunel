@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { vpnErrorMessage } from "../vpnError";
 import { useTranslation } from "react-i18next";
 import { connectVpn, deleteVpn, importVpnProfile, renameVpn } from "../api";
 import { openMenu } from "../contextMenu";
@@ -54,7 +55,7 @@ export function VpnSection({ vpns, statuses, onError, onDisconnect }: Props) {
             ? t("needsDetails")
             : status === "connected"
               ? st?.addresses.join(", ")
-              : (st?.message ?? null);
+              : vpnErrorMessage(st?.message, t);
           return (
             <li
               key={vpn.id}

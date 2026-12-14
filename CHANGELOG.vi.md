@@ -8,6 +8,12 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ## [Unreleased]
 
+### Fixes
+- Hành động mặc định Chặn giờ cũng chặn địa chỉ trong mạng của VPN khi không có quy tắc nào khớp.
+- Tên miền đi qua VPN giờ chỉ dùng máy chủ DNS của VPN đó. Nếu tra cứu thất bại, kết nối dừng thay vì dùng DNS của máy tính.
+- Quy tắc mạng VPN giờ tra cứu tên bằng DNS của VPN đó, để kết quả DNS công khai không bỏ qua quy tắc.
+- Plugin VPN bị thu hồi hoặc bị thay đổi sẽ không chạy; ứng dụng hiển thị lý do.
+
 ## [0.14.0] - 2026-12-14
 
 ### Nổi bật

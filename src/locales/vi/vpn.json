@@ -48,7 +48,9 @@
     "loading": "Đang đọc thư viện plugin…",
     "libraryError": "Không đọc được thư viện plugin: {{error}}",
     "empty": "Chưa có plugin nào.",
-    "installedOk": "Đã cài {{name}} {{version}}."
+    "installedOk": "Đã cài {{name}} {{version}}.",
+    "revokedError": "Plugin {{name}} {{version}} đã bị thu hồi: {{reason}}",
+    "integrityError": "Plugin {{name}} không vượt qua kiểm tra tệp: {{reason}}"
   },
   "settings": {
     "title": "{{name}}: cài đặt",
@@ -62,7 +64,7 @@
     "secretKept": "Đã lưu: để trống để giữ nguyên",
     "clear": "Xóa",
     "dns": "Máy chủ DNS (không bắt buộc)",
-    "dnsHelp": "Dùng cho tên nội bộ. Để trống: dùng DNS mà máy chủ VPN gửi, không có thì dùng DNS của máy.",
+    "dnsHelp": "Dùng cho tên nội bộ. Để trống: dùng DNS mà máy chủ VPN gửi. Nếu không có, việc tra cứu tên qua VPN này sẽ thất bại.",
     "cancel": "Hủy",
     "save": "Lưu"
   },

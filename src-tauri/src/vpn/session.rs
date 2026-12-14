@@ -135,6 +135,9 @@ async fn run_once(
     let Some(plugin) = plugins::installed(&state.plugins_dir).remove(&vpn.plugin_id) else {
         return RunEnd::Fatal(format!("plugin \"{}\" is not installed", vpn.plugin_id));
     };
+    if let Err(e) = plugin.verify_before_run(&state.plugin_book) {
+        return RunEnd::Fatal(e);
+    }
     let executable = match plugin.executable() {
         Ok(p) => p,
         Err(e) => return RunEnd::Fatal(e),
@@ -314,7 +317,7 @@ async fn run_once(
                             log::warn!("vpn {id}: cannot record its networks: {e}");
                         }
                         let servers = net.dns_servers.iter().filter_map(|s| s.parse().ok()).collect();
-                        state.vpns.set_net(id, servers, net.dns_domains.clone());
+                        state.vpns.set_net(id, servers);
                         network = Some(net);
                     }
                     PluginToHost::State(s) => match s.phase {

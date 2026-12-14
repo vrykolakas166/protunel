@@ -443,7 +443,7 @@ async fn pick_and_parse(
             path.into_path().map_err(|e| format!("unusable path: {e}"))?
         }
     };
-    let parsed = match plugins::parse_profile(&plugin, &path).await? {
+    let parsed = match plugins::parse_profile(&plugin, &path, &state.plugin_book).await? {
         ParseResult::Success(ok) => ok,
         ParseResult::Failure(fail) => return Err(fail.error.message),
     };
@@ -612,7 +612,7 @@ async fn replace_profile(
     for rule_id in &plan.remove {
         state.db.delete_router_rule(*rule_id).map_err(|e| e.to_string())?;
     }
-    let added_routes = add_route_rules(&state, id, &plan.add)?;
+    let added_routes = add_route_rules(state, id, &plan.add)?;
     let mut tracked = plan.keep;
     tracked.extend(added_routes.iter().cloned());
     set_profile_routes(&mut config, &tracked);

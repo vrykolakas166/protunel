@@ -20,6 +20,6 @@ pub use crate::index::{
     Revoked, VersionEntry, INDEX_FORMAT_VERSION, KNOWN_PLATFORMS,
 };
 pub use crate::package::{
-    check_listed_manifest, install, verify_package, VerifiedPackage, MAX_PACKAGE_FILES, MAX_UNPACKED_SIZE,
+    check_listed_manifest, install, verify_package, verify_installed_dir, VerifiedPackage, MAX_PACKAGE_FILES, MAX_UNPACKED_SIZE,
 };
 pub use crate::pin::{check_pin, MemoryPinStore, PinDecision, PinStore};

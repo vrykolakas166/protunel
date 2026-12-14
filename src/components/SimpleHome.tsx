@@ -1,3 +1,4 @@
+import { vpnErrorMessage } from "../vpnError";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deleteVpn, getRouterConfig, listRouterRules, renameVpn, setNetworkAccess, setSimpleVpn } from "../api";
@@ -191,13 +192,13 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImp
               const detail = !v.ready ? tv("needsDetails")
                 : status === "connected" ? tv("status.connected", { addresses: vpnStatuses[v.id]?.addresses.join(", ") || "" })
                 : status === "connecting" || status === "reconnecting" ? tv("status.connecting")
-                : status === "error" ? t("problem.other") : tv("status.off");
+                : status === "error" ? (vpnErrorMessage(vpnStatuses[v.id]?.message, tv) ?? t("problem.other")) : tv("status.off");
               return (
                 <li key={v.id} className="flex items-center gap-2.5 px-3 py-2.5" onContextMenu={(e) => openMenu(e, vpnMenu(v))}>
                   <span className={`h-2 w-2 shrink-0 rounded-full ${!v.ready || status === "error" ? "bg-coral" : DOT[status]}`} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm text-text">{v.name}</p>
-                    <p title={vpnStatuses[v.id]?.message ?? undefined} className={`truncate text-[11px] ${!v.ready || status === "error" ? "text-coral" : "text-muted"}`}>{detail}</p>
+                    <p title={vpnErrorMessage(vpnStatuses[v.id]?.message, tv) ?? undefined} className={`truncate text-[11px] ${!v.ready || status === "error" ? "text-coral" : "text-muted"}`}>{detail}</p>
                   </div>
                   {!v.ready && (
                     <button onClick={() => setEditingVpn(v)} className="shrink-0 rounded-lg bg-accent px-2.5 py-1 text-xs font-medium text-on-accent hover:bg-accent-hover">
