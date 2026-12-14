@@ -8,6 +8,10 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ## [Unreleased]
 
+### Sửa lỗi
+
+- Gợi ý lệnh mờ trong terminal không còn bị cắt mất: gợi ý dài tiếp tục ở dòng dưới, gợi ý vẫn không đủ chỗ kết thúc bằng "…".
+
 ## [0.14.2] - 2026-12-14
 
 ### Cải thiện

@@ -8,6 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ## [Unreleased]
 
+### Fixes
+
+- The dimmed command suggestion in the terminal is no longer cut off: a long one continues on the next line, and one that still does not fit ends in "…".
+
 ## [0.14.2] - 2026-12-14
 
 ### Improvements
