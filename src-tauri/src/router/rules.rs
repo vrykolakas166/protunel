@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::net::IpAddr;
 use std::str::FromStr;
 
@@ -251,12 +252,10 @@ fn wildcard_to_regex(pattern: &str) -> String {
 /// Walks the compiled rules in order and returns the first enabled match, or the
 /// router's default action if nothing matches.
 ///
-/// A CIDR rule tested against a hostname needs an address. When
-/// `resolve_for_ip_rules` is on, the hostname is resolved locally *once* and the
-/// result reused for every later CIDR rule in the same connection; when it is
-/// off, CIDR rules simply never match hostname targets.
-/// `fallback` resolves a name the OS resolver does not know (a VPN's own name
-/// servers); it runs at most once, only after the OS lookup came back empty.
+/// A CIDR rule tested against a hostname needs an address. With
+/// `resolve_for_ip_rules` on, VPN CIDR rules use their own VPN's DNS once per
+/// VPN per connection; other CIDR rules use the OS resolver once. With it off,
+/// CIDR rules never match hostname targets. The dial still carries the name.
 pub async fn match_target<F, Fut>(
     rules: &[CompiledRule],
     target: &Target,
@@ -264,13 +263,28 @@ pub async fn match_target<F, Fut>(
     default_tunnel_id: Option<Uuid>,
     resolve_for_ip_rules: bool,
     tunnels_allowed: bool,
-    fallback: F,
+    vpn_resolve: F,
 ) -> MatchOutcome
 where
-    F: FnOnce(String) -> Fut,
+    F: Fn(String, Uuid) -> Fut,
     Fut: std::future::Future<Output = Option<IpAddr>>,
 {
-    let mut fallback = Some(fallback);
+    match_target_with_resolvers(rules, target, default_action, default_tunnel_id,
+        resolve_for_ip_rules, tunnels_allowed, |host, port| async move { resolve_first(&host, port).await }, vpn_resolve).await
+}
+
+#[expect(clippy::too_many_arguments, reason = "matcher inputs are explicit for resolver injection")]
+pub async fn match_target_with_resolvers<O, OF, V, VF>(
+    rules: &[CompiledRule], target: &Target, default_action: RuleAction,
+    default_tunnel_id: Option<Uuid>, resolve_for_ip_rules: bool, tunnels_allowed: bool,
+    os_resolve: O, vpn_resolve: V,
+) -> MatchOutcome
+where
+    O: Fn(String, u16) -> OF,
+    OF: std::future::Future<Output = Option<IpAddr>>,
+    V: Fn(String, Uuid) -> VF,
+    VF: std::future::Future<Output = Option<IpAddr>>,
+{
     let host_text = target.host_text();
     let port = target.port();
     // `None` = not looked up yet, `Some(None)` = looked up and got nothing.
@@ -278,6 +292,7 @@ where
         Target::Ip(ip, _) => Some(Some(*ip)),
         Target::Domain(..) => None,
     };
+    let mut vpn_resolved: HashMap<Uuid, Option<IpAddr>> = HashMap::new();
 
     for compiled in rules {
         if !compiled.rule.enabled || (!tunnels_allowed && compiled.rule.action == RuleAction::Tunnel) {
@@ -293,22 +308,21 @@ where
             Matcher::All => true,
             Matcher::Host(re) => re.is_match(&host_text),
             Matcher::Cidr(net) => {
-                if resolved.is_none() {
-                    resolved = Some(if resolve_for_ip_rules {
-                        match resolve_first(&host_text, port).await {
-                            Some(ip) => Some(ip),
-                            None => match fallback.take() {
-                                Some(f) => f(host_text.to_string()).await,
-                                None => None,
-                            },
-                        }
+                let ip = if let Target::Ip(ip, _) = target { Some(*ip) }
+                    else if !resolve_for_ip_rules { None }
+                    else if compiled.rule.action == RuleAction::Vpn {
+                        if let Some(id) = compiled.rule.target_vpn_id {
+                            if let std::collections::hash_map::Entry::Vacant(entry) = vpn_resolved.entry(id) {
+                                let answer = vpn_resolve(host_text.clone(), id).await;
+                                entry.insert(answer);
+                            }
+                            vpn_resolved[&id]
+                        } else { None }
                     } else {
-                        None
-                    });
-                }
-                resolved
-                    .flatten()
-                    .is_some_and(|ip| net.contains(&ip))
+                        if resolved.is_none() { resolved = Some(os_resolve(host_text.clone(), port).await); }
+                        resolved.flatten()
+                    };
+                ip.is_some_and(|ip| net.contains(&ip))
             }
         };
 
@@ -360,7 +374,7 @@ mod tests {
         let (compiled, errors) = compile_all(rules);
         assert!(errors.is_empty(), "{errors:?}");
         // Resolution off keeps the test hermetic — no DNS from the test suite.
-        match_target(&compiled, &target, RuleAction::Direct, None, false, true, |_| async { None })
+        match_target(&compiled, &target, RuleAction::Direct, None, false, true, |_, _| async { None })
             .await
             .action
     }
@@ -372,14 +386,14 @@ mod tests {
         let (compiled, errors) = compile_all(vec![tunnel, vpn]);
         assert!(errors.is_empty());
         let target = Target::Domain("intranet.example".into(), 443);
-        let scoped = match_target(&compiled, &target, RuleAction::Tunnel, Some(Uuid::new_v4()), false, false, |_| async { None }).await;
+        let scoped = match_target(&compiled, &target, RuleAction::Tunnel, Some(Uuid::new_v4()), false, false, |_, _| async { None }).await;
         assert_eq!(scoped.action, RuleAction::Vpn);
         assert_eq!(scoped.rule_id, Some(compiled[1].rule.id));
         let (only_tunnel, _) = compile_all(vec![compiled[0].rule.clone()]);
-        let fallback = match_target(&only_tunnel, &target, RuleAction::Tunnel, Some(Uuid::new_v4()), false, false, |_| async { None }).await;
+        let fallback = match_target(&only_tunnel, &target, RuleAction::Tunnel, Some(Uuid::new_v4()), false, false, |_, _| async { None }).await;
         assert_eq!(fallback.action, RuleAction::Direct);
         assert!(fallback.target_tunnel_id.is_none());
-        let normal = match_target(&only_tunnel, &target, RuleAction::Direct, None, false, true, |_| async { None }).await;
+        let normal = match_target(&only_tunnel, &target, RuleAction::Direct, None, false, true, |_, _| async { None }).await;
         assert_eq!(normal.action, RuleAction::Tunnel);
     }
 
@@ -468,6 +482,34 @@ mod tests {
             action_for(vec![r], Target::Domain("example.com".into(), 443)).await,
             RuleAction::Direct
         );
+    }
+
+    #[tokio::test]
+    async fn vpn_cidr_uses_its_own_dns_once_before_os_answer() {
+        let id = Uuid::new_v4();
+        let mut first = rule(RuleKind::IpCidr, "10.2.0.0/16", RuleAction::Vpn);
+        first.target_vpn_id = Some(id);
+        let mut second = rule(RuleKind::IpCidr, "10.1.0.0/16", RuleAction::Vpn);
+        second.target_vpn_id = Some(id);
+        second.position = 1;
+        let (compiled, _) = compile_all(vec![first, second]);
+        let lookups = std::sync::atomic::AtomicUsize::new(0);
+        let outcome = match_target_with_resolvers(&compiled, &Target::Domain("host.example.com".into(), 443),
+            RuleAction::Direct, None, true, true,
+            |_, _| async { panic!("OS DNS must not run for VPN CIDR") },
+            |_, requested| { assert_eq!(requested, id); lookups.fetch_add(1, std::sync::atomic::Ordering::SeqCst); async { Some("10.1.2.3".parse().unwrap()) } }).await;
+        assert_eq!(outcome.action, RuleAction::Vpn);
+        assert_eq!(lookups.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn non_vpn_cidr_uses_os_resolver() {
+        let (compiled, _) = compile_all(vec![rule(RuleKind::IpCidr, "192.0.2.0/24", RuleAction::Block)]);
+        let outcome = match_target_with_resolvers(&compiled, &Target::Domain("host.example.com".into(), 443),
+            RuleAction::Direct, None, true, true,
+            |_, _| async { Some("192.0.2.7".parse().unwrap()) },
+            |_, _| async { panic!("VPN DNS must not run for non-VPN CIDR") }).await;
+        assert_eq!(outcome.action, RuleAction::Block);
     }
 
     #[test]

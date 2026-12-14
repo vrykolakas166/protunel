@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use protunel_plugin::{Manifest, ParseResult};
 use protunel_plugin_registry::{
-    check_listed_manifest, check_pin, install, is_revoked, select_version, verify_index, verify_package, Badge, PinStore,
+    check_listed_manifest, check_pin, install, is_revoked, select_version, verify_index, verify_package, verify_installed_dir, Badge, PinStore, Revoked,
 };
 use serde::{Deserialize, Serialize};
 
@@ -60,6 +60,8 @@ pub struct PluginBook {
     pub pins: BTreeMap<String, String>,
     #[serde(default)]
     pub last_index: Option<String>,
+    #[serde(default)]
+    pub revoked: Vec<Revoked>,
 }
 
 pub type PluginBookStore = JsonStore<PluginBook>;
@@ -83,6 +85,18 @@ pub struct Installed {
 }
 
 impl Installed {
+    pub fn verify_before_run(&self, book: &PluginBookStore) -> Result<(), String> {
+        if self.dev { return Ok(()); }
+        let snapshot = book.get();
+        if let Some(revoked) = snapshot.revoked.iter().find(|r| r.id == self.manifest.id && r.version == self.manifest.version) {
+            return Err(format!("plugin {} {} was revoked: {}", self.manifest.name, self.manifest.version, revoked.reason));
+        }
+        let key = snapshot.pins.get(&self.manifest.id)
+            .ok_or_else(|| format!("plugin {} has no pinned publisher key", self.manifest.name))?;
+        verify_installed_dir(&self.dir, key, &self.manifest.id, &self.manifest.version)
+            .map_err(|e| format!("plugin {} failed its installed-file check: {e}", self.manifest.name))?;
+        Ok(())
+    }
     pub fn executable(&self) -> Result<PathBuf, String> {
         let rel = self
             .manifest
@@ -231,12 +245,20 @@ pub async fn fetch_index(book: &PluginBookStore) -> Result<protunel_plugin_regis
     let body = fetch(&client, OFFICIAL_INDEX_URL, MAX_INDEX_BYTES).await?;
     let sig = fetch(&client, &format!("{OFFICIAL_INDEX_URL}.minisig"), 64 * 1024).await?;
     let sig = String::from_utf8(sig).map_err(|_| "the library signature is not text".to_string())?;
-    let last = book.get().last_index;
-    let index = verify_index(&body, &sig, OFFICIAL_REGISTRY_KEY, last.as_deref())
+    let index = verify_index(&body, &sig, OFFICIAL_REGISTRY_KEY, None)
         .map_err(|e| format!("the plugin library failed its check: {e}"))?;
-    let generated = index.generated_at.clone();
-    book.modify_or_log(|b| b.last_index = Some(generated));
+    book.try_modify(|current| advance_index_book(current, &index))?;
     Ok(index)
+}
+
+fn advance_index_book(current: &PluginBook, index: &protunel_plugin_registry::Index) -> Result<PluginBook, String> {
+    if current.last_index.as_ref().is_some_and(|last| index.generated_at < *last) {
+        return Err(format!("the plugin library index is older than the stored index ({})", index.generated_at));
+    }
+    let mut next = current.clone();
+    next.last_index = Some(index.generated_at.clone());
+    next.revoked = index.revoked.clone();
+    Ok(next)
 }
 
 fn host_protocol() -> std::ops::RangeInclusive<u32> {
@@ -368,7 +390,8 @@ pub fn uninstall(plugins_dir: &Path, id: &str) -> Result<(), String> {
 }
 
 /// Runs the plugin's parser on a profile chosen by the user.
-pub async fn parse_profile(plugin: &Installed, profile: &Path) -> Result<ParseResult, String> {
+pub async fn parse_profile(plugin: &Installed, profile: &Path, book: &PluginBookStore) -> Result<ParseResult, String> {
+    plugin.verify_before_run(book)?;
     let parser = plugin
         .parser()
         .or_else(|| plugin.executable().ok())
@@ -411,5 +434,53 @@ mod tests {
         assert!(installed(&root).is_empty());
         assert!(uninstall(&root, "../x").is_err());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn revoked_plugin_is_refused_before_file_or_process_access() {
+        let root = std::env::temp_dir().join(format!("pt-revoked-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let book = PluginBookStore::load(root.join("plugins.json"));
+        book.modify(|b| b.revoked.push(Revoked { id: "demo".into(), version: "0.2.0".into(), reason: "withdrawn".into() })).unwrap();
+        let manifest: Manifest = serde_json::from_value(serde_json::json!({
+            "manifestVersion": 1, "id": "demo", "name": "Demo", "version": "0.2.0",
+            "description": "d", "author": "a", "license": "MIT",
+            "protocol": {"min": 1, "max": 1},
+            "executables": {"linux-x86_64": "bin/demo"}, "features": []
+        })).unwrap();
+        let plugin = Installed { dir: root.join("missing"), manifest, dev: false };
+        assert!(plugin.verify_before_run(&book).unwrap_err().contains("was revoked"));
+        let dev = Installed { dev: true, ..plugin };
+        assert!(dev.verify_before_run(&book).is_ok());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn unsigned_installed_plugin_fails_closed() {
+        let root = std::env::temp_dir().join(format!("pt-unsigned-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let book = PluginBookStore::load(root.join("plugins.json"));
+        let manifest: Manifest = serde_json::from_value(serde_json::json!({
+            "manifestVersion": 1, "id": "demo", "name": "Demo", "version": "0.2.0",
+            "description": "d", "author": "a", "license": "MIT",
+            "protocol": {"min": 1, "max": 1},
+            "executables": {"linux-x86_64": "bin/demo"}, "features": []
+        })).unwrap();
+        let plugin = Installed { dir: root.clone(), manifest, dev: false };
+        assert!(plugin.verify_before_run(&book).unwrap_err().contains("no pinned publisher key"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn index_floor_cannot_move_backwards_and_revocations_follow_new_index() {
+        let mut index = protunel_plugin_registry::Index {
+            format: 1, generated_at: "2026-12-14T02:00:00Z".into(),
+            expires: "2026-12-15T02:00:00Z".into(), plugins: vec![],
+            revoked: vec![Revoked { id: "demo".into(), version: "0.2.0".into(), reason: "withdrawn".into() }],
+        };
+        let newer = advance_index_book(&PluginBook::default(), &index).unwrap();
+        assert_eq!(newer.revoked.len(), 1);
+        index.generated_at = "2026-12-14T01:00:00Z".into();
+        assert!(advance_index_book(&newer, &index).is_err());
     }
 }

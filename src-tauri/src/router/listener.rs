@@ -267,7 +267,7 @@ async fn serve_via_tunnel(
 
 /// Dials through a VPN plugin's userspace network stack, connecting the VPN on
 /// demand. The stack only carries IP packets, so a hostname is resolved here:
-/// by the VPN's name servers (through the VPN), else by the OS.
+/// by that VPN's name servers (through the VPN).
 async fn serve_via_vpn(
     app: &AppHandle,
     state: &AppState,
@@ -284,19 +284,13 @@ async fn serve_via_vpn(
     };
     let addr = match target {
         TargetAddr::Ip(addr) => Some(*addr),
-        // The VPN's own name servers first: an internal name may also exist,
-        // differently, in public DNS. Then the OS resolver.
-        TargetAddr::Domain(host, port) => match state.vpns.resolve(&state.db, host, Some(vpn_id)).await {
-            Some(ip) => Some(std::net::SocketAddr::new(ip, *port)),
-            None => tokio::net::lookup_host((host.as_str(), *port))
-                .await
-                .ok()
-                .and_then(|mut addrs| addrs.find(|a| a.is_ipv4())),
-        },
+        TargetAddr::Domain(host, port) => state.vpns.resolve_via(&state.db, vpn_id, host).await
+            .map(|ip| std::net::SocketAddr::new(ip, *port)),
     };
     let Some(addr) = addr else {
         proto.reply_error(&ReplyError::HostUnreachable).await?;
-        return Err(anyhow::anyhow!("cannot resolve the name for the VPN"));
+        let host = match target { TargetAddr::Domain(host, _) => host.as_str(), TargetAddr::Ip(_) => unreachable!() };
+        return Err(anyhow::anyhow!("cannot resolve {} through VPN {}", host, state.db.get_vpn(vpn_id).ok().flatten().map(|v| v.name).unwrap_or_else(|| vpn_id.to_string())));
     };
     let remote = match stack.connect_tcp(addr, protunel_netstack::TcpOptions::default()).await {
         Ok(remote) => remote,

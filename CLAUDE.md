@@ -267,10 +267,13 @@ compiled snapshot and the live listener stay in step with the database.
 **DNS**: neither `ssh/socks.rs` nor the router calls `resolve_dns()`. Hostnames go
 to the SSH server unresolved, which is what makes internal-only names work.
 The one exception is the router's rule matcher (`rules.rs` `match_target`): when
-`resolve_for_ip_rules` is on (default) and an IP/CIDR rule is reached, the
-hostname is resolved locally once per connection (`resolve_first`) only to test
-that rule; the connection still carries the name. With it off, CIDR rules never
-match hostname targets. Never use the local result as the connect target.
+`resolve_for_ip_rules` is on (default) and an IP/CIDR rule is reached, a VPN
+CIDR rule resolves the hostname through that rule's VPN DNS (once per VPN per
+connection); other CIDR rules use the OS resolver once per connection. The
+connection still carries the name. With it off, CIDR rules never match hostname
+targets. Never use the matcher's result as the connect target. A VPN-bound dial
+resolves names only through that VPN's configured or pushed DNS and fails when
+those servers cannot resolve the name.
 
 ### Terminal (`src-tauri/src/ssh/terminal.rs`, `src/terminal/`)
 

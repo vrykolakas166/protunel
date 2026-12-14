@@ -10,9 +10,6 @@
 //! The VPN id is bound into the ciphertext as associated data, so a row copied
 //! onto another VPN's id fails to open instead of handing over its secrets.
 
-// Wired into the app by the VPN integration (W8); only tests call it so far.
-#![allow(dead_code)]
-
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Mutex;
@@ -56,14 +53,6 @@ impl VpnSecrets {
         if let Some(mut old) = self.0.insert(name.into(), value.into()) {
             old.zeroize();
         }
-    }
-
-    pub fn names(&self) -> impl Iterator<Item = &str> {
-        self.0.keys().map(String::as_str)
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
     }
 
     pub fn as_map(&self) -> &BTreeMap<String, String> {

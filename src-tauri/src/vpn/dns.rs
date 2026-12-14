@@ -95,15 +95,6 @@ pub async fn resolve(stack: &NetStack, servers: &[IpAddr], name: &str) -> Option
     None
 }
 
-/// Whether `host` falls under one of a VPN's search domains.
-pub fn in_domains(host: &str, domains: &[String]) -> bool {
-    let host = host.trim_end_matches('.').to_ascii_lowercase();
-    domains.iter().any(|d| {
-        let d = d.trim_start_matches('.').trim_end_matches('.').to_ascii_lowercase();
-        !d.is_empty() && (host == d || host.ends_with(&format!(".{d}")))
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -139,11 +130,4 @@ mod tests {
         assert_eq!(parse_reply(9, &q), None);
     }
 
-    #[test]
-    fn domain_suffix() {
-        let d = vec!["corp.example".to_string()];
-        assert!(in_domains("a.corp.example", &d));
-        assert!(in_domains("CORP.example.", &d));
-        assert!(!in_domains("xcorp.example", &d));
-    }
 }

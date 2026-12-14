@@ -129,13 +129,13 @@ impl RouterState {
             config.default_tunnel_id,
             config.resolve_for_ip_rules,
             self.tunnels_allowed.load(Ordering::Acquire),
-            |host| async move { vpns.resolve(db, &host, None).await },
+            |host, id| async move { vpns.resolve_via(db, id, &host).await },
         )
         .await;
         // No rule matched: an address on a VPN's own network (the one its
         // server put it on) can only be reached through that VPN.
         if let (None, rules::Target::Ip(ip, _)) = (outcome.rule_id, target) {
-            if let Some(vpn_id) = crate::vpn::own_network_vpn(db, *ip) {
+            if let Some(vpn_id) = own_network_override(config.default_action, || crate::vpn::own_network_vpn(db, *ip)) {
                 return MatchOutcome {
                     rule_id: None,
                     action: RuleAction::Vpn,
@@ -181,6 +181,22 @@ impl RouterState {
 
     fn set_running(&self, running: RunningRouter) {
         *self.running.lock().unwrap() = Some(running);
+    }
+}
+
+fn own_network_override(default_action: RuleAction, find: impl FnOnce() -> Option<Uuid>) -> Option<Uuid> {
+    (default_action != RuleAction::Block).then(find).flatten()
+}
+
+#[cfg(test)]
+mod own_network_tests {
+    use super::*;
+
+    #[test]
+    fn block_default_wins_over_vpn_own_network() {
+        let id = Uuid::new_v4();
+        assert_eq!(own_network_override(RuleAction::Block, || Some(id)), None);
+        assert_eq!(own_network_override(RuleAction::Direct, || Some(id)), Some(id));
     }
 }
 

@@ -48,7 +48,9 @@
     "loading": "Reading the plugin library…",
     "libraryError": "The plugin library could not be read: {{error}}",
     "empty": "No plugins available.",
-    "installedOk": "{{name}} {{version}} is installed."
+    "installedOk": "{{name}} {{version}} is installed.",
+    "revokedError": "Plugin {{name}} {{version}} was revoked: {{reason}}",
+    "integrityError": "Plugin {{name}} failed its file check: {{reason}}"
   },
   "settings": {
     "title": "{{name}}: settings",
@@ -62,7 +64,7 @@
     "secretKept": "Saved: leave empty to keep it",
     "clear": "Clear",
     "dns": "Name servers (optional)",
-    "dnsHelp": "For internal names. Empty: the ones the VPN server sends, else your computer's.",
+    "dnsHelp": "For internal names. Empty: use the name servers sent by the VPN server. If none are available, lookups through this VPN fail.",
     "cancel": "Cancel",
     "save": "Save"
   },

@@ -39,7 +39,7 @@ jobs:
       artifact_name: ${{ steps.pack.outputs.artifact_name }}
       package_filename: ${{ steps.pack.outputs.package_filename }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: resolve and verify plugin version
         id: version
@@ -91,10 +91,10 @@ jobs:
             minisign
 
       - name: install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: |
             crates/protunel-ovpn-parse
@@ -102,7 +102,7 @@ jobs:
 
       - name: cache CMake FetchContent downloads
         id: fetchcontent-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: build/openvpn-sidecar-deps
           key: ${{ runner.os }}-openvpn-sidecar-deps-${{ hashFiles('plugins/openvpn/sidecar/CMakeLists.txt') }}
@@ -192,9 +192,11 @@ jobs:
           rm -f "$profile"
 
       - name: checkout protunel-plugins packer
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: vrykolakas166/protunel-plugins
+          # Bump only after reviewing the packer change and updating this full SHA.
+          ref: 9a4e8091ee4470976a904ef832b67fb58800443b
           path: _protunel-plugins
 
       - name: pack and sign .ptplugin
@@ -309,13 +311,13 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: |
             crates/protunel-ovpn-parse
@@ -385,15 +387,17 @@ jobs:
       package_filename: ${{ steps.pack.outputs.package_filename }}
     steps:
       - name: download unsigned plugin directory
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: openvpn-plugin-dir-windows-x86_64
           path: dist/plugin-windows-x86_64
 
       - name: checkout protunel-plugins packer
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: vrykolakas166/protunel-plugins
+          # Bump only after reviewing the packer change and updating this full SHA.
+          ref: 9a4e8091ee4470976a904ef832b67fb58800443b
           path: _protunel-plugins
 
       - name: install minisign
@@ -452,13 +456,13 @@ jobs:
       contents: write
     steps:
       - name: download .ptplugin artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ needs.linux-x86_64.outputs.artifact_name }}
           path: dist
 
       - name: download Windows .ptplugin artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ needs.pack-windows.outputs.artifact_name }}
           path: dist
