@@ -43,6 +43,7 @@ import { UpdateBanner } from "./components/UpdateBanner";
 import { MainFooter } from "./components/MainFooter";
 import { TunnelToolbar } from "./components/TunnelToolbar";
 import { AddVpnDialog } from "./components/AddVpnDialog";
+import { VpnIdentityDialog } from "./components/VpnIdentityDialog";
 import { useVpnFileDrop } from "./hooks/useVpnFileDrop";
 import { openMenu } from "./contextMenu";
 import { DevToolsPage } from "./components/DevToolsPage";
@@ -58,7 +59,12 @@ import {
   deleteTunnel,
   disconnectAll,
   disconnectTunnel,
+  disconnectVpn,
+  disconnectVpnAndDependents,
   getSettings,
+  listVpnDependents,
+  listVpns,
+  setSimpleVpn,
   listTunnels,
   openTerminalWindow,
   quitApp,
@@ -67,7 +73,7 @@ import {
   updateSettings,
   updateTunnel,
 } from "./api";
-import type { Settings, Tunnel, TunnelInput, UiMode, VpnImported, WhatsNew } from "./types";
+import type { Settings, Tunnel, TunnelInput, UiMode, VpnConnection, VpnDependent, VpnImported, WhatsNew } from "./types";
 
 interface Message {
   text: string;
@@ -115,6 +121,7 @@ function App() {
   const setFormState = (form: FormState | null) => setPanel(form ? { kind: "form", form } : null);
   /** Stacks on Settings (opened from its Backup page), so not a `panel`. */
   const [showKnownHosts, setShowKnownHosts] = useState(false);
+  const [dismissedVpnIdentity, setDismissedVpnIdentity] = useState<string | null>(null);
   const { mismatches: hostKeyMismatches, dismiss: dismissMismatch } = useHostKeyMismatches();
   /** Tunnel whose changed host key is being reviewed. */
   const [reviewingKey, setReviewingKey] = useState<Tunnel | null>(null);
@@ -126,6 +133,7 @@ function App() {
   const [groupAction, setGroupAction] = useState<{ kind: "rename" | "ungroup"; name: string } | null>(null);
   const [pendingBulkAction, setPendingBulkAction] = useState<"connect" | "disconnect" | null>(null);
   const [confirmQuit, setConfirmQuit] = useState(false);
+  const [pendingVpnOff, setPendingVpnOff] = useState<{ vpn: VpnConnection; dependents: VpnDependent[]; simple: boolean } | null>(null);
   const updates = useUpdates();
   /** Release notes of the version this launch just updated to, shown once. */
   const [whatsNewChecked, setWhatsNewChecked] = useState(false);
@@ -145,6 +153,26 @@ function App() {
   tunnelsRef.current = tunnels;
   simpleRef.current = settings?.uiMode === "simple";
   const vpnState = useVpns();
+  const requestVpnOff = useCallback(async (vpn: VpnConnection) => {
+    const simple = settings?.uiMode === "simple";
+    try {
+      const dependents = await listVpnDependents(vpn.id);
+      if (dependents.length) setPendingVpnOff({ vpn, dependents, simple });
+      else if (simple) await setSimpleVpn(vpn.id, false);
+      else await disconnectVpn(vpn.id);
+    } catch (err) {
+      setMessage({ text: String(err), isError: true });
+    }
+  }, [settings?.uiMode]);
+  useEffect(() => {
+    const listener = listen<string>("vpn-disconnect-requested", async (event) => {
+      try {
+        const vpn = (await listVpns()).find((item) => item.id === event.payload);
+        if (vpn) await requestVpnOff(vpn);
+      } catch (err) { setMessage({ text: String(err), isError: true }); }
+    });
+    return () => { void listener.then((unlisten) => unlisten()); };
+  }, [requestVpnOff]);
   const vpnPrompts = useVpnPrompts();
   const { statuses, stats, throughput, hostKeyQueue, dismissHostKey } = useTunnelEvents(
     (tunnelId, text) => {
@@ -519,6 +547,18 @@ function App() {
 
       <SetupNotice tunnels={tunnels} />
 
+      {pendingVpnOff && <ConfirmDialog
+        title={tVpn("disconnectDependentsTitle", { count: pendingVpnOff.dependents.length, name: pendingVpnOff.vpn.name })}
+        message={pendingVpnOff.dependents.map((item) => `• ${item.name}`).join("\n")}
+        confirmLabel={tVpn("disconnectAll")}
+        onConfirm={() => {
+          const { vpn, simple } = pendingVpnOff;
+          setPendingVpnOff(null);
+          void disconnectVpnAndDependents(vpn.id, simple).catch((err) => setMessage({ text: String(err), isError: true }));
+        }}
+        onCancel={() => setPendingVpnOff(null)}
+      />}
+
       {vpnPrompts.prompts[0] && (
         <VpnPromptDialog
           key={vpnPrompts.prompts[0].vpnId + vpnPrompts.prompts[0].promptId}
@@ -527,6 +567,15 @@ function App() {
           onError={(text) => setMessage({ text, isError: true })}
         />
       )}
+      {(() => {
+        const warning = vpnState.vpns.map((vpn) => ({ vpn, status: vpnState.statuses[vpn.id] }))
+          .find(({ vpn, status }) => status?.status === "error" && status.serverIdentity
+            && ["untrusted_server", "server_identity_changed"].includes(status.errorCode ?? "")
+            && `${vpn.id}:${status.errorCode}:${status.serverIdentity.value}` !== dismissedVpnIdentity);
+        return warning && <VpnIdentityDialog vpn={warning.vpn} status={warning.status}
+          onClose={() => setDismissedVpnIdentity(`${warning.vpn.id}:${warning.status.errorCode}:${warning.status.serverIdentity?.value}`)}
+          onError={(text) => setMessage({ text, isError: true })} />;
+      })()}
 
       <UpdateBanner
         updates={updates}
@@ -545,6 +594,7 @@ function App() {
           vpns={vpnState.vpns}
           vpnStatuses={vpnState.statuses}
           onNewVpn={() => setAddVpnPath(null)}
+          onDisconnectVpn={(vpn) => void requestVpnOff(vpn)}
           onError={(text) => setMessage({ text, isError: true })}
         />
       ) : (
@@ -608,6 +658,7 @@ function App() {
               vpns={vpnState.vpns}
               statuses={vpnState.statuses}
               onError={(text) => setMessage({ text, isError: true })}
+              onDisconnect={(vpn) => void requestVpnOff(vpn)}
             />
             <TunnelList
               tunnels={search.filtered}

@@ -1,0 +1,418 @@
+name: Fortinet plugin
+
+on:
+  push:
+    branches: ['**']
+    tags: ['fortinet-v*']
+    paths:
+      - 'plugins/fortinet/**'
+      - 'crates/protunel-plugin-test/**'
+      - '.github/workflows/fortinet-plugin.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-x86_64:
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Resolve and verify plugin version
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version=$(python3 -c "import json; print(json.load(open('plugins/fortinet/plugin.json'))['version'])")
+          test -n "$version"
+          if [ "$REF_TYPE" = tag ] && [ "$REF_NAME" != "fortinet-v${version}" ]; then
+            echo "::error::Tag $REF_NAME differs from plugin.json version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=fortinet-v${version}" >> "$GITHUB_OUTPUT"
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ pkg-config autoconf automake libtool gettext \
+            libssl-dev libxml2-dev zlib1g-dev liblz4-dev libicu-dev liblzma-dev
+          # Ubuntu 22.04 has no minisign package: take the upstream static build, pinned.
+          curl -fsSL -o "$RUNNER_TEMP/minisign.tgz" https://github.com/jedisct1/minisign/releases/download/2.0.1/minisign-2.0.1-linux.tar.gz
+          echo "a6e6f0eb5affcd13b730fcd04acc0537c9260ef03eee0b510af2c35255c4273d  $RUNNER_TEMP/minisign.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/minisign.tgz" -C "$RUNNER_TEMP" minisign-linux/x86_64/minisign
+          sudo install -m 0755 "$RUNNER_TEMP/minisign-linux/x86_64/minisign" /usr/local/bin/minisign
+      - name: Build OpenConnect 9.21 static library
+        run: |
+          set -euo pipefail
+          git -c core.autocrlf=false clone --depth 1 --branch v9.21 https://gitlab.com/openconnect/openconnect.git build/openconnect-9.21
+          cd build/openconnect-9.21
+          ./autogen.sh
+          ./configure --prefix="${GITHUB_WORKSPACE}/build/openconnect-install" \
+            --enable-static --disable-shared --with-openssl --without-gnutls \
+            --without-libproxy --without-stoken --without-libpskc \
+            --without-gssapi --with-gnutls-tss2=no --without-libpcsclite \
+            --with-builtin-json --disable-nls --disable-docs \
+            --with-vpnc-script=/dev/null
+          make -j2 libopenconnect.la
+          make install-libLTLIBRARIES install-includeHEADERS install-pkgconfigDATA
+          test -f "${GITHUB_WORKSPACE}/build/openconnect-install/lib/libopenconnect.a"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build sidecar
+        run: |
+          set -euo pipefail
+          export PKG_CONFIG_PATH="${GITHUB_WORKSPACE}/build/openconnect-install/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          pkg-config --static --libs openconnect
+          cmake -S plugins/fortinet/sidecar -B build/fortinet-sidecar \
+            -DCMAKE_BUILD_TYPE=Release -DFORTINET_STATIC=ON
+          cmake --build build/fortinet-sidecar --parallel --verbose
+      - name: Check only glibc is dynamically linked
+        run: |
+          set -euo pipefail
+          binary=build/fortinet-sidecar/protunel-vpn-fortinet
+          ldd "$binary" | tee "$RUNNER_TEMP/fortinet-ldd.txt"
+          readelf -d "$binary" | tee "$RUNNER_TEMP/fortinet-dynamic.txt"
+          if grep -Ei 'lib(openconnect|ssl|crypto|xml2|z|lz4|gnutls|stdc\+\+)' \
+              "$RUNNER_TEMP/fortinet-ldd.txt" "$RUNNER_TEMP/fortinet-dynamic.txt"; then
+            echo "::error::Fortinet sidecar has a dynamic non-glibc dependency"
+            exit 1
+          fi
+          if grep 'NEEDED' "$RUNNER_TEMP/fortinet-dynamic.txt" \
+              | grep -Ev '\[(libc|libm|libpthread|libdl|ld-linux-x86-64)\.so\.[0-9]+\]'; then
+            echo "::error::Fortinet sidecar needs a library other than glibc"
+            exit 1
+          fi
+      - name: Build test runner
+        run: cargo build --release --locked --manifest-path crates/protunel-plugin-test/Cargo.toml --bin protunel-plugin-test
+      - name: Stage and run offline conformance
+        run: |
+          set -euo pipefail
+          stage=dist/plugin-linux-x86_64
+          install -d "$stage/bin" "$stage/licenses"
+          install -m 0644 plugins/fortinet/plugin.json "$stage/plugin.json"
+          install -m 0755 build/fortinet-sidecar/protunel-vpn-fortinet "$stage/bin/protunel-vpn-fortinet"
+          install -m 0644 build/openconnect-9.21/COPYING.LGPL "$stage/licenses/openconnect-LGPL-2.1.txt"
+          for spec in 'Apache-2.0 openssl' 'MIT libxml2' 'Zlib zlib' 'BSD-2-Clause lz4'; do
+            read -r license library <<< "$spec"
+            curl -fsSL "https://raw.githubusercontent.com/spdx/license-list-data/v3.25.0/text/${license}.txt" \
+              -o "$stage/licenses/${library}-${license}.txt"
+          done
+          # libxml2's static pkg-config requirements vary by distro build.
+          # Preserve the Debian license notices for its optional ICU/lzma deps.
+          for package in libicu-dev liblzma-dev; do
+            install -m 0644 "/usr/share/doc/$package/copyright" \
+              "$stage/licenses/$package-copyright.txt"
+          done
+          crates/protunel-plugin-test/target/release/protunel-plugin-test run --plugin-dir "$stage" --offline
+      - name: Checkout plugin packer
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: vrykolakas166/protunel-plugins
+          path: _protunel-plugins
+      - name: Pack and sign .ptplugin
+        id: pack
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          OFFICIAL_PUBLISHER_KEY: ${{ secrets.OFFICIAL_PUBLISHER_KEY }}
+          OFFICIAL_PUBLISHER_KEY_PASSWORD: ${{ secrets.OFFICIAL_PUBLISHER_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$OFFICIAL_PUBLISHER_KEY"
+          key_file="$RUNNER_TEMP/official-publisher.key"
+          umask 077
+          printf '%s\n' "$OFFICIAL_PUBLISHER_KEY" > "$key_file"
+          trap 'rm -f "$key_file"' EXIT
+          output="dist/fortinet-${VERSION}-linux-x86_64.ptplugin"
+          if [ -n "$OFFICIAL_PUBLISHER_KEY_PASSWORD" ]; then
+            printf '%s\n' "$OFFICIAL_PUBLISHER_KEY_PASSWORD" | python3 _protunel-plugins/scripts/registry.py pack dist/plugin-linux-x86_64 "$output" --key "$key_file"
+          else
+            python3 _protunel-plugins/scripts/registry.py pack dist/plugin-linux-x86_64 "$output" --key "$key_file" </dev/null
+          fi
+          minisign -V -q -m dist/plugin-linux-x86_64/SHA256SUMS -x dist/plugin-linux-x86_64/SHA256SUMS.minisig -p _protunel-plugins/keys/official-publisher.pub
+          echo "artifact_name=fortinet-plugin-linux-x86_64" >> "$GITHUB_OUTPUT"
+          echo "package_filename=$(basename "$output")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fortinet-plugin-linux-x86_64
+          path: dist/fortinet-*-linux-x86_64.ptplugin
+          if-no-files-found: error
+
+  windows-x86_64:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            git make autoconf automake libtool gettext-devel
+            mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-pkgconf mingw-w64-x86_64-gnutls
+            mingw-w64-x86_64-libxml2 mingw-w64-x86_64-zlib
+            mingw-w64-x86_64-lz4 mingw-w64-x86_64-gettext
+      - name: Build patched OpenConnect 9.21
+        run: |
+          set -euo pipefail
+          git -c core.autocrlf=false clone --depth 1 --branch v9.21 https://gitlab.com/openconnect/openconnect.git build/openconnect-9.21
+          cd build/openconnect-9.21
+          for p in ../../plugins/fortinet/patches/*.patch; do git apply "$p"; done
+          ./autogen.sh
+          ./configure --prefix="$(pwd)/../openconnect-install" --disable-nls --with-vpnc-script=/dev/null
+          # Build and install only the library, header and pkg-config file: the
+          # full Windows build downloads vpnc-script-win.js and wintun.dll and
+          # makes an installer, none of which the plugin uses.
+          make -j2 libopenconnect.la
+          make install-libLTLIBRARIES install-includeHEADERS install-pkgconfigDATA
+      - name: Build sidecar
+        run: |
+          set -euo pipefail
+          export PKG_CONFIG_PATH="$(pwd)/build/openconnect-install/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          cmake -G 'Unix Makefiles' -S plugins/fortinet/sidecar -B build/fortinet-sidecar -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/fortinet-sidecar --parallel
+      - name: Stage executable, DLLs, and licenses
+        run: |
+          set -euo pipefail
+          trap 'echo "stage failed at line $LINENO: $BASH_COMMAND" >&2' ERR
+          missing=()
+          stage=dist/plugin-windows-x86_64
+          mkdir -p "$stage/bin" "$stage/licenses"
+          cp plugins/fortinet/plugin.json "$stage/plugin.json"
+          cp build/fortinet-sidecar/protunel-vpn-fortinet.exe "$stage/bin/"
+          cp build/openconnect-9.21/COPYING.LGPL "$stage/licenses/openconnect-LGPL-2.1.txt"
+          cp plugins/fortinet/patches/*.patch "$stage/licenses/"
+          cp build/openconnect-install/bin/*.dll "$stage/bin/"
+          # Recursively walk native dependencies; system DLLs resolve outside MINGW64.
+          for pass in 1 2 3 4 5 6; do
+            before=$(find "$stage/bin" -iname '*.dll' | wc -l)
+            while IFS= read -r binary; do
+              # ldd exits non-zero on some DLLs it cannot fully walk; take what it lists.
+              { ldd "$binary" || true; } | awk '/=> \/mingw64\/bin\// {print $3}' | while IFS= read -r dll; do
+                test -f "$stage/bin/$(basename "$dll")" || cp "$dll" "$stage/bin/"
+              done
+            done < <(find "$stage/bin" \( -iname '*.exe' -o -iname '*.dll' \))
+            after=$(find "$stage/bin" -iname '*.dll' | wc -l)
+            if [ "$after" = "$before" ]; then break; fi
+          done
+          while IFS= read -r dll; do
+            source_dll="/mingw64/bin/$(basename "$dll")"
+            # The patched OpenConnect DLL was built above; its LGPL text is staged separately.
+            test -f "$source_dll" || continue
+            pkg=$(pacman -Qqo "$source_dll")
+            mkdir -p "$stage/licenses/$pkg"
+            mapfile -t files < <(pacman -Qlq "$pkg" | grep '/share/licenses/' | grep -v '/$' || true)
+            for license in "${files[@]}"; do cp "$license" "$stage/licenses/$pkg/$(basename "$license")"; done
+            # Some packages (gmp) ship no license file: record the package's
+            # declared licenses and add their SPDX texts.
+            pacman -Qi "$pkg" | grep -E '^(Name|Version|Licenses|URL) ' > "$stage/licenses/$pkg/PACKAGE-INFO.txt"
+            if [ "${#files[@]}" -eq 0 ]; then
+              ids=$(sed -n 's/^Licenses *: *//p' "$stage/licenses/$pkg/PACKAGE-INFO.txt" | tr ' (),' '\n\n\n\n' | sed 's/^spdx://' | grep -E '^[A-Za-z0-9.+-]+$' | grep -vE '^(OR|AND|WITH)$' || true)
+              if [ -z "$ids" ]; then
+                echo "No license information for $dll ($pkg): $(grep Licenses "$stage/licenses/$pkg/PACKAGE-INFO.txt")" >&2
+                missing+=("$pkg"); continue
+              fi
+              for id in $ids; do
+                # Older packages use pacman's legacy names, not SPDX ids.
+                case "$id" in
+                  LGPL3) id=LGPL-3.0-or-later ;; LGPL2.1) id=LGPL-2.1-or-later ;; LGPL2) id=LGPL-2.0-or-later ;;
+                  GPL3) id=GPL-3.0-or-later ;; GPL2) id=GPL-2.0-or-later ;; Apache) id=Apache-2.0 ;;
+                esac
+                # An ambiguous legacy name (plain "GPL") has no SPDX text; it stays
+                # in PACKAGE-INFO.txt and the other declared licenses are added.
+                curl -fsSL "https://raw.githubusercontent.com/spdx/license-list-data/main/text/$id.txt" -o "$stage/licenses/$pkg/$id.txt" \
+                  || echo "No SPDX text for $id ($pkg); kept in PACKAGE-INFO.txt" >&2
+              done
+              ls "$stage/licenses/$pkg/"*.txt | grep -v PACKAGE-INFO >/dev/null \
+                || { echo "No license text for $dll ($pkg)" >&2; missing+=("$pkg"); }
+            fi
+          done < <(find "$stage/bin" -iname '*.dll')
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "Packages without a license text: ${missing[*]}" >&2; exit 1
+          fi
+      - name: Offline Windows checks
+        shell: pwsh
+        run: |
+          # A non-zero exit is expected below; check it by hand, not as an error.
+          $PSNativeCommandUseErrorActionPreference = $false
+          $exe = (Resolve-Path 'dist/plugin-windows-x86_64/bin/protunel-vpn-fortinet.exe').Path
+          Write-Host "run without --packet-handle"
+          $out = & $exe 2>&1
+          Write-Host "exit $LASTEXITCODE; output: $out"
+          if ($LASTEXITCODE -ne 2) { throw "missing --packet-handle: expected exit 2, got $LASTEXITCODE" }
+          $pipe = [System.IO.Pipes.AnonymousPipeServerStream]::new(
+            [System.IO.Pipes.PipeDirection]::In,
+            [System.IO.HandleInheritability]::Inheritable)
+          try {
+            $info = [System.Diagnostics.ProcessStartInfo]::new($exe)
+            $info.UseShellExecute = $false
+            $info.RedirectStandardInput = $true
+            $info.RedirectStandardOutput = $true
+            $info.RedirectStandardError = $true
+            $info.ArgumentList.Add('--packet-handle')
+            $info.ArgumentList.Add($pipe.GetClientHandleAsString())
+            $process = [System.Diagnostics.Process]::Start($info)
+            try {
+              $pipe.DisposeLocalCopyOfClientHandle()
+              $process.StandardInput.WriteLine('{"type":"hello","minProtocol":1,"maxProtocol":1}')
+              $line = $process.StandardOutput.ReadLine()
+              Write-Host "hello reply: $line"
+              if ($null -eq $line) { throw "no hello reply; stderr: $($process.StandardError.ReadToEnd())" }
+              $answer = $line | ConvertFrom-Json
+              if ($answer.type -ne 'hello' -or $answer.protocol -ne 1 -or $answer.version -ne '0.3.0') {
+                throw "hello check failed: $line"
+              }
+              $process.StandardInput.WriteLine('{"type":"stop"}')
+              if (-not $process.WaitForExit(5000)) { throw 'stop timed out' }
+              Write-Host "after stop: exit $($process.ExitCode)"
+              if ($process.ExitCode -ne 0) { throw "stop: expected exit 0, got $($process.ExitCode)" }
+            } finally { if (-not $process.HasExited) { $process.Kill() }; $process.Dispose() }
+          } finally { $pipe.Dispose() }
+          # The runner exits with the last native exit code (the expected 2 above).
+          exit 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fortinet-plugin-dir-windows-x86_64
+          path: dist/plugin-windows-x86_64
+          if-no-files-found: error
+
+  pack-windows:
+    needs: [linux-x86_64, windows-x86_64]
+    runs-on: ubuntu-24.04
+    outputs:
+      artifact_name: ${{ steps.pack.outputs.artifact_name }}
+      package_filename: ${{ steps.pack.outputs.package_filename }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fortinet-plugin-dir-windows-x86_64
+          path: dist/plugin-windows-x86_64
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: vrykolakas166/protunel-plugins
+          path: _protunel-plugins
+      - name: Install minisign
+        run: sudo apt-get update && sudo apt-get install -y minisign
+      - name: Pack and sign .ptplugin
+        id: pack
+        env:
+          VERSION: ${{ needs.linux-x86_64.outputs.version }}
+          OFFICIAL_PUBLISHER_KEY: ${{ secrets.OFFICIAL_PUBLISHER_KEY }}
+          OFFICIAL_PUBLISHER_KEY_PASSWORD: ${{ secrets.OFFICIAL_PUBLISHER_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          version=$(python3 -c "import json; print(json.load(open('dist/plugin-windows-x86_64/plugin.json'))['version'])")
+          if [ "$version" != "$VERSION" ]; then
+            echo "::error::Windows manifest version $version differs from Linux version $VERSION"
+            exit 1
+          fi
+          key_file="$RUNNER_TEMP/official-publisher.key"
+          umask 077
+          printf '%s\n' "$OFFICIAL_PUBLISHER_KEY" > "$key_file"
+          trap 'rm -f "$key_file"' EXIT
+          output="dist/fortinet-${version}-windows-x86_64.ptplugin"
+          if [ -n "$OFFICIAL_PUBLISHER_KEY_PASSWORD" ]; then
+            printf '%s\n' "$OFFICIAL_PUBLISHER_KEY_PASSWORD" | python3 _protunel-plugins/scripts/registry.py pack dist/plugin-windows-x86_64 "$output" --key "$key_file"
+          else
+            python3 _protunel-plugins/scripts/registry.py pack dist/plugin-windows-x86_64 "$output" --key "$key_file" </dev/null
+          fi
+          minisign -V -q -m dist/plugin-windows-x86_64/SHA256SUMS -x dist/plugin-windows-x86_64/SHA256SUMS.minisig -p _protunel-plugins/keys/official-publisher.pub
+          echo "artifact_name=fortinet-plugin-windows-x86_64" >> "$GITHUB_OUTPUT"
+          echo "package_filename=$(basename "$output")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fortinet-plugin-windows-x86_64
+          path: dist/fortinet-*-windows-x86_64.ptplugin
+          if-no-files-found: error
+
+  release:
+    needs: [linux-x86_64, pack-windows]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Download Linux .ptplugin
+        uses: actions/download-artifact@v4
+        with:
+          name: fortinet-plugin-linux-x86_64
+          path: dist
+      - name: Download Windows .ptplugin
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.pack-windows.outputs.artifact_name }}
+          path: dist
+      - name: Attach packages and write registry entry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.linux-x86_64.outputs.tag }}
+          VERSION: ${{ needs.linux-x86_64.outputs.version }}
+          LINUX_PACKAGE: ${{ needs.linux-x86_64.outputs.package_filename }}
+          WINDOWS_PACKAGE: ${{ needs.pack-windows.outputs.package_filename }}
+        run: |
+          set -euo pipefail
+          manifest_version=$(python3 -c "import json; print(json.load(open('plugins/fortinet/plugin.json'))['version'])")
+          if [ "$TAG" != "fortinet-v${manifest_version}" ] || [ "$VERSION" != "$manifest_version" ]; then
+            echo "::error::Tag or job version differs from plugin.json"
+            exit 1
+          fi
+          test -f "dist/$LINUX_PACKAGE"
+          test -f "dist/$WINDOWS_PACKAGE"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --target "$GITHUB_SHA" \
+              --title "Fortinet plugin v${VERSION}" \
+              --latest=false \
+              --prerelease=false \
+              --notes "Official FortiGate SSL VPN plugin packages for protunel (v${VERSION})."
+          fi
+          gh release upload "$TAG" "dist/$LINUX_PACKAGE" "dist/$WINDOWS_PACKAGE" --clobber
+          latest_tag=$(gh api "repos/${GH_REPO}/releases/latest" -q .tag_name 2>/dev/null || true)
+          if [ "$latest_tag" = "$TAG" ]; then
+            echo "::error::Plugin release ${TAG} became releases/latest"
+            exit 1
+          fi
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          manifest = json.loads(Path('plugins/fortinet/plugin.json').read_text())
+          version = os.environ['VERSION']
+          tag = os.environ['TAG']
+          repo = os.environ['GH_REPO']
+          packages = {}
+          for platform, key in [('linux-x86_64', 'LINUX_PACKAGE'),
+                                ('windows-x86_64', 'WINDOWS_PACKAGE')]:
+              name = os.environ[key]
+              data = Path('dist', name).read_bytes()
+              packages[platform] = {
+                  'url': f'https://github.com/{repo}/releases/download/{tag}/{name}',
+                  'sha256': hashlib.sha256(data).hexdigest(),
+                  'size': len(data),
+              }
+          entry = {
+              'version': version,
+              'protocol': manifest['protocol'],
+              'minProtunel': '0.13.0',
+              'releaseNotes': f'FortiGate SSL VPN plugin {version}.',
+              'packages': packages,
+          }
+          print(f'## Fortinet plugin `{version}`')
+          print()
+          print('### Registry `plugins/fortinet.json` `versions[]` entry')
+          print()
+          print('```json')
+          print(json.dumps(entry, indent=2))
+          print('```')
+          PY

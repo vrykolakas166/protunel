@@ -353,7 +353,21 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
                 if let Ok(Some(vpn)) = app.state::<AppState>().db.get_vpn(uuid) {
-                    let _ = crate::access::set_vpn(&app, uuid, !vpn.manual_on).await;
+                    if vpn.manual_on {
+                        match commands::list_vpn_dependents(app.clone(), uuid).await {
+                            Ok(dependents) if !dependents.is_empty() => {
+                                if let Some(window) = app.get_webview_window("main") {
+                                    let _ = window.show();
+                                    let _ = window.set_focus();
+                                }
+                                let _ = app.emit(crate::events::VPN_DISCONNECT_REQUESTED_EVENT, uuid.to_string());
+                            }
+                            Ok(_) => { let _ = crate::access::set_vpn(&app, uuid, false).await; }
+                            Err(e) => log::warn!("cannot check VPN dependencies: {e}"),
+                        }
+                    } else {
+                        let _ = crate::access::set_vpn(&app, uuid, true).await;
+                    }
                 }
                 rebuild_menu(&app);
             });

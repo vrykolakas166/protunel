@@ -32,11 +32,16 @@ pub struct VpnStatusEvent {
     pub message: Option<String>,
     /// Interface addresses the server assigned, once connected.
     pub addresses: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server_identity: Option<protunel_plugin::ServerIdentity>,
 }
 
 pub const VPN_STATUS_EVENT: &str = "vpn-status";
 /// VPNs or installed plugins changed; reload the list.
 pub const VPNS_CHANGED_EVENT: &str = "vpns-changed";
+pub const VPN_DISCONNECT_REQUESTED_EVENT: &str = "vpn-disconnect-requested";
 /// A VPN plugin asks the person something (`vpn::VpnPrompt`).
 pub const VPN_PROMPT_EVENT: &str = "vpn-prompt";
 /// That question is gone (answered, cancelled, or the VPN stopped).

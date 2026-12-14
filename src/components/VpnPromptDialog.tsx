@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { answerVpnPrompt } from "../api";
 import type { VpnPrompt } from "../types";
 import { Modal } from "./Modal";
-import { ghostButton, inputClass, primaryButton } from "./config/parts";
+import { PasswordInput, ghostButton, inputClass, primaryButton } from "./config/parts";
 
 interface Props {
   prompt: VpnPrompt;
@@ -19,7 +19,8 @@ export function VpnPromptDialog({ prompt, onDone, onError }: Props) {
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(prompt.fields.map((f) => [f.name, f.default ?? (f.kind === "choice" ? (f.options?.[0]?.value ?? "") : "")])),
   );
-  const [remember, setRemember] = useState(false);
+  // Like a tunnel's password, a VPN password is kept unless the user unticks it.
+  const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
   // One-time codes are never remembered; offer the box only when something else is asked.
   const canRemember = prompt.fields.some((f) => f.kind !== "otp");
@@ -61,11 +62,18 @@ export function VpnPromptDialog({ prompt, onDone, onError }: Props) {
                   </option>
                 ))}
               </select>
+            ) : f.kind === "password" ? (
+              <PasswordInput
+                autoFocus={i === 0}
+                placeholder=""
+                value={values[f.name]}
+                onChange={(v) => setValues({ ...values, [f.name]: v })}
+              />
             ) : (
               <input
                 className={inputClass}
                 autoFocus={i === 0}
-                type={f.kind === "password" ? "password" : "text"}
+                type="text"
                 inputMode={f.kind === "otp" ? "numeric" : undefined}
                 autoComplete={f.kind === "otp" ? "one-time-code" : "off"}
                 value={values[f.name]}

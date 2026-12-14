@@ -164,6 +164,17 @@ pub struct StateError {
     pub message: String,
     pub retryable: bool,
     pub interactive: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_identity: Option<ServerIdentity>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerIdentity {
+    pub kind: String,
+    pub value: String,
+    pub subject: String,
+    pub reason: String,
 }
 
 /// Payload of a plugin-to-host `prompt` message (Section 4.4.3).
@@ -831,6 +842,15 @@ mod tests {
 
     const EX_STATE_DISCONNECTED_ERR: &str = r#"{"type":"state","phase":"disconnected","error":{"code":"auth_failed","message":"AUTH_FAILED: OTP token expired","retryable":true,"interactive":true}}"#;
 
+    #[test]
+    fn state_error_accepts_unknown_codes_and_optional_identity() {
+        let message: PluginToHost = serde_json::from_str(r#"{"type":"state","phase":"disconnected","error":{"code":"future_code","message":"certificate rejected","retryable":false,"interactive":true,"serverIdentity":{"kind":"pin-sha256","value":"pin-sha256:example","subject":"vpn.example.com","reason":"untrusted"}}}"#).unwrap();
+        let PluginToHost::State(state) = message else { panic!("expected state"); };
+        let error = state.error.unwrap();
+        assert_eq!(error.code, "future_code");
+        assert_eq!(error.server_identity.unwrap().value, "pin-sha256:example");
+    }
+
     const EX_PROMPT: &str = r#"{"type":"prompt","id":"prompt-1","message":"Multi-factor authentication required","fields":[{"name":"group","kind":"choice","label":"Tunnel Group","options":[{"value":"engineering","label":"Engineering"},{"value":"ops","label":"Operations"}],"default":"engineering"},{"name":"otp","kind":"otp","label":"One-Time Code"}]}"#;
 
     const EX_AUTH_WEBVIEW: &str = r#"{"type":"auth_webview","id":"saml-1","url":"https://vpn.corp.example.com/remote/saml/start","finish":{"cookie":"SVPNCOOKIE"}}"#;
@@ -1039,6 +1059,7 @@ mod tests {
                 message: "AUTH_FAILED: OTP token expired".to_string(),
                 retryable: true,
                 interactive: true,
+                server_identity: None,
             }),
         });
         assert_matches_spec_example(&state_disconnected, EX_STATE_DISCONNECTED_ERR, true);
@@ -1430,6 +1451,10 @@ mod tests {
             ("StateMessage", state_conn),
             ("StateMessage", state_err.clone()),
             ("StateError", state_err["error"].clone()),
+            ("ServerIdentity", serde_json::to_value(ServerIdentity {
+                kind: "pin-sha256".into(), value: "pin-sha256:example".into(),
+                subject: "vpn.example.com".into(), reason: "untrusted".into(),
+            }).unwrap()),
             ("PromptMessage", prompt.clone()),
             ("PromptField", prompt["fields"][0].clone()),
             ("PromptField", prompt["fields"][1].clone()),

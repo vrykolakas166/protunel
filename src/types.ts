@@ -537,6 +537,8 @@ export interface FileTransfer {
 }
 
 /** A VPN connection run by a plugin (`vpn_connections`). */
+export interface VpnDependent { id: string; name: string }
+
 export interface VpnConnection {
   id: string;
   name: string;
@@ -597,6 +599,8 @@ export interface VpnStatusEvent {
   status: TunnelStatus;
   message: string | null;
   addresses: string[];
+  errorCode?: string;
+  serverIdentity?: { kind: string; value: string; subject: string; reason: string };
 }
 
 export interface VpnImported {
@@ -617,6 +621,7 @@ export interface PluginInfo {
   publisher: string | null;
   extensions: string[];
   importLabel: string | null;
+  configFields: VpnConfigField[];
 }
 
 export interface PluginList {

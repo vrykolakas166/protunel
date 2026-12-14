@@ -166,6 +166,7 @@ pub fn unsupported_protocol_state(host: ProtocolRange, plugin: ProtocolRange) ->
             ),
             retryable: false,
             interactive: false,
+            server_identity: None,
         }),
     })
 }

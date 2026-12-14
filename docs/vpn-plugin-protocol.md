@@ -305,6 +305,7 @@ Reports connection lifecycle transitions and structured failure metadata.
 | `message` | `string` | Yes | Untranslated diagnostic details from the VPN server or library (must not contain secrets). |
 | `retryable` | `boolean` | Yes | `true` if retrying without editing the saved configuration can succeed; `false` for permanent config/cert errors. |
 | `interactive` | `boolean` | Yes | `true` if recovery requires user input (bad password, expired OTP/SAML). `protunel` **never** retries `interactive: true` errors unattended, even when `retryable` is `true`. |
+| `serverIdentity` | `object` | No | For `untrusted_server` and `server_identity_changed`: `{ "kind": "pin-sha256", "value": "pin-sha256:...", "subject": "<certificate subject CN>", "reason": "<trust failure reason>" }`. |
 
 Examples:
 ```json
@@ -541,6 +542,14 @@ When a plugin transitions to `disconnected` (or terminates unexpectedly), `protu
 - `protunel` holds only the latest `token` per VPN connection **in process RAM** (wrapped in `zeroize::Zeroizing<String>`). It is **never** written to `protunel.db`, the OS vault, `resume.json`, logs, or config exports.
 - If the plugin later crashes or drops due to a retryable network error, `protunel` includes `"sessionToken": "<token>"` in `start` when spawning the replacement plugin process, allowing seamless reconnection without popping up a fresh SAML webview or OTP prompt.
 - **Fallback rule for plugins:** If `start.sessionToken` is provided and the VPN gateway rejects it as expired during `connecting`, the plugin SHOULD fall back directly to emitting `prompt` or `auth_webview` within the same `connecting` attempt (or, if the underlying engine cannot recover in-session, emit `state` `disconnected` with `code: "session_expired"`, `retryable: true`, `interactive: true`, causing `protunel` to clear the stale token and notify the user).
+
+---
+
+### 6.4 Server identity
+
+A plugin using TLS validates the peer certificate against system trust first. The Fortinet plugin does this in openconnect's `validate_peer_cert` callback and obtains the pin with `openconnect_get_peer_cert_hash()`. When `config.serverCert` is set, it accepts the server only if that hash equals the saved pin; a mismatch ends the attempt with `server_identity_changed`. Without a saved pin, a certificate that passes system trust is accepted. A certificate that fails system trust ends the attempt with `untrusted_server`. Both errors include `serverIdentity` with `kind: "pin-sha256"`, the offered pin, certificate subject CN, and the validation reason. They are not retried unattended.
+
+The host shows the offered identity and saves `config.serverCert` only after the person chooses **Trust and connect**, then starts a new connection. A changed pin is never accepted directly: the host shows saved and offered pins and permits only **Forget saved pin**. The next connection must pass through the untrusted-server question. The error is retained in the VPN status snapshot for a reloaded webview.
 
 ---
 
@@ -786,7 +795,9 @@ Every plugin directory (`.ptplugin` archive root, installed version directory, o
 | `auth_failed` | `true` | `true` | Gateway rejected username, password, OTP, or client auth. | Clear RAM `sessionToken`; **never retry unattended**; prompt user. |
 | `session_expired` | `true` | `true` | Gateway rejected `sessionToken` or revoked session requiring re-login. | Clear RAM `sessionToken`; **never retry unattended**; ask user to sign in. |
 | `key_passphrase_invalid` | `true` | `true` | Encrypted private key or PKCS#12 could not be unlocked. | **Never retry unattended**; prompt user for passphrase. |
-| `cert_invalid` | `false` | `false` | Server TLS certificate untrusted/expired/hostname-mismatched, or client cert invalid. | Stop permanently; never auto-trust. |
+| `cert_invalid` | `false` | `false` | A certificate failed validation for a reason outside the server identity flow, such as an invalid client certificate. | Stop permanently; surface the certificate error. |
+| `untrusted_server` | `false` | `true` | A server certificate failed system trust and no pin is saved. | Show its identity and ask the person to trust it; save the pin only on approval, then reconnect. |
+| `server_identity_changed` | `false` | `true` | A saved server pin differs from the certificate offered now. | Show both pins; allow only forgetting the saved pin. The next connection follows the untrusted flow. |
 | `tls_handshake_failed` | `false` (mismatch) / `true` (reset) | `false` | TLS/DTLS handshake failed for non-certificate reasons. | Retry with backoff only if `retryable: true`; else stop. |
 | `dns_failed` | `true` | `false` | Plugin could not resolve the VPN gateway's outer hostname. | Unattended backoff retry (`2/4/8/16/30 s`). |
 | `network_unreachable` | `true` | `false` | Host network down, route unreachable, or outer TCP connection refused. | Unattended backoff retry (`2/4/8/16/30 s`). |

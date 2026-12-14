@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { getVpnForm, importVpnProfile, saveVpnForm } from "../api";
 import type { VpnConnection, VpnForm } from "../types";
 import { Modal } from "./Modal";
+import { VpnConfigFields } from "./VpnConfigFields";
 import { ghostButton, inputClass, primaryButton } from "./config/parts";
 
 interface Props {
@@ -78,77 +79,9 @@ export function VpnSettingsDialog({ vpn, onClose, onError }: Props) {
               </button>
             </div>
           )}
-          {form.fields.map((f) => {
-            const isSecret = f.target === "secrets";
-            const set = form.secretsSet.includes(f.name) && !cleared.includes(f.name);
-            return (
-              <label key={f.name} className="flex flex-col gap-1 text-xs text-muted">
-                <span>
-                  {f.label}
-                  {f.scope === "shared" && <span className="ml-1 text-[10px]">· {t("settings.shared")}</span>}
-                </span>
-                {f.kind === "boolean" ? (
-                  <input
-                    type="checkbox"
-                    className="self-start"
-                    checked={values[f.name] === true}
-                    onChange={(e) => setValues({ ...values, [f.name]: e.target.checked })}
-                  />
-                ) : f.kind === "select" ? (
-                  <select
-                    className={inputClass}
-                    value={String(values[f.name] ?? f.default ?? "")}
-                    onChange={(e) => setValues({ ...values, [f.name]: e.target.value })}
-                  >
-                    {(f.options ?? []).map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : isSecret ? (
-                  <span className="flex gap-2">
-                    {f.kind === "pem" ? (
-                      <textarea
-                        className={`${inputClass} h-20`}
-                        placeholder={set ? t("settings.secretKept") : f.placeholder}
-                        value={secrets[f.name] ?? ""}
-                        onChange={(e) => setSecrets({ ...secrets, [f.name]: e.target.value })}
-                      />
-                    ) : (
-                      <input
-                        type="password"
-                        autoComplete="off"
-                        className={inputClass}
-                        placeholder={set ? t("settings.secretKept") : f.placeholder}
-                        value={secrets[f.name] ?? ""}
-                        onChange={(e) => setSecrets({ ...secrets, [f.name]: e.target.value })}
-                      />
-                    )}
-                    {set && (
-                      <button type="button" className={ghostButton} onClick={() => setCleared([...cleared, f.name])}>
-                        {t("settings.clear")}
-                      </button>
-                    )}
-                  </span>
-                ) : (
-                  <input
-                    type={f.kind === "number" ? "number" : "text"}
-                    className={inputClass}
-                    placeholder={f.placeholder}
-                    value={String(values[f.name] ?? "")}
-                    onChange={(e) =>
-                      setValues({
-                        ...values,
-                        [f.name]: e.target.value === "" ? null : f.kind === "number" ? Number(e.target.value) : e.target.value,
-                      })
-                    }
-                  />
-                )}
-                {f.help && <span className="text-[11px]">{f.help}</span>}
-              </label>
-            );
-          })}
+          <VpnConfigFields fields={form.fields} values={values} onValues={setValues}
+            secrets={secrets} onSecrets={setSecrets} secretsSet={form.secretsSet}
+            cleared={cleared} onCleared={setCleared} />
           <label className="flex flex-col gap-1 text-xs text-muted">
             {t("settings.dns")}
             <input

@@ -6,11 +6,11 @@ use std::collections::{BTreeMap, HashSet};
 
 use protunel_plugin::{FieldTarget, ManifestConfigField, ParseResult, ParseSuccess, PromptFieldKind};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
-use crate::db::VpnConnection;
+use crate::db::{Tunnel, VpnConnection};
 use crate::events::{VpnStatusEvent, VPNS_CHANGED_EVENT};
 use crate::router::rules::{RuleAction, RuleKind, RouterRule};
 use crate::vpn::{self, plugins};
@@ -29,6 +29,104 @@ pub fn list_vpns(state: State<'_, AppState>) -> Result<Vec<VpnConnection>, Strin
 #[tauri::command]
 pub fn list_vpn_statuses(state: State<'_, AppState>) -> Vec<VpnStatusEvent> {
     state.vpns.statuses()
+}
+
+fn validate_form(fields: &[ManifestConfigField], config: &BTreeMap<String, serde_json::Value>, secrets: &BTreeMap<String, String>) -> Result<(), String> {
+    if config.keys().any(|key| !fields.iter().any(|f| f.target == FieldTarget::Config && f.name == *key))
+        || secrets.keys().any(|key| !fields.iter().any(|f| f.target == FieldTarget::Secrets && f.name == *key)) {
+        return Err("form contains an unknown field".into());
+    }
+    for field in fields {
+        if field.required != Some(true) { continue; }
+        let filled = match field.target {
+            FieldTarget::Config => config.get(&field.name).is_some_and(|v| match v {
+                serde_json::Value::String(s) => !s.trim().is_empty(),
+                serde_json::Value::Null => false,
+                _ => true,
+            }),
+            FieldTarget::Secrets => secrets.get(&field.name).is_some_and(|s| !s.trim().is_empty()),
+        };
+        if !filled { return Err(format!("{} is required", field.label)); }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn create_vpn(app: AppHandle, state: State<'_, AppState>, plugin_id: String, name: String,
+    config: BTreeMap<String, serde_json::Value>, secrets: BTreeMap<String, String>) -> Result<Option<VpnConnection>, String> {
+    let plugin = plugins::installed(&state.plugins_dir).remove(&plugin_id)
+        .ok_or_else(|| format!("plugin \"{plugin_id}\" is not installed"))?;
+    if plugin.manifest.kind() != protunel_plugin::KIND_VPN || plugin.manifest.import.is_some() {
+        return Err("this plugin cannot create a VPN from a form".into());
+    }
+    let fields = plugin.manifest.config_fields.unwrap_or_default();
+    if fields.is_empty() { return Err("this plugin has no connection form".into()); }
+    validate_form(&fields, &config, &secrets)?;
+    let mut name = name.trim().to_string();
+    if name.is_empty() { return Err("name cannot be empty".into()); }
+    let existing_vpns = state.db.list_vpns().map_err(|e| e.to_string())?;
+    let existing = existing_vpns.iter().find(|v| v.name.eq_ignore_ascii_case(&name));
+    if let Some(existing) = existing {
+        match ask_name_clash(&app, &existing.name, existing.plugin_id == plugin_id).await {
+            NameClashChoice::Cancel => return Ok(None),
+            NameClashChoice::KeepBoth => name = next_vpn_name(&name, existing_vpns.iter().map(|v| v.name.as_str())),
+            NameClashChoice::Replace => {
+                let mut vpn = existing.clone();
+                let was_running = state.vpns.is_running(vpn.id);
+                state.vpns.stop_and_wait(vpn.id).await?;
+                vpn_secrets::put(&state.db, &OsVault, vpn.id, &VpnSecrets::new(secrets))
+                    .map_err(|e| e.to_string())?;
+                vpn.config = serde_json::to_value(config).map_err(|e| e.to_string())?;
+                vpn.ready = true;
+                state.db.update_vpn(&vpn).map_err(|e| e.to_string())?;
+                if was_running || (vpn.manual_on && crate::access::is_simple(&app)) {
+                    vpn::connect(&app, &state.vpns, vpn.id);
+                }
+                vpns_changed(&app);
+                return Ok(Some(vpn));
+            }
+        }
+    }
+    let vpn = VpnConnection { id: Uuid::new_v4(), name, plugin_id,
+        config: serde_json::to_value(config).map_err(|e| e.to_string())?,
+        group: None, ready: true, dns_servers: Vec::new(), networks: Vec::new(), manual_on: false };
+    vpn_secrets::put(&state.db, &OsVault, vpn.id, &VpnSecrets::new(secrets)).map_err(|e| e.to_string())?;
+    if let Err(e) = state.db.insert_vpn(&vpn) {
+        let _ = vpn_secrets::delete(&state.db, &OsVault, vpn.id);
+        return Err(e.to_string());
+    }
+    vpns_changed(&app);
+    Ok(Some(vpn))
+}
+
+fn checked_identity_action(vpn: &mut VpnConnection, status: &VpnStatusEvent, trust: bool) -> Result<(), String> {
+    if status.status != crate::events::TunnelStatus::Error { return Err("certificate warning is no longer current".into()); }
+    let expected = if trust { "untrusted_server" } else { "server_identity_changed" };
+    if status.error_code.as_deref() != Some(expected) { return Err("certificate warning is no longer current".into()); }
+    let pin = status.server_identity.as_ref().filter(|i| i.kind == "pin-sha256" && i.value.starts_with("pin-sha256:"))
+        .ok_or_else(|| "certificate pin is missing".to_string())?;
+    let config = vpn.config.as_object_mut().ok_or_else(|| "VPN settings are invalid".to_string())?;
+    if trust {
+        if config.get("serverCert").and_then(|v| v.as_str()).is_some_and(|v| !v.is_empty()) { return Err("a server certificate pin is already saved".into()); }
+        config.insert("serverCert".into(), serde_json::json!(pin.value));
+    } else if config.remove("serverCert").is_none() {
+        return Err("no saved server certificate pin".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn resolve_vpn_identity(app: AppHandle, state: State<'_, AppState>, id: Uuid, trust: bool) -> Result<(), String> {
+    let status = state.vpns.statuses().into_iter().find(|s| s.vpn_id == id)
+        .ok_or_else(|| "certificate warning is no longer current".to_string())?;
+    let mut vpn = state.db.get_vpn(id).map_err(|e| e.to_string())?
+        .ok_or_else(|| "this VPN no longer exists".to_string())?;
+    checked_identity_action(&mut vpn, &status, trust)?;
+    state.db.update_vpn(&vpn).map_err(|e| e.to_string())?;
+    state.vpns.forget_status(id);
+    vpns_changed(&app);
+    if trust { vpn::connect(&app, &state.vpns, id); }
+    Ok(())
 }
 
 #[tauri::command]
@@ -51,6 +149,103 @@ pub fn connect_vpn(app: AppHandle, state: State<'_, AppState>, id: Uuid) -> Resu
 #[tauri::command]
 pub fn disconnect_vpn(state: State<'_, AppState>, id: Uuid) {
     state.vpns.stop(id);
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VpnDependent {
+    id: Uuid,
+    name: String,
+}
+
+fn depends_on_vpn(tunnel: &Tunnel, running: bool, transport: Option<Uuid>, vpn_id: Uuid) -> bool {
+    running && tunnel.jump_tunnel_id.is_none() && transport == Some(vpn_id)
+}
+
+fn select_dependents(candidates: Vec<(Tunnel, bool, Option<Uuid>)>, vpn_id: Uuid) -> Vec<VpnDependent> {
+    let mut dependent_ids: HashSet<Uuid> = candidates.iter()
+        .filter(|(tunnel, running, transport)| depends_on_vpn(tunnel, *running, *transport, vpn_id))
+        .map(|(tunnel, _, _)| tunnel.id)
+        .collect();
+    // A live child using a jump session also loses its path when the parent
+    // stops. Include the entire running jump chain in the confirmation.
+    loop {
+        let before = dependent_ids.len();
+        for (tunnel, running, _) in &candidates {
+            if *running && tunnel.jump_tunnel_id.is_some_and(|id| dependent_ids.contains(&id)) {
+                dependent_ids.insert(tunnel.id);
+            }
+        }
+        if dependent_ids.len() == before { break; }
+    }
+    candidates.into_iter().filter_map(|(tunnel, _, _)| {
+        dependent_ids.contains(&tunnel.id).then_some(VpnDependent { id: tunnel.id, name: tunnel.name })
+    }).collect()
+}
+
+/// Uses the same VPN selection as the SSH dial, then includes running tunnels
+/// whose jump chain relies on a selected tunnel.
+async fn vpn_dependents(app: &AppHandle, vpn_id: Uuid) -> Result<Vec<VpnDependent>, String> {
+    let state = app.state::<AppState>();
+    let mut candidates = Vec::new();
+    for tunnel in state.db.list().map_err(|e| e.to_string())? {
+        let running = state.is_connected(tunnel.id);
+        let transport = if running && tunnel.jump_tunnel_id.is_none() {
+            vpn::vpn_for(app, &tunnel.host, tunnel.port).await
+        } else { None };
+        candidates.push((tunnel, running, transport));
+    }
+    Ok(select_dependents(candidates, vpn_id))
+}
+
+#[tauri::command]
+pub async fn list_vpn_dependents(app: AppHandle, id: Uuid) -> Result<Vec<VpnDependent>, String> {
+    vpn_dependents(&app, id).await
+}
+
+/// Called only after the webview has confirmed the displayed dependents.
+/// Recheck before stopping, since a tunnel can start while the dialog is open.
+#[tauri::command]
+pub async fn disconnect_vpn_and_dependents(app: AppHandle, id: Uuid, simple: bool) -> Result<(), String> {
+    let dependents = vpn_dependents(&app, id).await?;
+    let state = app.state::<AppState>();
+    for dependent in dependents { state.stop(dependent.id); }
+    if simple { crate::access::set_vpn(&app, id, false).await }
+    else { state.vpns.stop(id); Ok(()) }
+}
+
+#[cfg(test)]
+mod dependent_tests {
+    use super::*;
+    use crate::db::AuthMethod;
+
+    #[test]
+    fn dependency_requires_a_running_direct_vpn_transport() {
+        let vpn_id = Uuid::new_v4();
+        let tunnel = Tunnel {
+            id: Uuid::new_v4(), name: "example".into(), host: "192.0.2.1".into(),
+            port: 22, username: "example".into(), auth: AuthMethod::Password,
+            local_socks_port: 0, auto_connect: false, forwards: vec![],
+            jump_tunnel_id: None, socks_enabled: false, group: None, bookmarks: vec![],
+        };
+        let mut jumped = tunnel.clone();
+        jumped.id = Uuid::new_v4();
+        jumped.name = "jumped".into();
+        jumped.jump_tunnel_id = Some(tunnel.id);
+        let mut unrelated = tunnel.clone();
+        unrelated.id = Uuid::new_v4();
+        unrelated.name = "unrelated".into();
+        let listed = select_dependents(vec![
+            (tunnel.clone(), true, Some(vpn_id)),
+            (unrelated.clone(), false, Some(vpn_id)),
+            (unrelated, true, Some(Uuid::new_v4())),
+            (jumped.clone(), true, None),
+        ], vpn_id);
+        assert_eq!(listed.len(), 2);
+        assert_eq!(listed[0].id, tunnel.id);
+        assert_eq!(listed[0].name, "example");
+        assert_eq!(listed[1].id, jumped.id);
+    }
 }
 
 #[tauri::command]
@@ -109,6 +304,57 @@ mod name_tests {
     fn starts_at_two_and_uses_the_original_spelling() {
         assert_eq!(next_vpn_name("My VPN", ["my vpn"]), "My VPN (2)");
         assert_eq!(next_vpn_name("My VPN", ["other"]), "My VPN (2)");
+    }
+}
+
+#[cfg(test)]
+mod form_identity_tests {
+    use super::*;
+
+    #[test]
+    fn form_requires_declared_nonempty_fields() {
+        let fields: Vec<ManifestConfigField> = serde_json::from_value(serde_json::json!([
+            {"name":"gateway","target":"config","kind":"text","label":"Gateway","required":true},
+            {"name":"username","target":"config","kind":"text","label":"Username","required":true},
+            {"name":"password","target":"secrets","kind":"password","label":"Password"}
+        ])).unwrap();
+        let mut config = BTreeMap::new();
+        let secrets = BTreeMap::new();
+        assert!(validate_form(&fields, &config, &secrets).is_err());
+        config.insert("gateway".into(), serde_json::json!("vpn.example.com"));
+        config.insert("username".into(), serde_json::json!(" "));
+        assert!(validate_form(&fields, &config, &secrets).is_err());
+        config.insert("username".into(), serde_json::json!("example-user"));
+        assert!(validate_form(&fields, &config, &secrets).is_ok());
+    }
+
+    #[test]
+    fn changed_pin_can_only_be_forgotten() {
+        let mut vpn = VpnConnection { id: Uuid::new_v4(), name: "Example".into(), plugin_id: "fortinet".into(),
+            config: serde_json::json!({"gateway":"vpn.example.com","serverCert":"pin-sha256:old"}),
+            group: None, ready: true, dns_servers: vec![], networks: vec![], manual_on: false };
+        let status = VpnStatusEvent { vpn_id: vpn.id, status: crate::events::TunnelStatus::Error,
+            message: None, addresses: vec![], error_code: Some("server_identity_changed".into()),
+            server_identity: Some(protunel_plugin::ServerIdentity { kind: "pin-sha256".into(),
+                value: "pin-sha256:new".into(), subject: "vpn.example.com".into(), reason: "mismatch".into() }) };
+        assert!(checked_identity_action(&mut vpn, &status, true).is_err());
+        assert_eq!(vpn.config["serverCert"], "pin-sha256:old");
+        checked_identity_action(&mut vpn, &status, false).unwrap();
+        assert!(vpn.config.get("serverCert").is_none());
+    }
+
+    #[test]
+    fn untrusted_pin_can_be_saved_once() {
+        let mut vpn = VpnConnection { id: Uuid::new_v4(), name: "Example".into(), plugin_id: "fortinet".into(),
+            config: serde_json::json!({"gateway":"vpn.example.com"}), group: None, ready: true,
+            dns_servers: vec![], networks: vec![], manual_on: false };
+        let status = VpnStatusEvent { vpn_id: vpn.id, status: crate::events::TunnelStatus::Error,
+            message: None, addresses: vec![], error_code: Some("untrusted_server".into()),
+            server_identity: Some(protunel_plugin::ServerIdentity { kind: "pin-sha256".into(),
+                value: "pin-sha256:new".into(), subject: "vpn.example.com".into(), reason: "untrusted".into() }) };
+        checked_identity_action(&mut vpn, &status, true).unwrap();
+        assert_eq!(vpn.config["serverCert"], "pin-sha256:new");
+        assert!(checked_identity_action(&mut vpn, &status, true).is_err());
     }
 }
 

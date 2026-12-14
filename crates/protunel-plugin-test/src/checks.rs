@@ -532,6 +532,7 @@ mod tests {
                     message: "oops".into(),
                     retryable: false,
                     interactive: false,
+                    server_identity: None,
                 }),
             }),
             &[],

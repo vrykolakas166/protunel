@@ -1,0 +1,35 @@
+From: protunel contributors
+Subject: [PATCH] win32: accept an overlapped message pipe as a tun handle
+
+--- a/tun-win32.c
++++ b/tun-win32.c
+@@ -910,7 +910,15 @@ static void shutdown_tun(struct openconnect_info *vpninfo)
+ 		return;
+ 	}
+ 
++	/* The pipe may still have an overlapped read using this event. */
++	if (vpninfo->tun_rd_pending) {
++		DWORD ignored;
++		CancelIoEx(vpninfo->tun_fh, &vpninfo->tun_rd_overlap);
++		GetOverlappedResult(vpninfo->tun_fh, &vpninfo->tun_rd_overlap,
++				    &ignored, TRUE);
++		vpninfo->tun_rd_pending = 0;
++	}
+ 	CloseHandle(vpninfo->tun_fh);
+-	vpninfo->tun_fh = NULL;
++	vpninfo->tun_fh = INVALID_HANDLE_VALUE;
+ 	CloseHandle(vpninfo->tun_rd_overlap.hEvent);
+ 	vpninfo->tun_rd_overlap.hEvent = NULL;
+@@ -923,9 +923,11 @@ int openconnect_setup_tun_fd(struct openconnect_info *vpninfo, intptr_t tun_fd)
+ 	if (vpninfo->wintun)
+ 		return setup_wintun_fd(vpninfo, tun_fd);
+ 
++	/* A message-mode pipe can connect to a userspace network stack. It has
++	   no TAP media status to toggle. */
+ 	/* Toggle media status so that network location awareness picks up all the configuration
+ 	   that occurred and properly assigns the network so the user can adjust firewall
+ 	   settings. */
+-	for (data = 0; data <= 1; data++) {
++	for (data = 0; GetFileType((HANDLE)tun_fd) != FILE_TYPE_PIPE && data <= 1; data++) {
+ 		if (!DeviceIoControl((HANDLE)tun_fd, TAP_IOCTL_SET_MEDIA_STATUS,
+ 					&data, sizeof(data), &data, sizeof(data), &len, NULL)) {

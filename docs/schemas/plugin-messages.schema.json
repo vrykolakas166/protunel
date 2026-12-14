@@ -304,6 +304,9 @@
         },
         "interactive": {
           "type": "boolean"
+        },
+        "serverIdentity": {
+          "$ref": "#/$defs/ServerIdentity"
         }
       }
     },
@@ -935,6 +938,31 @@
         "line": {
           "type": "integer",
           "minimum": 1
+        }
+      }
+    },
+    "ServerIdentity": {
+      "type": "object",
+      "required": [
+        "kind",
+        "value",
+        "subject",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "pin-sha256"
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^pin-sha256:.+"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
         }
       }
     }

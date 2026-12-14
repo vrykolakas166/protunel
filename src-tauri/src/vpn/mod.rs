@@ -173,6 +173,10 @@ impl VpnState {
         self.counters.lock().unwrap().remove(&id);
     }
 
+    pub fn forget_status(&self, id: Uuid) {
+        self.statuses.lock().unwrap().remove(&id);
+    }
+
     fn set_net(&self, id: Uuid, servers: Vec<IpAddr>, domains: Vec<String>) {
         self.net.lock().unwrap().insert(id, NetInfo { servers, domains });
     }
@@ -256,6 +260,13 @@ pub(crate) fn emit_status(
     message: Option<String>,
     addresses: Vec<String>,
 ) {
+    emit_status_error(app, vpns, id, status, message, addresses, None);
+}
+
+pub(crate) fn emit_status_error(
+    app: &AppHandle, vpns: &VpnState, id: Uuid, status: TunnelStatus,
+    message: Option<String>, addresses: Vec<String>, error: Option<&protunel_plugin::StateError>,
+) {
     log::info!(
         "vpn {id}: {status:?} {} {}",
         message.as_deref().unwrap_or(""),
@@ -266,6 +277,8 @@ pub(crate) fn emit_status(
         status,
         message,
         addresses,
+        error_code: error.map(|e| e.code.clone()),
+        server_identity: error.and_then(|e| e.server_identity.clone()),
     };
     vpns.statuses.lock().unwrap().insert(id, event.clone());
     let _ = app.emit(VPN_STATUS_EVENT, event);

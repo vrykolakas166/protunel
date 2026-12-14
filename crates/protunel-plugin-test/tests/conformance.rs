@@ -84,7 +84,9 @@ mod unix_integration {
 
         let report = run_conformance(&RunOptions {
             plugin_dir: fx.plugin_dir.clone(),
-            profile: fx.profile.clone(),
+            profile: Some(fx.profile.clone()),
+            config_file: None,
+            offline: false,
             secrets_file: Some(fx.secrets_file.clone()),
             tcp_target: None,
             ping_target: None,

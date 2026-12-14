@@ -118,10 +118,12 @@ pub struct PluginInfo {
     /// Known before install: the library lists each version's manifest.
     pub extensions: Vec<String>,
     pub import_label: Option<String>,
+    pub config_fields: Vec<protunel_plugin::ManifestConfigField>,
 }
 
 impl PluginInfo {
     fn describe(&mut self, m: &Manifest) {
+        self.config_fields = m.config_fields.clone().unwrap_or_default();
         self.name = m.name.clone();
         self.description = m.description.clone();
         self.kind = m.kind().to_string();
@@ -265,6 +267,7 @@ pub async fn list(plugins_dir: &Path, book: &PluginBookStore) -> (Vec<PluginInfo
                 publisher: Some(entry.publisher.name.clone()),
                 extensions: Vec::new(),
                 import_label: None,
+                config_fields: Vec::new(),
             };
             // The version this host would install describes the plugin.
             if let Some(m) = chosen
@@ -290,6 +293,7 @@ pub async fn list(plugins_dir: &Path, book: &PluginBookStore) -> (Vec<PluginInfo
             publisher: None,
             extensions: Vec::new(),
             import_label: None,
+            config_fields: Vec::new(),
         });
         // What is on disk wins over what the library lists.
         info.describe(m);

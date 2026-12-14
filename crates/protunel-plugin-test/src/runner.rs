@@ -15,7 +15,9 @@ use crate::checks::CheckReport;
 #[derive(Debug, Clone)]
 pub struct RunOptions {
     pub plugin_dir: PathBuf,
-    pub profile: PathBuf,
+    pub profile: Option<PathBuf>,
+    pub config_file: Option<PathBuf>,
+    pub offline: bool,
     pub secrets_file: Option<PathBuf>,
     pub tcp_target: Option<String>,
     pub ping_target: Option<IpAddr>,
@@ -69,7 +71,7 @@ mod unix_impl {
 
     use protunel_netstack::{IpCidr, NetStack, StackConfig, TcpOptions};
     use protunel_plugin::{
-        active_features, encode_frame, host_handshake_async, packet_channel, AsyncControlReader,
+        active_features, encode_frame, host_handshake_async, packet_channel, AnswerMessage, AsyncControlReader,
         AsyncControlWriter, Feature, FrameDecoder, HandshakeError, HostHelloMessage, HostToPlugin,
         JsonObject, Manifest, ParseErrorCode, ParseResult, ParseSuccess, Phase, PluginHelloMessage,
         PluginToHost, ProtocolRange, StartMessage, StateMessage, ERROR_CODE_UNSUPPORTED_PROTOCOL,
@@ -171,11 +173,6 @@ mod unix_impl {
     }
 
     impl SpawnedSession {
-        fn stderr_lossy(&self) -> String {
-            let guard = self.stderr_buf.lock().unwrap_or_else(|e| e.into_inner());
-            String::from_utf8_lossy(&guard).into_owned()
-        }
-
         async fn kill_and_reap(&mut self) {
             let _ = self.child.kill().await;
             let _ = self.child.wait().await;
@@ -440,29 +437,41 @@ mod unix_impl {
                 None => return Ok(report),
             };
 
-        let mut secrets = BTreeMap::new();
-        let parsed_opt = run_parse_checks(&manifest, &parser_exe, &opts.profile, &mut report).await;
+        if opts.offline {
+            run_offline_checks(&manifest, &session_exe, &mut report).await;
+            return Ok(report);
+        }
 
-        let config: JsonObject = if let Some(parsed) = parsed_opt {
+        let mut secrets = BTreeMap::new();
+        let parsed_opt = if let Some(profile) = &opts.profile {
+            run_parse_checks(&manifest, &parser_exe, profile, &mut report).await
+        } else { None };
+
+        let config: JsonObject = if let Some(path) = &opts.config_file {
+            let raw = fs::read_to_string(path).map_err(|e| format!("config file: {e}"))?;
+            let value: serde_json::Value = serde_json::from_str(&raw).map_err(|e| format!("config JSON: {e}"))?;
+            let config = value.get("config").and_then(|v| v.as_object()).ok_or("config file needs a config object")?;
+            if let Some(secret_obj) = value.get("secrets").and_then(|v| v.as_object()) {
+                for (k, v) in secret_obj {
+                    secrets.insert(k.clone(), v.as_str().ok_or("secret values must be strings")?.to_owned());
+                }
+            }
+            config.clone()
+        } else if let Some(parsed) = parsed_opt {
             secrets.extend(parsed.secrets);
             parsed.config
         } else if !manifest.features.contains(&Feature::Parse) {
-            // For plugins without `--parse`, allow a JSON config file as `--profile`.
-            match fs::read_to_string(&opts.profile)
-                .ok()
-                .and_then(|s| serde_json::from_str::<JsonObject>(&s).ok())
-            {
+            match opts.profile.as_ref().and_then(|p| fs::read_to_string(p).ok())
+                .and_then(|s| serde_json::from_str::<JsonObject>(&s).ok()) {
                 Some(obj) => obj,
                 None => JsonObject::new(),
             }
         } else {
-            // `--parse` failed; cannot proceed to session start.
-            return Ok(report);
+            return Err("a --profile or --config file is required".into());
         };
 
         if let Some(secrets_path) = &opts.secrets_file {
-            let extra = load_secrets_file(secrets_path)?;
-            secrets.extend(extra);
+            secrets.extend(load_secrets_file(secrets_path)?);
         }
 
         // Check 2b: Unsupported protocol negotiation (minProtocol: 99, maxProtocol: 99).
@@ -497,6 +506,95 @@ mod unix_impl {
         );
 
         Ok(report)
+    }
+
+    async fn run_offline_checks(manifest: &Manifest, executable: &Path, report: &mut CheckReport) {
+        let empty = BTreeMap::new();
+        run_unsupported_protocol_check(executable, &empty, report).await;
+        for close_stdin in [false, true] {
+            let label = if close_stdin { "teardown.stdin_eof" } else { "teardown.stop_message" };
+            let mut session = match spawn_session_plugin(executable) {
+                Ok(s) => s,
+                Err(e) => { report.fail(label, e.to_string()); continue; }
+            };
+            match do_v1_handshake(&mut session, manifest, &empty).await {
+                Ok(_) => report.pass("handshake.v1", "valid protocol v1 hello"),
+                Err(e) => { report.fail("handshake.v1", e); session.kill_and_reap().await; continue; }
+            }
+            if close_stdin {
+                // Dropping the pipe is the EOF test; AsyncWrite::shutdown does not
+                // reliably close ChildStdin while the wrapper still owns it.
+                drop(session.ctrl_writer);
+            } else {
+                let _ = session.ctrl_writer.write_message(&HostToPlugin::Stop).await;
+            }
+            match tokio::time::timeout(STOP_TIMEOUT, session.child.wait()).await {
+                Ok(Ok(status)) if status.success() => report.pass(label, "clean exit within 5 s"),
+                Ok(Ok(status)) => report.fail(label, format!("exit was {}", describe_exit(&status))),
+                Ok(Err(e)) => report.fail(label, format!("wait failed: {e}")),
+                Err(_) => { report.fail(label, "did not exit within 5 s"); let _ = session.child.kill().await; }
+            }
+        }
+        let mut session = match spawn_session_plugin(executable) {
+            Ok(s) => s,
+            Err(e) => { report.fail("config.invalid", e.to_string()); return; }
+        };
+        if let Err(e) = do_v1_handshake(&mut session, manifest, &empty).await {
+            report.fail("config.invalid", e); session.kill_and_reap().await; return;
+        }
+        let bad = HostToPlugin::Start(StartMessage {config: JsonObject::new(), secrets: empty, session_token: None});
+        let _ = session.ctrl_writer.write_message(&bad).await;
+        let result = tokio::time::timeout(HANDSHAKE_TIMEOUT, session.ctrl_reader.read_message::<PluginToHost>()).await;
+        let mut got_error = false;
+        if matches!(result, Ok(Ok(Some(PluginToHost::State(_))))) {
+            if let Ok(Ok(Some(PluginToHost::State(state)))) = tokio::time::timeout(HANDSHAKE_TIMEOUT, session.ctrl_reader.read_message::<PluginToHost>()).await {
+                got_error = state.error.as_ref().is_some_and(|e| e.code == "config_invalid");
+            }
+        }
+        if got_error { report.pass("config.invalid", "invalid configuration rejected"); }
+        else { report.fail("config.invalid", "missing config_invalid state error"); }
+        let _ = session.child.wait().await;
+    }
+
+    async fn answer_prompt(session: &mut SpawnedSession, prompt: &protunel_plugin::PromptMessage) -> Result<(), String> {
+        let mut values = BTreeMap::new();
+        for field in &prompt.fields {
+            let env_name = format!("PROTUNEL_TEST_PROMPT_{}", field.name.to_ascii_uppercase());
+            let value = match std::env::var(&env_name) {
+                Ok(v) => v,
+                Err(_) => {
+                    let label = field.label.clone();
+                    tokio::task::spawn_blocking(move || read_terminal_prompt(&label)).await
+                        .map_err(|_| "terminal prompt task failed".to_string())??
+                }
+            };
+            values.insert(field.name.clone(), value);
+        }
+        session.ctrl_writer.write_message(&HostToPlugin::Answer(AnswerMessage {id: prompt.id.clone(), values}))
+            .await.map_err(|e| format!("failed to answer prompt: {e}"))
+    }
+
+    fn read_terminal_prompt(label: &str) -> Result<String, String> {
+        use std::io::{BufRead, Write};
+        use std::os::fd::AsRawFd;
+        let mut tty = std::fs::OpenOptions::new().read(true).write(true).open("/dev/tty")
+            .map_err(|_| "no terminal available; set PROTUNEL_TEST_PROMPT_<NAME>".to_string())?;
+        write!(tty, "{label}: ").map_err(|e| e.to_string())?;
+        tty.flush().map_err(|e| e.to_string())?;
+        let fd = tty.as_raw_fd();
+        let mut old: libc::termios = unsafe { std::mem::zeroed() };
+        let has_termios = unsafe { libc::tcgetattr(fd, &mut old) } == 0;
+        if has_termios {
+            let mut hidden = old;
+            hidden.c_lflag &= !libc::ECHO;
+            unsafe { libc::tcsetattr(fd, libc::TCSANOW, &hidden); }
+        }
+        let mut input = String::new();
+        let read_result = std::io::BufReader::new(&tty).read_line(&mut input);
+        if has_termios { unsafe { libc::tcsetattr(fd, libc::TCSANOW, &old); } }
+        let _ = writeln!(tty);
+        read_result.map_err(|e| e.to_string())?;
+        Ok(input.trim_end_matches(['\r','\n']).to_string())
     }
 
     fn validate_manifest_and_executables(
@@ -1029,6 +1127,9 @@ up /bin/sh
             {
                 Ok(Ok(Some(msg))) => {
                     check_message_for_leaks(&msg, secrets, &mut leaked_key);
+                    if let PluginToHost::Prompt(prompt) = &msg {
+                        if let Err(e) = answer_prompt(&mut session, prompt).await { hygiene_errors.push(e); break; }
+                    }
                     tracker.observe(&msg, &negotiated_features);
                     if tracker.phase == Some(Phase::Disconnected) {
                         break;
@@ -1200,7 +1301,7 @@ up /bin/sh
             // closing fd 3 first is a protocol error the plugin must report,
             // so the data plane is torn down only after the plugin exited.
             let stop_res = session.ctrl_writer.write_message(&HostToPlugin::Stop).await;
-            drop(session.ctrl_writer);
+            let _ = session.ctrl_writer.inner_mut().shutdown().await;
             if let Err(e) = stop_res {
                 report.fail("teardown.stop_message", format!("failed to send stop: {e}"));
                 let _ = session.child.kill().await;
@@ -1354,6 +1455,9 @@ up /bin/sh
             .await
             {
                 Ok(Ok(Some(msg))) => {
+                    if let PluginToHost::Prompt(prompt) = &msg {
+                        if let Err(e) = answer_prompt(&mut session, prompt).await { report.fail("teardown.stdin_eof", e); session.kill_and_reap().await; return; }
+                    }
                     tracker.observe(&msg, &negotiated);
                     if tracker.phase == Some(Phase::Disconnected) {
                         session.kill_and_reap().await;
@@ -1375,7 +1479,8 @@ up /bin/sh
             }
         }
 
-        // Close stdin WITHOUT sending `stop`.
+        // Close stdin WITHOUT sending `stop`. `shutdown()` does not reliably
+        // close ChildStdin while the wrapper still owns it; dropping it does.
         drop(session.ctrl_writer);
         let mut ignored_hygiene = Vec::new();
         let mut ignored_leak = None;
