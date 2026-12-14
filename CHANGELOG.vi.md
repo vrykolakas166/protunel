@@ -8,6 +8,12 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-14
+
+### Nổi bật
+- Kết nối FortiGate SSL VPN: cài plugin FortiGate trong Cài đặt › Plugin, rồi thêm VPN với gateway, port và tài khoản của bạn. Chạy trên Windows và Linux.
+- Hộp thoại mật khẩu VPN có nút hiện mật khẩu và ghi nhớ mật khẩu trừ khi bạn bỏ chọn.
+
 ### Cải thiện
 - Khi tắt VPN đang được tunnel SSH sử dụng, xem các kết nối sẽ dừng và xác nhận trước khi ngắt kết nối tất cả.
 - Tạo VPN bằng cách điền thông tin khi plugin không cần tệp profile. Xem và tin cậy chứng chỉ máy chủ chưa quen thuộc, hoặc kiểm tra chứng chỉ đã thay đổi trước khi quên mã pin đã lưu.

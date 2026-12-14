@@ -8,6 +8,12 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-14
+
+### Highlights
+- Connect to FortiGate SSL VPN: install the FortiGate plugin from Settings › Plugins, then add a VPN with the gateway, port and your account. Works on Windows and Linux.
+- The VPN password prompt can show the password and remembers it unless you untick it.
+
 ### Improvements
 - When turning off a VPN used by SSH tunnels, see which connections will stop and confirm before disconnecting them all.
 - Create a VPN by entering its details when the plugin does not need a profile file. Review and trust an unfamiliar server certificate, or inspect a changed certificate before forgetting its saved pin.
