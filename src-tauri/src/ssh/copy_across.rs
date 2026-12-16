@@ -255,7 +255,7 @@ pub async fn copy_across(
     })
 }
 
-fn live_session(state: &AppState, id: Uuid) -> Result<Arc<Handle>, String> {
+fn live_session(state: &crate::tunnel::TunnelRuntime, id: Uuid) -> Result<Arc<Handle>, String> {
     state
         .session_for(id)
         .filter(|session| !session.is_closed())
@@ -269,7 +269,7 @@ async fn succeeds(session: &Handle, command: &str) -> bool {
 }
 
 impl CopyBatch {
-    fn ensure_live(&self, state: &AppState) -> Result<(), String> {
+    fn ensure_live(&self, state: &crate::tunnel::TunnelRuntime) -> Result<(), String> {
         // A queued job belongs to the connections present when the route was chosen.
         if !Arc::ptr_eq(&live_session(state, self.from)?, &self.source_session)
             || !Arc::ptr_eq(&live_session(state, self.to)?, &self.dest_session)

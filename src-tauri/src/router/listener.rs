@@ -16,6 +16,9 @@ use uuid::Uuid;
 use super::pac;
 use super::rules::{RuleAction, Target};
 use super::RoutingDecision;
+use super::RouterState;
+use crate::capture::CaptureState;
+use crate::db::Db;
 use crate::events::{RouterStatsEvent, ROUTER_STATS_EVENT};
 use crate::ssh::counting_stream::CountingStream;
 use crate::ssh::pipe::pipe_streams;
@@ -171,11 +174,11 @@ async fn route(app: &AppHandle, state: &AppState, stream: TcpStream) -> anyhow::
         RuleAction::Block => {
             proto.reply_error(&ReplyError::ConnectionNotAllowed).await?;
             decision.outcome = "blocked by rule".to_string();
-            attribute_to_capture(state, peer_port, &decision);
+            attribute_to_capture(&state.capture, peer_port, &decision);
             state.router.record_decision(decision);
             return Ok(());
         }
-        RuleAction::Direct => serve_direct(state, proto, &host, port).await,
+        RuleAction::Direct => serve_direct(&state.router, proto, &host, port).await,
         RuleAction::Tunnel => match outcome.target_tunnel_id {
             Some(tunnel_id) => serve_via_tunnel(app, state, proto, tunnel_id, &host, port).await,
             None => Err(anyhow::anyhow!("rule routes to a tunnel but names none")),
@@ -190,7 +193,7 @@ async fn route(app: &AppHandle, state: &AppState, stream: TcpStream) -> anyhow::
         Ok(()) => {}
         Err(e) => decision.outcome = e.to_string(),
     }
-    attribute_to_capture(state, peer_port, &decision);
+    attribute_to_capture(&state.capture, peer_port, &decision);
     state.router.record_decision(decision);
     served
 }
@@ -198,7 +201,7 @@ async fn route(app: &AppHandle, state: &AppState, stream: TcpStream) -> anyhow::
 /// Bypasses every tunnel and dials from this machine. Traffic still counts
 /// toward the router's own totals so the panel shows the full picture.
 async fn serve_direct(
-    state: &AppState,
+    router: &RouterState,
     proto: Socks5ServerProtocol<TcpStream, fast_socks5::server::states::CommandRead>,
     host: &str,
     port: u16,
@@ -216,8 +219,8 @@ async fn serve_direct(
     pipe_streams(
         client,
         remote,
-        state.router.bytes_up.clone(),
-        state.router.bytes_down.clone(),
+        router.bytes_up.clone(),
+        router.bytes_down.clone(),
     )
     .await
 }
@@ -327,7 +330,7 @@ async fn ensure_session(
     }
 
     let _target_guard = loop {
-        let chain = jump_chain(state, tunnel_id)?;
+        let chain = jump_chain(&state.db, tunnel_id)?;
         let mut lock_order = chain.clone();
         lock_order.sort_unstable();
         let mut guards = state.router.dial_locks.lock_all(&lock_order).await;
@@ -335,7 +338,7 @@ async fn ensure_session(
             return Ok(session);
         }
         // The jump configuration may have changed while waiting for a lock.
-        if jump_chain(state, tunnel_id)? != chain {
+        if jump_chain(&state.db, tunnel_id)? != chain {
             continue;
         }
 
@@ -344,7 +347,7 @@ async fn ensure_session(
             // connect_one skips running jumps, so await that hop's session here.
             if let Some(jump) = chain.iter().copied().skip(1).find(|id| state.is_connected(*id)) {
                 crate::commands::wait_for_session(state, jump, ON_DEMAND_CONNECT_TIMEOUT).await?;
-                if jump_chain(state, tunnel_id)? != chain {
+                if jump_chain(&state.db, tunnel_id)? != chain {
                     continue;
                 }
             }
@@ -364,14 +367,14 @@ async fn ensure_session(
 
 /// Include all potential jump dependencies even when their tasks are running,
 /// since a task may exit while this request waits for its locks.
-fn jump_chain(state: &AppState, tunnel_id: Uuid) -> Result<Vec<Uuid>, String> {
+fn jump_chain(db: &Db, tunnel_id: Uuid) -> Result<Vec<Uuid>, String> {
     let mut chain = Vec::new();
     let mut seen = HashSet::new();
     let mut current = Some(tunnel_id);
     while let Some(id) = current.filter(|id| seen.insert(*id)) {
         chain.push(id);
         // Leave missing tunnels and cycles for connect_one to report if needed.
-        current = state.db.get(id).map_err(|e| e.to_string())?.and_then(|tunnel| tunnel.jump_tunnel_id);
+        current = db.get(id).map_err(|e| e.to_string())?.and_then(|tunnel| tunnel.jump_tunnel_id);
     }
     Ok(chain)
 }
@@ -379,13 +382,13 @@ fn jump_chain(state: &AppState, tunnel_id: Uuid) -> Result<Vec<Uuid>, String> {
 /// Attributes a routed connection to a captured process, if any capture is
 /// active — gated behind `has_active()` so ordinary SOCKS5 clients (browsers,
 /// tools using `--socks5-hostname`) never pay for a PID-table walk.
-fn attribute_to_capture(state: &AppState, peer_port: Option<u16>, decision: &RoutingDecision) {
-    if !state.capture.has_active() {
+fn attribute_to_capture(capture: &CaptureState, peer_port: Option<u16>, decision: &RoutingDecision) {
+    if !capture.has_active() {
         return;
     }
     let Some(port) = peer_port else { return };
     if let Some(pid) = crate::capture::pid_lookup::owning_pid(port) {
-        state.capture.record_connection(pid, decision);
+        capture.record_connection(pid, decision);
     }
 }
 

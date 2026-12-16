@@ -17,6 +17,7 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use crate::events::TunnelStatus;
+use crate::tunnel::TunnelRuntime;
 use crate::AppState;
 
 /// Upper bound on one output message to the webview. Bursts (`cat` of a big
@@ -198,7 +199,7 @@ fn absorb(msg: ChannelMsg, buf: &mut Vec<u8>, exit_status: &mut Option<u32>) -> 
     }
 }
 
-fn last_error(state: &AppState, tunnel_id: Uuid) -> Option<String> {
+fn last_error(state: &TunnelRuntime, tunnel_id: Uuid) -> Option<String> {
     state
         .statuses()
         .into_iter()
