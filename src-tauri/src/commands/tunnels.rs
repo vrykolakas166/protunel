@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::db::{PortForward, PortForwardInput, Tunnel, TunnelInput};
 use crate::events::StatusEvent;
 use crate::secrets;
-use crate::tunnel::ForwardCommand;
+use crate::conn::ForwardCommand;
 use crate::AppState;
 
 use super::*;

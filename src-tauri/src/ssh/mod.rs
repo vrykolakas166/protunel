@@ -1,5 +1,7 @@
 pub mod counting_stream;
 pub mod forward;
+pub mod handler;
+pub use handler::{PendingHostKeyRequests, SshHandler};
 pub mod known_hosts;
 pub mod pipe;
 pub mod socks;
@@ -17,21 +19,20 @@ use std::time::{Duration, Instant};
 use russh::client::{self, AuthResult};
 use russh::keys::agent::client::{AgentClient, AgentStream};
 use russh::keys::agent::AgentIdentity;
-use russh::keys::{load_secret_key, HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
+use russh::keys::{load_secret_key, PrivateKeyWithHashAlg};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::db::{AuthMethod, PortForward, Tunnel};
 use crate::events::{
-    HostKeyPending, StatsEvent, StatusEvent, TunnelStatus, HOST_KEY_MISMATCH_EVENT, HOST_KEY_PENDING_EVENT,
-    STATS_EVENT, STATUS_EVENT,
+    StatsEvent, StatusEvent, TunnelStatus, STATS_EVENT, STATUS_EVENT,
 };
 use crate::settings::Settings;
-use crate::tunnel::ForwardCommand;
+use crate::conn::ForwardCommand;
 use crate::AppState;
 
 /// Reason of a plain session close (app-authored, not a server message);
@@ -41,97 +42,6 @@ const SESSION_CLOSED: &str = "connection lost";
 /// How often the supervisor asks the SSH session whether it is still alive. The
 /// session itself dies from keepalive timeouts; this is just how fast we notice.
 const HEALTH_CHECK_INTERVAL: Duration = Duration::from_secs(5);
-
-/// Registry of host-key confirmation prompts currently waiting on the frontend.
-#[derive(Default, Clone)]
-pub struct PendingHostKeyRequests(Arc<Mutex<HashMap<Uuid, oneshot::Sender<bool>>>>);
-
-impl PendingHostKeyRequests {
-    pub fn insert(&self, id: Uuid, tx: oneshot::Sender<bool>) {
-        self.0.lock().unwrap().insert(id, tx);
-    }
-
-    pub fn resolve(&self, id: Uuid, accepted: bool) -> bool {
-        if let Some(tx) = self.0.lock().unwrap().remove(&id) {
-            let _ = tx.send(accepted);
-            true
-        } else {
-            false
-        }
-    }
-}
-
-pub struct SshHandler {
-    app: AppHandle,
-    tunnel_id: Uuid,
-    host: String,
-    port: u16,
-    known_hosts: Arc<known_hosts::KnownHosts>,
-    pending: PendingHostKeyRequests,
-}
-
-impl client::Handler for SshHandler {
-    type Error = russh::Error;
-
-    async fn check_server_key(
-        &mut self,
-        server_key: &PublicKeyOrCertificate,
-    ) -> Result<bool, Self::Error> {
-        // TOFU and direct copies pin raw host keys. Keep certificate trust disabled.
-        let PublicKeyOrCertificate::PublicKey { key: server_public_key, .. } = server_key else {
-            return Ok(false);
-        };
-        let key_id = format!("{}:{}", self.host, self.port);
-        let openssh_key = server_public_key.to_openssh().unwrap_or_default();
-
-        if let Some(matches) = self.known_hosts.check(&key_id, &openssh_key) {
-            if matches {
-                self.known_hosts.clear_mismatch(&key_id);
-            } else {
-                // Refused outright (TOFU); the record lets the UI show the user
-                // both fingerprints and offer to forget the old key on purpose.
-                let fingerprint = server_public_key.fingerprint(HashAlg::Sha256).to_string();
-                let algorithm = server_public_key.algorithm().to_string();
-                if let Some(mismatch) = self.known_hosts.record_mismatch(&key_id, &fingerprint, &algorithm) {
-                    let _ = self.app.emit(HOST_KEY_MISMATCH_EVENT, mismatch);
-                }
-            }
-            return Ok(matches);
-        }
-
-        // Unknown host key: block on an explicit user decision instead of the old
-        // app's silent auto-trust. Frontend renders a confirm modal off this event.
-        let fingerprint = server_public_key.fingerprint(HashAlg::Sha256).to_string();
-        let algorithm = server_public_key.algorithm().to_string();
-        let request_id = Uuid::new_v4();
-        let (tx, rx) = oneshot::channel();
-        self.pending.insert(request_id, tx);
-
-        let _ = self.app.emit(
-            HOST_KEY_PENDING_EVENT,
-            HostKeyPending {
-                request_id,
-                tunnel_id: self.tunnel_id,
-                host: self.host.clone(),
-                port: self.port,
-                fingerprint: fingerprint.clone(),
-                algorithm: algorithm.clone(),
-            },
-        );
-
-        let accepted = tokio::time::timeout(Duration::from_secs(120), rx)
-            .await
-            .ok()
-            .and_then(|r| r.ok())
-            .unwrap_or(false);
-
-        if accepted {
-            self.known_hosts.trust(&key_id, &openssh_key, &fingerprint, &algorithm);
-        }
-
-        Ok(accepted)
-    }
-}
 
 pub(crate) fn emit_status(
     app: &AppHandle,

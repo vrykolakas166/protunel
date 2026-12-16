@@ -14,6 +14,7 @@ mod settings;
 mod ssh;
 mod tray;
 mod tunnel;
+mod conn;
 mod updates;
 mod vpn;
 mod vpn_secrets;
