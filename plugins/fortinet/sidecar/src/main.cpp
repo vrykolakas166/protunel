@@ -278,7 +278,7 @@ static void connect_worker(Session &s, std::string gateway, int port) {
     openconnect_set_reconnected_handler(s.vpn, reconnected);
     if (s.stopping) return;
     if (openconnect_set_protocol(s.vpn,"fortinet") || openconnect_parse_url(s.vpn,("https://" + gateway + ":" + std::to_string(port)).c_str())) {
-        error(s,"config_invalid","Invalid Fortinet gateway configuration",false,false); return;
+        error(s,"invalid_config","Invalid Fortinet gateway configuration",false,false); return;
     }
     if (openconnect_obtain_cookie(s.vpn)) {
         if (!s.stopping) error(s, s.cert_code.empty() ? "auth_failed" : s.cert_code.c_str(),
@@ -393,7 +393,7 @@ int main(int argc, char **argv) {
                 int port=443;
                 try { if (!port_s.empty()) { size_t pos=0; port=std::stoi(port_s,&pos); if (pos!=port_s.size()) port=0; } } catch (...) { port=0; }
                 if (gateway.empty() || gateway.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") != std::string::npos || username.empty() || port<1 || port>65535 || (!pin.empty() && pin.rfind("pin-sha256:",0)!=0)) {
-                    error(s,"config_invalid","Gateway, username, port, or certificate pin is invalid",false,false); stop(s); break;
+                    error(s,"invalid_config","Gateway, username, port, or certificate pin is invalid",false,false); stop(s); break;
                 }
                 s.username=std::move(username); s.pin=std::move(pin); s.password=sec ? field(*sec,"password") : "";
                 worker=std::thread([&s,gateway=std::move(gateway),port] { connect_worker(s,gateway,port); });
