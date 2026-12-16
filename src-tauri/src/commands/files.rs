@@ -18,6 +18,7 @@ use crate::ssh::sftp::{
 };
 pub use crate::ssh::sftp::CopyAcross;
 use crate::AppState;
+use crate::tunnel::TunnelRuntime;
 
 /// A failed call may mean the session died under the channel; drop the cache
 /// so the next call reopens instead of failing forever.
@@ -43,7 +44,7 @@ async fn settle<T>(app: &AppHandle, tunnel_id: Uuid, started: Instant, result: R
     result
 }
 
-fn session(state: &AppState, tunnel_id: Uuid) -> Result<std::sync::Arc<russh::client::Handle<crate::ssh::SshHandler>>, String> {
+fn session(state: &TunnelRuntime, tunnel_id: Uuid) -> Result<std::sync::Arc<russh::client::Handle<crate::ssh::SshHandler>>, String> {
     state.session_for(tunnel_id).ok_or_else(|| "not-connected".to_string())
 }
 

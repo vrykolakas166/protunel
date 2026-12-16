@@ -134,11 +134,11 @@ fn chunk_label(chunk: &[Entry]) -> String {
 }
 
 /// Moves `id` to the front of the tray's Recent (on every connect).
-pub fn remember_recent(state: &AppState, id: Uuid) {
-    if state.settings.get().tray_recent.first() == Some(&id) {
+pub fn remember_recent(settings: &crate::settings::SettingsStore, id: Uuid) {
+    if settings.get().tray_recent.first() == Some(&id) {
         return;
     }
-    state.settings.modify_or_log(|s| {
+    settings.modify_or_log(|s| {
         s.tray_recent.retain(|x| *x != id);
         s.tray_recent.insert(0, id);
         s.tray_recent.truncate(KEEP_RECENT);

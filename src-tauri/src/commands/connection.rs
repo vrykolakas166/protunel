@@ -13,6 +13,7 @@ use uuid::Uuid;
 use crate::events::HOST_KEY_RESOLVED_EVENT;
 use crate::secrets;
 use crate::conn::TunnelHandle;
+use crate::tunnel::TunnelRuntime;
 use crate::AppState;
 
 /// Connects `id`, first auto-connecting any unconnected jump-tunnel chain it
@@ -59,7 +60,7 @@ pub async fn connect_one(app: &AppHandle, state: &AppState, id: Uuid) -> Result<
 /// Polls until a just-connected hop's SSH session is actually authenticated
 /// (needed before the next hop can open a jump channel through it), or fails
 /// fast if it disconnects/errors out in the meantime, or after `timeout`.
-pub async fn wait_for_session(state: &AppState, id: Uuid, timeout: Duration) -> Result<(), String> {
+pub async fn wait_for_session(state: &TunnelRuntime, id: Uuid, timeout: Duration) -> Result<(), String> {
     let deadline = Instant::now() + timeout;
     loop {
         if state.session_for(id).is_some() {

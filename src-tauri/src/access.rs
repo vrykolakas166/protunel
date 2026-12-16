@@ -13,7 +13,9 @@ use std::collections::HashSet;
 use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
+use crate::db::Db;
 use crate::router::rules::RuleAction;
+use crate::router::RouterState;
 use crate::AppState;
 
 /// Whether the Internal network switch reads on, independent of VPN-only use.
@@ -25,16 +27,16 @@ pub fn is_on(app: &AppHandle) -> bool {
         })
 }
 
-fn any_manual_vpn(state: &AppState) -> bool {
-    state.db.list_vpns().unwrap_or_default().iter().any(|v| v.manual_on)
+fn any_manual_vpn(db: &Db) -> bool {
+    db.list_vpns().unwrap_or_default().iter().any(|v| v.manual_on)
 }
 
 /// Tunnels that enabled rules (or the default action) route through.
-fn routed_tunnels(state: &AppState) -> Vec<Uuid> {
-    let config = state.router.config();
+fn routed_tunnels(db: &Db, router: &RouterState) -> Vec<Uuid> {
+    let config = router.config();
     let mut ids: Vec<Uuid> = Vec::new();
     let mut seen = HashSet::new();
-    let rules = state.db.list_router_rules().unwrap_or_default();
+    let rules = db.list_router_rules().unwrap_or_default();
     let from_rules = rules
         .iter()
         .filter(|rule| rule.enabled && rule.action == RuleAction::Tunnel)
@@ -75,7 +77,8 @@ pub fn connect_routed_vpns(app: &AppHandle) {
 pub fn connect_routed(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let ids = routed_tunnels(&app.state::<AppState>());
+        let state = app.state::<AppState>();
+        let ids = routed_tunnels(&state.db, &state.router);
         for id in ids {
             let state = app.state::<AppState>();
             if !state.is_connected(id) {
@@ -89,7 +92,7 @@ pub async fn set(app: &AppHandle, on: bool) -> Result<(), String> {
     let state = app.state::<AppState>();
     let mut config = state.router.config();
     let previous = config.clone();
-    config.enabled = on || any_manual_vpn(&state);
+    config.enabled = on || any_manual_vpn(&state.db);
     config.tunnels_allowed = on;
     if on {
         // Simple mode has no other way to point a browser at the router.
@@ -131,7 +134,7 @@ pub async fn set_vpn(app: &AppHandle, id: Uuid, on: bool) -> Result<(), String> 
     state.db.set_vpn_manual_on(id, on).map_err(|e| e.to_string())?;
     let mut config = state.router.config();
     let previous = config.clone();
-    config.enabled = is_on(app) || any_manual_vpn(&state);
+    config.enabled = is_on(app) || any_manual_vpn(&state.db);
     if config.enabled {
         config.set_system_proxy = true;
     }
@@ -158,7 +161,7 @@ pub async fn set_vpn(app: &AppHandle, id: Uuid, on: bool) -> Result<(), String> 
 pub async fn vpn_removed(app: &AppHandle) -> Result<(), String> {
     if !is_simple(app) || is_on(app) { return Ok(()); }
     let state = app.state::<AppState>();
-    state.router.store.modify(|c| c.enabled = any_manual_vpn(&state))?;
+    state.router.store.modify(|c| c.enabled = any_manual_vpn(&state.db))?;
     crate::router::apply_change(app, false).await
 }
 
@@ -176,7 +179,7 @@ pub fn reconcile_on_launch(app: &AppHandle) {
     if !is_simple(app) { return; }
     let state = app.state::<AppState>();
     let config = state.router.config();
-    let should_run = (config.enabled && config.tunnels_allowed) || any_manual_vpn(&state);
+    let should_run = (config.enabled && config.tunnels_allowed) || any_manual_vpn(&state.db);
     if config.enabled != should_run {
         state.router.store.modify_or_log(|c| {
             c.enabled = should_run;

@@ -62,7 +62,7 @@ pub(crate) fn emit_status(
     if let Some(state) = app.try_state::<AppState>() {
         state.set_status(event.clone());
         if status == TunnelStatus::Connected {
-            crate::tray::remember_recent(&state, tunnel_id);
+            crate::tray::remember_recent(&state.settings, tunnel_id);
         }
     }
     let _ = app.emit(STATUS_EVENT, event);

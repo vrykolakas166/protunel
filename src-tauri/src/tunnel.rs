@@ -1,4 +1,5 @@
 use std::collections::{hash_map::Entry, HashMap};
+use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
@@ -34,6 +35,11 @@ pub struct AppState {
     /// `app_data_dir/plugins`: installed VPN plugins.
     pub plugins_dir: PathBuf,
     pub plugin_book: crate::vpn::plugins::PluginBookStore,
+    pub runtime: TunnelRuntime,
+}
+
+#[derive(Default)]
+pub struct TunnelRuntime {
     running: Mutex<HashMap<Uuid, TunnelHandle>>,
     /// Last status emitted per tunnel. The status events are fire-and-forget, so
     /// a webview that reloads (or a tray menu rebuilt mid-reconnect) would
@@ -55,14 +61,23 @@ impl AppState {
             vpns: crate::vpn::VpnState::default(),
             plugins_dir: data_dir.join("plugins"),
             plugin_book: crate::vpn::plugins::PluginBookStore::load(data_dir.join("plugins.json")),
-            running: Mutex::new(HashMap::new()),
-            statuses: Mutex::new(HashMap::new()),
+            runtime: TunnelRuntime::default(),
         }
     }
+}
 
+impl Deref for AppState {
+    type Target = TunnelRuntime;
+
+    fn deref(&self) -> &Self::Target {
+        &self.runtime
+    }
+}
+
+impl TunnelRuntime {
     /// Whether a tunnel task is alive for `id`. Note this is true while a tunnel
-    /// is reconnecting — use [`AppState::status`] when the SSH session's actual
-    /// health matters, and [`AppState::session_for`] when you need to use it.
+    /// is reconnecting — use [`TunnelRuntime::status`] when the SSH session's actual
+    /// health matters, and [`TunnelRuntime::session_for`] when you need to use it.
     pub fn is_connected(&self, id: Uuid) -> bool {
         self.running.lock().unwrap().contains_key(&id)
     }
@@ -184,9 +199,7 @@ mod tests {
     #[test]
     fn start_preserves_registered_handle_until_stopped() {
         let id = Uuid::new_v4();
-        let data_dir = std::env::temp_dir().join(id.to_string());
-        let db = Db::open(std::path::Path::new(":memory:")).unwrap();
-        let state = AppState::new(&data_dir, db);
+        let state = TunnelRuntime::default();
         let first = handle(1);
         let cancel = first.cancel.clone();
 
@@ -200,5 +213,21 @@ mod tests {
         assert!(state.is_connected(id));
         state.clear(id, 3);
         assert!(!state.is_connected(id));
+    }
+
+    #[test]
+    fn statuses_are_available_without_app_state() {
+        let runtime = TunnelRuntime::default();
+        let id = Uuid::new_v4();
+        assert_eq!(runtime.status(id), TunnelStatus::Disconnected);
+        runtime.set_status(StatusEvent {
+            tunnel_id: id,
+            status: TunnelStatus::Connecting,
+            message: None,
+        });
+        assert_eq!(runtime.status(id), TunnelStatus::Connecting);
+        assert_eq!(runtime.statuses().len(), 1);
+        runtime.forget_status(id);
+        assert!(runtime.statuses().is_empty());
     }
 }

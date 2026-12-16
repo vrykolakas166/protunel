@@ -213,8 +213,9 @@ names (`key_id` param → `{ keyId }` in the JS call).
   late from `clear`ing its successor. Terminal panes show the `target` their
   shell was opened with and flag it when the saved host differs.
 
-`AppState` (`tunnel.rs`) holds the `running` map of `TunnelHandle`s (`conn.rs`) (cancel token, byte
-counters, forward sender, session slot) plus a `statuses` map. `AppState::start`
+`AppState` (`tunnel.rs`) owns `TunnelRuntime`, which holds the `running` map of
+`TunnelHandle`s (`conn.rs`) (cancel token, byte counters, forward sender,
+session slot) plus a `statuses` map. `TunnelRuntime::start`
 atomically registers a handle only if the tunnel has no entry. Across all
 connection entry points, only the caller that registers the handle spawns the
 supervisor. Status events are fire-and-forget, so `list_tunnel_statuses` replays
@@ -242,7 +243,7 @@ connection instead of per application.
   `G` goes to `serve_pac` (only an exact `GET /protunel.pac` is answered, so an
   app that mistook the port for an HTTP proxy is still refused), anything else
   is SOCKS5 as before. On-demand dials lock the target and its jump chain to
-  coordinate router dials. `AppState::start` prevents duplicate tunnel
+  coordinate router dials. `TunnelRuntime::start` prevents duplicate tunnel
   supervisors across all connection entry points. A request releases its locks
   before waiting for a busy tunnel. Disjoint chains dial in parallel, and jump
   locks are released once the target starts.
@@ -953,7 +954,7 @@ src/                React UI — panels, event hooks, typed IPC wrappers
   themes/            theme catalogue and token derivation
 src-tauri/src/
   commands/          most IPC commands, one file per subject
-  tunnel.rs          AppState: running tunnels, statuses, router state
+  tunnel.rs          AppState service container; TunnelRuntime: running tunnels, statuses
   conn.rs            shared tunnel handle and forward commands
   ssh/               per-tunnel supervisor, SOCKS5 + local forwards, TOFU,
                      terminal PTY channels, SFTP (file panel)
