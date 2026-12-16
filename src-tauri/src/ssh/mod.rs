@@ -206,11 +206,7 @@ fn settings(app: &AppHandle) -> Settings {
         .unwrap_or_default()
 }
 
-/// 2s, 4s, 8s, 16s, then a flat 30s — a blip barely registers, an overnight
-/// outage isn't hammered.
-fn backoff(attempt: u32) -> Duration {
-    Duration::from_secs(2u64.saturating_pow(attempt.clamp(1, 5)).min(30))
-}
+use crate::retry::backoff;
 
 /// Failures that retrying cannot fix: wrong credentials, a host key the user
 /// rejected, a self-referential jump. Everything else (DNS, TCP, a jump parent
@@ -263,15 +259,6 @@ fn next_attempt_after_session(attempt: u32, lived: Duration) -> u32 {
 #[cfg(test)]
 mod retry_tests {
     use super::*;
-
-    #[test]
-    fn backoff_table() {
-        let secs = |a| backoff(a).as_secs();
-        assert_eq!(
-            [0, 1, 2, 3, 4, 5, 6, 100].map(secs),
-            [2, 2, 4, 8, 16, 30, 30, 30]
-        );
-    }
 
     #[test]
     fn fatal_table() {

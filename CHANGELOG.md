@@ -8,6 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ## [Unreleased]
 
+### Fixes
+
+- Re-importing a VPN profile that fails part-way no longer leaves the VPN stopped or its routes half-changed.
+
 ## [0.14.3] - 2026-12-14
 
 ### Fixes

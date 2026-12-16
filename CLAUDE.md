@@ -168,10 +168,12 @@ all tunnel state; the frontend holds no source of truth beyond what it was told.
 
 A command touches four places and all four must agree:
 
-1. `src-tauri/src/commands/<subject>.rs` (tunnels, connection, host_keys,
-   terminal_window, router_rules, app_settings, app_update, process_capture,
-   dev_tools, files; re-exported by `commands/mod.rs`, so it is still
-   `commands::name`) — `#[tauri::command]` fn; one that can fail returns
+1. Rust command definition: most live in `src-tauri/src/commands/<subject>.rs`
+   (tunnels, connection, host_keys, terminal_window, router_rules,
+   app_settings, app_update, process_capture, dev_tools, files, vpns;
+   re-exported by `commands/mod.rs`). `config_io`, `winscp`, `network`,
+   `platform`, and `window_anim` also register commands directly from their
+   modules. A `#[tauri::command]` fn that can fail returns
    `Result<T, String>` (plain getters return `T`)
 2. `src-tauri/src/lib.rs` — register in `invoke_handler![...]`
 3. `src/api.ts` — typed `invoke<T>()` wrapper
@@ -943,7 +945,7 @@ src/                React UI — panels, event hooks, typed IPC wrappers
   terminal/          terminal window: panes, tabs, drag-and-drop, broadcast
   themes/            theme catalogue and token derivation
 src-tauri/src/
-  commands/          every #[tauri::command], one file per subject; the IPC surface
+  commands/          most IPC commands, one file per subject
   tunnel.rs          AppState: running tunnels, statuses, router state
   ssh/               per-tunnel supervisor, SOCKS5 + local forwards, TOFU,
                      terminal PTY channels, SFTP (file panel)
