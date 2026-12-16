@@ -616,7 +616,7 @@ no dropping files on a shell — only on the panel, which names the target.
   copies. Ctrl+click toggles on release, so a Ctrl-drag never changes the
   selection. Different tunnel: always a copy (`files_copy_across`), also
   for Copy in A → Paste in B; Cut never crosses servers.
-- Server-to-server copy (`ssh/copy_across.rs`): probe on A
+- Server-to-server copy (`ssh/copy_across.rs`; pure command building in `ssh/copy_across/commands.rs`, rsync parsing in `ssh/copy_across/progress.rs`): probe on A
   (`ssh -o BatchMode=yes … true`, every arg through `quote`). B's identity
   is **pinned**: protunel's trusted key for B goes into a temp 0600
   known_hosts on A used with `HostKeyAlias`, so A's own DNS, ssh config or
@@ -711,7 +711,9 @@ nothing), show "What's new", re-ask the mode question, and fake a tunnel's
 failure (wrong password, unreachable, changed host key via
 `KnownHosts::record_fake_mismatch`).
 
-### Config export/import (`src-tauri/src/config_io.rs`)
+### Config export/import (`src-tauri/src/config_io/`)
+
+`mod.rs` owns commands and database writes, `seal.rs` owns Argon2id/AES-GCM, and `plan.rs` owns pure import decisions and id rewrites.
 
 One JSON bundle. The file dialog is driven from **Rust** (`tauri-plugin-dialog`),
 not TS — that keeps file contents off the IPC boundary and out of
