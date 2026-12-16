@@ -269,7 +269,7 @@ static void bridge(Session &s) {
 #endif
 static void connect_worker(Session &s, std::string gateway, int port) {
     WorkerStop guard{s};
-    s.vpn = openconnect_vpninfo_new("protunel-fortinet/0.3.0", validate_cert, nullptr, auth_form, progress, &s);
+    s.vpn = openconnect_vpninfo_new("protunel-fortinet/0.3.1", validate_cert, nullptr, auth_form, progress, &s);
     if (!s.vpn) { error(s,"internal_error","Could not create OpenConnect session",true,false); return; }
     s.cmd = openconnect_setup_cmd_pipe(s.vpn);
 #ifdef _WIN32
@@ -384,7 +384,7 @@ int main(int argc, char **argv) {
                 if (!lo || !hi || !lo->is_int() || !hi->is_int() || lo->as_int() > 1 || hi->as_int() < 1) {
                     error(s,"unsupported_protocol","Protocol version 1 is required",false,false); exit_code=1; stop(s); break;
                 }
-                emit(s,Object{{"type","hello"},{"protocol",1},{"id","fortinet"},{"version","0.3.0"},{"features",Array{}}}); hello=true;
+                emit(s,Object{{"type","hello"},{"protocol",1},{"id","fortinet"},{"version","0.3.1"},{"features",Array{}}}); hello=true;
             } else if (type == "start" && !started) {
                 started=true; const Value *cfg=msg->find("config"), *sec=msg->find("secrets");
                 std::string gateway=cfg ? field(*cfg,"gateway") : "", username=cfg ? field(*cfg,"username") : "";

@@ -275,7 +275,7 @@ jobs:
               Write-Host "hello reply: $line"
               if ($null -eq $line) { throw "no hello reply; stderr: $($process.StandardError.ReadToEnd())" }
               $answer = $line | ConvertFrom-Json
-              if ($answer.type -ne 'hello' -or $answer.protocol -ne 1 -or $answer.version -ne '0.3.0') {
+              if ($answer.type -ne 'hello' -or $answer.protocol -ne 1 -or $answer.version -ne '0.3.1') {
                 throw "hello check failed: $line"
               }
               $process.StandardInput.WriteLine('{"type":"stop"}')
