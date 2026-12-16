@@ -8,6 +8,8 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ## [Unreleased]
 
+## [0.14.4] - 2026-12-16
+
 ### Sửa lỗi
 
 - Nhập lại tệp profile VPN bị lỗi giữa chừng không còn khiến VPN ngừng kết nối hoặc các quy tắc định tuyến chỉ thay đổi một phần.
