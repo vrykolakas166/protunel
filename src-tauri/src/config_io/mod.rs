@@ -9,11 +9,6 @@
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use aes_gcm::aead::{Aead, KeyInit};
-use aes_gcm::{Aes256Gcm, Key, Nonce};
-use base64::engine::general_purpose::STANDARD as BASE64;
-use base64::Engine as _;
-use rand::TryRng;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
@@ -27,22 +22,13 @@ use crate::settings::{RouterConfig, Settings};
 use crate::ssh::known_hosts::TrustedKey;
 use crate::AppState;
 
+mod plan;
+mod seal;
+pub use seal::{open, seal, SealedSecrets};
+use plan::{remap_rules, tunnel_choice, remap_jump};
+
 const FORMAT: &str = "protunel-config";
 const VERSION: u32 = 1;
-const SALT_LEN: usize = 16;
-const NONCE_LEN: usize = 12;
-
-/// The secrets map, sealed. Salt and nonce are freshly generated on every
-/// export, so the same passphrase never produces the same key twice and nonce
-/// reuse is not reachable.
-#[derive(Serialize, Deserialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct SealedSecrets {
-    pub kdf: String,
-    pub salt: String,
-    pub nonce: String,
-    pub ciphertext: String,
-}
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -106,84 +92,6 @@ fn now_secs() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0)
-}
-
-fn random_bytes(len: usize) -> Result<Vec<u8>, String> {
-    let mut buf = vec![0u8; len];
-    rand::rngs::SysRng
-        .try_fill_bytes(&mut buf)
-        .map_err(|e| format!("failed to gather randomness: {e}"))?;
-    Ok(buf)
-}
-
-/// Derive a 32-byte AES key using the original export format's Argon2id parameters.
-/// The caller zeroizes the derived key once the cipher has been built.
-fn derive_key(passphrase: &str, salt: &[u8]) -> Result<[u8; 32], String> {
-    use argon2::{Algorithm, Argon2, Params, Version};
-
-    let mut key = [0u8; 32];
-    let params = Params::new(19 * 1024, 2, 1, Some(key.len()))
-        .map_err(|e| format!("key derivation failed: {e}"))?;
-    Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
-        .hash_password_into(passphrase.as_bytes(), salt, &mut key)
-        .map_err(|e| format!("key derivation failed: {e}"))?;
-    Ok(key)
-}
-
-pub fn seal(plaintext: &[u8], passphrase: &str) -> Result<SealedSecrets, String> {
-    let salt = random_bytes(SALT_LEN)?;
-    let nonce_bytes = random_bytes(NONCE_LEN)?;
-
-    let mut key_bytes = derive_key(passphrase, &salt)?;
-    let key = Key::<Aes256Gcm>::try_from(&key_bytes[..])
-        .map_err(|_| "derived key has the wrong length".to_string())?;
-    let cipher = Aes256Gcm::new(&key);
-    key_bytes.zeroize();
-
-    let nonce = Nonce::try_from(&nonce_bytes[..])
-        .map_err(|_| "nonce has the wrong length".to_string())?;
-    let ciphertext = cipher
-        .encrypt(&nonce, plaintext)
-        .map_err(|_| "failed to encrypt secrets".to_string())?;
-
-    Ok(SealedSecrets {
-        kdf: "argon2id".to_string(),
-        salt: BASE64.encode(&salt),
-        nonce: BASE64.encode(&nonce_bytes),
-        ciphertext: BASE64.encode(&ciphertext),
-    })
-}
-
-pub fn open(sealed: &SealedSecrets, passphrase: &str) -> Result<Vec<u8>, String> {
-    if sealed.kdf != "argon2id" {
-        return Err(format!("unsupported key derivation: {}", sealed.kdf));
-    }
-    let salt = BASE64
-        .decode(&sealed.salt)
-        .map_err(|_| "corrupt salt in export file".to_string())?;
-    let nonce_bytes = BASE64
-        .decode(&sealed.nonce)
-        .map_err(|_| "corrupt nonce in export file".to_string())?;
-    let ciphertext = BASE64
-        .decode(&sealed.ciphertext)
-        .map_err(|_| "corrupt ciphertext in export file".to_string())?;
-    if nonce_bytes.len() != NONCE_LEN {
-        return Err("corrupt nonce in export file".to_string());
-    }
-
-    let mut key_bytes = derive_key(passphrase, &salt)?;
-    let key = Key::<Aes256Gcm>::try_from(&key_bytes[..])
-        .map_err(|_| "derived key has the wrong length".to_string())?;
-    let cipher = Aes256Gcm::new(&key);
-    key_bytes.zeroize();
-
-    let nonce = Nonce::try_from(&nonce_bytes[..])
-        .map_err(|_| "corrupt nonce in export file".to_string())?;
-    // A failed authentication tag is overwhelmingly a wrong passphrase, and
-    // saying "decryption failed" sends people hunting for a corrupt file.
-    cipher
-        .decrypt(&nonce, ciphertext.as_ref())
-        .map_err(|_| "wrong passphrase (or the file has been modified)".to_string())
 }
 
 /// Which parts of the config to write. Mirrors `ImportSections` so the export
@@ -576,18 +484,12 @@ fn import_tunnels(
         let same_id = existing.iter().find(|e| e.id == imported.id);
         let same_name = existing.iter().find(|e| e.name == imported.name);
 
-        let (target_id, is_update) = match (same_id, same_name) {
-            (Some(e), _) => (e.id, true),
-            (None, Some(e)) if overwrite_name_conflicts => (e.id, true),
-            (None, Some(_)) => (Uuid::new_v4(), false),
-            (None, None) => (imported.id, false),
-        };
-
+        let choice = tunnel_choice(imported, same_id, same_name, overwrite_name_conflicts);
+        let target_id = choice.id.unwrap_or_else(Uuid::new_v4);
+        let is_update = choice.is_update;
         let mut tunnel = imported.clone();
         tunnel.id = target_id;
-        if !is_update && same_name.is_some() {
-            tunnel.name = format!("{} (imported)", imported.name);
-        }
+        tunnel.name = choice.name;
         tunnel.forwards = Vec::new();
 
         if is_update {
@@ -622,43 +524,13 @@ fn import_tunnels(
     // under a new id (a name conflict made it a copy) must take its
     // children with it, or they keep pointing at the original.
     for imported in tunnels {
-        let Some(jump) = imported.jump_tunnel_id else { continue };
-        let Some(&jump_target) = id_map.get(&jump) else { continue };
-        let target_id = id_map[&imported.id];
-        if jump_target == jump {
-            continue;
-        }
+        let Some((target_id, jump_target)) = remap_jump(imported, &id_map) else { continue };
         if let Some(mut tunnel) = db.get(target_id).map_err(|e| e.to_string())? {
             tunnel.jump_tunnel_id = Some(jump_target);
             db.update(&tunnel).map_err(|e| e.to_string())?;
         }
     }
     Ok(id_map)
-}
-
-/// Points each rule's tunnel target at the id that tunnel ended up under.
-fn remap_rules(rules: &[RouterRule], id_map: &HashMap<Uuid, Uuid>) -> Vec<RouterRule> {
-    rules
-        .iter()
-        .map(|r| {
-            let mut rule = r.clone();
-            rule.target_tunnel_id = r
-                .target_tunnel_id
-                .map(|id| id_map.get(&id).copied().unwrap_or(id));
-            // A rule to a VPN this import did not create would point at
-            // nothing: it comes in off, without a target.
-            if rule.action == RuleAction::Vpn {
-                match r.target_vpn_id.and_then(|id| id_map.get(&id)) {
-                    Some(new) => rule.target_vpn_id = Some(*new),
-                    None => {
-                        rule.target_vpn_id = None;
-                        rule.enabled = false;
-                    }
-                }
-            }
-            rule
-        })
-        .collect()
 }
 
 /// Installs missing plugins and creates each VPN skeleton, marked as needing
@@ -810,50 +682,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn seal_open_round_trip() {
-        let sealed = seal(b"{\"a\":\"secret\"}", "correct horse").unwrap();
-        let opened = open(&sealed, "correct horse").unwrap();
-        assert_eq!(opened, b"{\"a\":\"secret\"}");
-    }
-
-    #[test]
-    fn opens_export_with_original_argon2_parameters() {
-        let sealed = SealedSecrets {
-            kdf: "argon2id".into(),
-            salt: "MDEyMzQ1Njc4OWFiY2RlZg==".into(),
-            nonce: "MDEyMzQ1Njc4OWFi".into(),
-            ciphertext: "i6H7RECXEBOWTIATU2mL1ORprVjl/jF5qm2zNEoW".into(),
-        };
-        assert_eq!(open(&sealed, "legacy-test").unwrap(), b"legacy secrets");
-    }
-
-    #[test]
-    fn wrong_passphrase_is_reported_as_such() {
-        let sealed = seal(b"payload", "right").unwrap();
-        let err = open(&sealed, "wrong").unwrap_err();
-        assert!(err.contains("wrong passphrase"), "got: {err}");
-    }
-
-    #[test]
-    fn tampered_ciphertext_is_rejected() {
-        let mut sealed = seal(b"payload", "pw").unwrap();
-        let mut raw = BASE64.decode(&sealed.ciphertext).unwrap();
-        raw[0] ^= 0xff;
-        sealed.ciphertext = BASE64.encode(&raw);
-        assert!(open(&sealed, "pw").is_err());
-    }
-
-    #[test]
-    fn each_seal_uses_a_fresh_salt_and_nonce() {
-        let a = seal(b"payload", "pw").unwrap();
-        let b = seal(b"payload", "pw").unwrap();
-        assert_ne!(a.salt, b.salt);
-        assert_ne!(a.nonce, b.nonce);
-        // Same plaintext and passphrase must not produce the same ciphertext.
-        assert_ne!(a.ciphertext, b.ciphertext);
-    }
-
-    #[test]
     fn a_bundle_without_a_passphrase_serializes_no_secrets_key() {
         let bundle = ConfigBundle {
             format: FORMAT.to_string(),
@@ -965,6 +793,25 @@ mod import_tests {
             plugins: Vec::new(),
         })
         .unwrap()
+    }
+
+    #[test]
+    fn pure_plan_copies_name_conflicts_and_remaps_jump_children() {
+        let imported = chain();
+        let existing = tunnel("bastion", None);
+        let choice = tunnel_choice(&imported[0], None, Some(&existing), false);
+        assert_eq!(choice.id, None);
+        assert_eq!(choice.name, "bastion (imported)");
+        assert!(!choice.is_update);
+        let copy_id = Uuid::new_v4();
+        let map = HashMap::from([
+            (imported[0].id, copy_id),
+            (imported[1].id, imported[1].id),
+        ]);
+        assert_eq!(remap_jump(&imported[1], &map), Some((imported[1].id, copy_id)));
+        assert_eq!(remap_jump(&imported[2], &map), None);
+        let rules = remap_rules(&[rule(Some(imported[0].id))], &map);
+        assert_eq!(rules[0].target_tunnel_id, Some(copy_id));
     }
 
     #[test]
