@@ -22,6 +22,7 @@
     "rust": {
       "paths": ["src-tauri/**"],
       "commands": [
+        { "argv": ["bun", "test", "tests/ipcContract.test.ts"] },
         { "argv": ["bun", "run", "build"] },
         { "cwd": "src-tauri", "argv": ["cargo", "check", "--locked"] },
         { "cwd": "src-tauri", "argv": ["cargo", "test", "--lib", "--locked"] }
