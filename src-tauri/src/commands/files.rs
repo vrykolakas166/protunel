@@ -228,16 +228,7 @@ async fn rerun(
     conflict: Option<Conflict>,
 ) -> Result<Vec<Uuid>, String> {
     let app = app.clone();
-    // A Replace keeps replacing what the earlier run did not finish. A job
-    // that made its target itself merges into it keeping what is there.
-    // One that never got that far starts over with its first choice, so a
-    // name someone else took meanwhile is never taken for finished.
-    let conflict = conflict.unwrap_or(match meta.conflict {
-        Some(Conflict::Replace) => Conflict::Replace,
-        _ if meta.owns => Conflict::Resume,
-        Some(first) => first,
-        None => Conflict::Skip,
-    });
+    let conflict = sftp::retry_conflict(conflict, &meta);
     let ids = match old.direction {
         Direction::Upload => {
             let (dir, name) = sftp::split(&old.remote_path);

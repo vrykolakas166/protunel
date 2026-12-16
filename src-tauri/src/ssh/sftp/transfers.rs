@@ -19,6 +19,9 @@ use crate::AppState;
 
 use super::{at, endpoint_now, err, exists, remote_io, forget, is_missing, join, sanitize, sftp_bound, split, stem_ext, Files, CHUNK, PROGRESS_EVERY};
 
+mod decisions;
+use decisions::{partial_result, record_failure, release_remote_candidate, reserve_remote_candidate, stops_all, upload_choice, UploadChoice};
+
 /// Transfers running at once, over every host.
 pub(super) const PARALLEL_TRANSFERS: usize = 3;
 /// Finished transfers kept for a reloaded webview.
@@ -56,9 +59,6 @@ pub enum Conflict {
     /// already there (a file only ever gets its final name once complete).
     Resume,
 }
-
-/// Failed files listed on a partial transfer, at most.
-const MAX_FAILURES: usize = 20;
 
 #[derive(Clone, Copy, Serialize, PartialEq, Eq, Debug)]
 #[serde(rename_all = "lowercase")]
@@ -175,23 +175,7 @@ pub fn clear_finished(app: &AppHandle, tunnel: Option<Uuid>) {
 pub fn claim_retry(app: &AppHandle, id: Uuid, skipped: bool) -> Result<(Transfer, JobMeta), String> {
     let files = app.state::<Files>();
     let mut t = files.transfers.lock().unwrap();
-    let at = t.list.iter().position(|x| x.id == id).ok_or("no-such-transfer")?;
-    let row = &t.list[at];
-    let fits = if skipped {
-        row.state == TransferState::Skipped
-    } else {
-        matches!(row.state, TransferState::Failed | TransferState::Cancelled)
-    };
-    let blocked = row.direction == Direction::DragOut || (skipped && row.direction == Direction::Download);
-    if !fits || blocked {
-        return Err("not-retryable".into());
-    }
-    let row = row.clone();
-    if !t.claimed.insert(id) {
-        return Err("not-retryable".into()); // a retry of it is starting
-    }
-    let meta = t.jobs.get(&id).cloned().unwrap_or_default();
-    Ok((row, meta))
+    decisions::claim_retry(&mut t, id, skipped)
 }
 
 /// Ends a `claim_retry`: once the new job is queued (`queued`) the old row
@@ -199,12 +183,9 @@ pub fn claim_retry(app: &AppHandle, id: Uuid, skipped: bool) -> Result<(Transfer
 pub fn settle_retry(app: &AppHandle, id: Uuid, queued: bool) {
     let files = app.state::<Files>();
     let mut t = files.transfers.lock().unwrap();
-    t.claimed.remove(&id);
-    if !queued {
+    if !decisions::settle_retry(&mut t, id, queued) {
         return;
     }
-    t.list.retain(|x| x.id != id);
-    t.jobs.remove(&id);
     drop(t);
     let _ = app.emit(FILE_TRANSFER_REMOVED_EVENT, id);
 }
@@ -282,6 +263,10 @@ pub struct DownloadJob {
 /// the tunnel reaches now (see `endpoint_now`).
 pub fn bind(app: &AppHandle, tunnel_id: Uuid, expect: Option<String>) -> Option<String> {
     expect.or_else(|| endpoint_now(app, tunnel_id))
+}
+
+pub fn retry_conflict(requested: Option<Conflict>, meta: &JobMeta) -> Conflict {
+    decisions::retry_conflict(requested, meta)
 }
 
 /// Queues one transfer and returns its id; it runs when a slot frees up.
@@ -448,11 +433,7 @@ impl Ctx {
             Err(e) if self.cancel.is_cancelled() || stops_all(&e) || self.connection_gone() => Err(e),
             Err(e) => {
                 let mut f = self.failures.lock().unwrap();
-                f.0 += 1;
-                if f.1.len() < MAX_FAILURES {
-                    let text = if e.starts_with(path) { e } else { format!("{path}: {e}") };
-                    f.1.push(text);
-                }
+                record_failure(&mut f, path, e);
                 Ok(())
             }
         }
@@ -474,15 +455,6 @@ impl Ctx {
         let state = self.app.state::<AppState>();
         self.tunnels().into_iter().any(|id| state.session_for(id).is_none_or(|s| s.is_closed()))
     }
-}
-
-/// Errors that mean the connection (or the whole job) is gone, not one
-/// file: the codes `err` and the jobs produce. Read after the last ": ", the
-/// one before the error itself (a path may hold any word, and the path in
-/// front may be the source's or the target's); codes hold no ": ".
-fn stops_all(e: &str) -> bool {
-    let bare = e.rsplit_once(": ").map_or(e, |(_, code)| code);
-    matches!(bare, "cancelled" | "timeout" | "not-connected" | "target-changed" | "connection-lost")
 }
 
 pub(super) fn spawn(
@@ -553,7 +525,7 @@ pub(super) fn spawn(
                     let files = app.state::<Files>();
                     let mut t = files.transfers.lock().unwrap();
                     for name in held {
-                        t.reserved.remove(&name);
+                        release_remote_candidate(&mut t.reserved, &name);
                     }
                     if let Some(job) = t.jobs.get_mut(&id) {
                         job.placed = placed;
@@ -566,9 +538,7 @@ pub(super) fn spawn(
                 let (failed, failures) = std::mem::take(&mut *ctx.failures.lock().unwrap());
                 transfer.files_failed = failed;
                 transfer.failures = failures;
-                if failed > 0 && result.is_ok() {
-                    result = Err("partial".to_string());
-                }
+                result = partial_result(result, failed);
                 if ctx.skipped.load(Ordering::Relaxed) && result.is_ok() {
                     transfer.state = TransferState::Skipped;
                 }
@@ -636,15 +606,13 @@ async fn upload(ctx: Arc<Ctx>, tunnel_id: Uuid, expect: Option<String>, job: Upl
     let mut target = join(&dir, &name);
     ctx.set_remote(&target);
     let taken = exists(&sftp, &target).await?;
-    let mut mode = match (taken, job.conflict) {
-        (false, _) => Write::New,
-        (true, Conflict::Skip) => {
+    let mut mode = match upload_choice(taken, job.conflict) {
+        UploadChoice::Write(mode) => mode,
+        UploadChoice::Skip => {
             ctx.skipped.store(true, Ordering::Relaxed);
             return Ok(());
         }
-        (true, Conflict::Replace) => Write::Replace,
-        (true, Conflict::Resume) => Write::Resume,
-        (true, Conflict::KeepBoth) => {
+        UploadChoice::FreeName => {
             target = free_remote(&ctx, tunnel_id, &sftp, &dir, &name).await?;
             ctx.set_remote(&target);
             Write::New
@@ -691,7 +659,7 @@ async fn upload(ctx: Arc<Ctx>, tunnel_id: Uuid, expect: Option<String>, job: Upl
 }
 
 /// How a transfer writes into its target.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Write {
     /// The target must not exist (it is created).
     New,
@@ -729,25 +697,26 @@ pub(super) async fn already_done(ctx: &Ctx, sftp: &SftpSession, path: &str, mode
 /// until it ends so a parallel "keep both" picks the next one. (Its final
 /// rename refuses an existing name too, should another program take it.)
 pub(super) async fn free_remote(ctx: &Ctx, tunnel: Uuid, sftp: &SftpSession, dir: &str, name: &str) -> Result<String, String> {
-    let (stem, ext) = stem_ext(name);
     // Keyed by the machine (host:port, whoever signs in) and the real path.
     let machine = endpoint_now(&ctx.app, tunnel)
         .map(|e| e.rsplit_once('@').map_or(e.clone(), |(_, hp)| hp.to_string()))
         .unwrap_or_else(|| tunnel.to_string());
-    for n in 1..10_000 {
-        let path = join(dir, &format!("{stem} ({n}){ext}"));
-        let key = format!("{machine} {path}");
+    let mut from = 1;
+    while let Some((n, path, key)) = {
+        let transfers = ctx.app.state::<Files>();
+        let mut t = transfers.transfers.lock().unwrap();
+        reserve_remote_candidate(dir, name, &machine, &mut t.reserved, from)
+    } {
+        from = n + 1;
         // Held before it is probed, so no other job can probe it meanwhile.
-        if !ctx.app.state::<Files>().transfers.lock().unwrap().reserved.insert(key.clone()) {
-            continue;
-        }
         match exists(sftp, &path).await {
             Ok(false) => {
                 ctx.reserved.lock().unwrap().push(key);
                 return Ok(path);
             }
             other => {
-                ctx.app.state::<Files>().transfers.lock().unwrap().reserved.remove(&key);
+                let files = ctx.app.state::<Files>();
+                release_remote_candidate(&mut files.transfers.lock().unwrap().reserved, &key);
                 other?;
             }
         }
