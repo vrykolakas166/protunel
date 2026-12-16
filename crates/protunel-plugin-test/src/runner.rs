@@ -508,6 +508,16 @@ mod unix_impl {
         Ok(report)
     }
 
+    // Keep the offline sidecar probe tied to the shared protocol fixtures.
+    fn offline_host_fixture(name: &str) -> HostToPlugin {
+        include_str!("../../../docs/protocol-fixtures/control.jsonl")
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("fixture JSON"))
+            .find(|case| case["name"].as_str() == Some(name))
+            .and_then(|case| serde_json::from_value(case["message"].clone()).ok())
+            .unwrap_or_else(|| panic!("missing or invalid host fixture: {name}"))
+    }
+
     async fn run_offline_checks(manifest: &Manifest, executable: &Path, report: &mut CheckReport) {
         let empty = BTreeMap::new();
         run_unsupported_protocol_check(executable, &empty, report).await;
@@ -526,7 +536,7 @@ mod unix_impl {
                 // reliably close ChildStdin while the wrapper still owns it.
                 drop(session.ctrl_writer);
             } else {
-                let _ = session.ctrl_writer.write_message(&HostToPlugin::Stop).await;
+                let _ = session.ctrl_writer.write_message(&offline_host_fixture("stop")).await;
             }
             match tokio::time::timeout(STOP_TIMEOUT, session.child.wait()).await {
                 Ok(Ok(status)) if status.success() => report.pass(label, "clean exit within 5 s"),
@@ -542,7 +552,7 @@ mod unix_impl {
         if let Err(e) = do_v1_handshake(&mut session, manifest, &empty).await {
             report.fail("config.invalid", e); session.kill_and_reap().await; return;
         }
-        let bad = HostToPlugin::Start(StartMessage {config: JsonObject::new(), secrets: empty, session_token: None});
+        let bad = offline_host_fixture("start");
         let _ = session.ctrl_writer.write_message(&bad).await;
         let result = tokio::time::timeout(HANDSHAKE_TIMEOUT, session.ctrl_reader.read_message::<PluginToHost>()).await;
         let mut got_error = false;

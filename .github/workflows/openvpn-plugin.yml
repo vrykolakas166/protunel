@@ -13,6 +13,8 @@ on:
       - 'crates/protunel-ovpn-parse/**'
       - 'crates/protunel-plugin-test/**'
       - 'crates/protunel-plugin/**'
+      - 'docs/protocol-fixtures/**'
+      - 'docs/schemas/plugin-messages.schema.json'
       - 'crates/protunel-netstack/**'
       - 'crates/ovpn-profile/**'
       - '.github/workflows/openvpn-plugin.yml'
@@ -133,6 +135,9 @@ jobs:
             exit 1
           fi
 
+      - name: verify shared protocol fixtures
+        run: cargo test --locked --manifest-path crates/protunel-plugin/Cargo.toml --test control_fixtures
+
       - name: build protunel-ovpn-parse and protunel-plugin-test
         run: |
           set -euo pipefail
@@ -148,6 +153,12 @@ jobs:
           install -m 0644 plugins/openvpn/plugin.json "$stage/plugin.json"
           install -m 0755 build/openvpn-sidecar/protunel-vpn-openvpn "$stage/bin/protunel-vpn-openvpn"
           install -m 0755 crates/protunel-ovpn-parse/target/release/protunel-ovpn-parse "$stage/bin/protunel-ovpn-parse"
+
+      - name: run offline protocol conformance
+        run: |
+          set -euo pipefail
+          crates/protunel-plugin-test/target/release/protunel-plugin-test run \
+            --plugin-dir dist/plugin-linux-x86_64 --offline
 
       - name: run protunel-plugin-test parse smoke check
         run: |

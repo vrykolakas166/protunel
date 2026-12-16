@@ -7,6 +7,9 @@ on:
     paths:
       - 'plugins/fortinet/**'
       - 'crates/protunel-plugin-test/**'
+      - 'crates/protunel-plugin/**'
+      - 'docs/protocol-fixtures/**'
+      - 'docs/schemas/plugin-messages.schema.json'
       - '.github/workflows/fortinet-plugin.yml'
   workflow_dispatch:
 
@@ -88,6 +91,9 @@ jobs:
             echo "::error::Fortinet sidecar needs a library other than glibc"
             exit 1
           fi
+      - name: verify shared protocol fixtures
+        run: cargo test --locked --manifest-path crates/protunel-plugin/Cargo.toml --test control_fixtures
+
       - name: Build test runner
         run: cargo build --release --locked --manifest-path crates/protunel-plugin-test/Cargo.toml --bin protunel-plugin-test
       - name: Stage and run offline conformance
