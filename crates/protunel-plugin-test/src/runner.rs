@@ -554,15 +554,22 @@ mod unix_impl {
         }
         let bad = offline_host_fixture("start");
         let _ = session.ctrl_writer.write_message(&bad).await;
-        let result = tokio::time::timeout(HANDSHAKE_TIMEOUT, session.ctrl_reader.read_message::<PluginToHost>()).await;
+        // Spec 4.4.2 lets a plugin go straight to disconnected, so the error
+        // may come with the first state or after a connecting one.
         let mut got_error = false;
-        if matches!(result, Ok(Ok(Some(PluginToHost::State(_))))) {
-            if let Ok(Ok(Some(PluginToHost::State(state)))) = tokio::time::timeout(HANDSHAKE_TIMEOUT, session.ctrl_reader.read_message::<PluginToHost>()).await {
-                got_error = state.error.as_ref().is_some_and(|e| e.code == "config_invalid");
+        for _ in 0..2 {
+            match tokio::time::timeout(HANDSHAKE_TIMEOUT, session.ctrl_reader.read_message::<PluginToHost>()).await {
+                Ok(Ok(Some(PluginToHost::State(state)))) => {
+                    if let Some(error) = state.error.as_ref() {
+                        got_error = error.code == "invalid_config";
+                        break;
+                    }
+                }
+                _ => break,
             }
         }
         if got_error { report.pass("config.invalid", "invalid configuration rejected"); }
-        else { report.fail("config.invalid", "missing config_invalid state error"); }
+        else { report.fail("config.invalid", "missing invalid_config state error"); }
         let _ = session.child.wait().await;
     }
 

@@ -5,7 +5,7 @@
 {"name":"prompt","direction":"plugin","senderValid":true,"receiverAccepts":true,"message":{"type":"prompt","id":"otp-1","fields":[{"name":"otp","kind":"otp","label":"One-time code"}]}}
 {"name":"answer","direction":"host","senderValid":true,"receiverAccepts":true,"message":{"type":"answer","id":"otp-1","values":{"otp":"000000"}}}
 {"name":"connected","direction":"plugin","senderValid":true,"receiverAccepts":true,"message":{"type":"state","phase":"connected"}}
-{"name":"error","direction":"plugin","senderValid":true,"receiverAccepts":true,"message":{"type":"state","phase":"disconnected","error":{"code":"config_invalid","message":"Invalid configuration","retryable":false,"interactive":false}}}
+{"name":"error","direction":"plugin","senderValid":true,"receiverAccepts":true,"message":{"type":"state","phase":"disconnected","error":{"code":"invalid_config","message":"Invalid configuration","retryable":false,"interactive":false}}}
 {"name":"stop","direction":"host","senderValid":true,"receiverAccepts":true,"message":{"type":"stop"}}
 {"name":"unknown-host-field","direction":"host","senderValid":false,"receiverAccepts":true,"message":{"type":"hello","minProtocol":1,"maxProtocol":1,"features":[],"futureField":true}}
 {"name":"unknown-plugin-field","direction":"plugin","senderValid":false,"receiverAccepts":true,"message":{"type":"state","phase":"disconnected","futureField":true}}
