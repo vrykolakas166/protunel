@@ -31,9 +31,7 @@ const PACKET_QUEUE: usize = 1024;
 /// A session that stayed up this long resets the retry counter.
 const STABLE_AFTER: Duration = Duration::from_secs(60);
 
-fn backoff(attempt: u32) -> Duration {
-    Duration::from_secs(2u64.saturating_pow(attempt.clamp(1, 5)).min(30))
-}
+use crate::retry::backoff;
 
 /// How one plugin run ended.
 enum RunEnd {

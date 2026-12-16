@@ -10,12 +10,31 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
-use crate::db::{Tunnel, VpnConnection};
+use crate::db::{Db, Tunnel, VpnConnection};
 use crate::events::{VpnStatusEvent, VPNS_CHANGED_EVENT};
 use crate::router::rules::{RuleAction, RuleKind, RouterRule};
 use crate::vpn::{self, plugins};
-use crate::vpn_secrets::{self, OsVault, VpnSecrets};
+use crate::vpn_secrets::{self, KeyStore, OsVault, VpnSecrets};
 use crate::AppState;
+
+fn store_replacement(db: &Db, vault: &dyn KeyStore, vpn: &VpnConnection,
+    remove: &[Uuid], add: &[RouterRule], secrets: &VpnSecrets) -> Result<Vec<RouterRule>, String> {
+    let previous = vpn_secrets::get(db, vault, vpn.id).map_err(|e| e.to_string())?;
+    vpn_secrets::put(db, vault, vpn.id, secrets).map_err(|e| e.to_string())?;
+    match db.replace_vpn_profile(vpn, remove, add) {
+        Ok(rules) => Ok(rules),
+        Err(error) => {
+            let restore = match previous {
+                Some(ref old) => vpn_secrets::put(db, vault, vpn.id, old),
+                None => vpn_secrets::delete(db, vault, vpn.id),
+            };
+            match restore {
+                Ok(()) => Err(error.to_string()),
+                Err(restore_error) => Err(format!("{error}; restoring VPN secrets failed: {restore_error}")),
+            }
+        }
+    }
+}
 
 fn vpns_changed(app: &AppHandle) {
     let _ = app.emit(VPNS_CHANGED_EVENT, ());
@@ -72,13 +91,14 @@ pub async fn create_vpn(app: AppHandle, state: State<'_, AppState>, plugin_id: S
             NameClashChoice::KeepBoth => name = next_vpn_name(&name, existing_vpns.iter().map(|v| v.name.as_str())),
             NameClashChoice::Replace => {
                 let mut vpn = existing.clone();
-                let was_running = state.vpns.is_running(vpn.id);
-                state.vpns.stop_and_wait(vpn.id).await?;
-                vpn_secrets::put(&state.db, &OsVault, vpn.id, &VpnSecrets::new(secrets))
-                    .map_err(|e| e.to_string())?;
                 vpn.config = serde_json::to_value(config).map_err(|e| e.to_string())?;
                 vpn.ready = true;
-                state.db.update_vpn(&vpn).map_err(|e| e.to_string())?;
+                let was_running = state.vpns.is_running(vpn.id);
+                if was_running { state.vpns.stop_and_wait(vpn.id).await?; }
+                if let Err(error) = store_replacement(&state.db, &OsVault, &vpn, &[], &[], &VpnSecrets::new(secrets)) {
+                    if was_running { vpn::connect(&app, &state.vpns, vpn.id); }
+                    return Err(error);
+                }
                 if was_running || (vpn.manual_on && crate::access::is_simple(&app)) {
                     vpn::connect(&app, &state.vpns, vpn.id);
                 }
@@ -600,30 +620,52 @@ async fn replace_profile(
         .ok_or_else(|| format!("plugin \"{}\" is not installed", vpn.plugin_id))?
         .manifest.config_fields.unwrap_or_default();
     let rules = state.db.list_router_rules().map_err(|e| e.to_string())?;
+    let previous_vpn = vpn.clone();
+    let previous_secrets = vpn_secrets::get(&state.db, &OsVault, id).map_err(|e| e.to_string())?;
     let old_routes = profile_routes(&vpn.config);
     let plan = reconcile_routes(id, &rules, &old_routes, &parsed.suggested_routes, add_rules);
+    let removed_rules: Vec<RouterRule> = rules.into_iter().filter(|rule| plan.remove.contains(&rule.id)).collect();
+    let mut config = merge_profile_config(&vpn.config, &parsed.config, &fields);
+    let mut tracked = plan.keep.clone();
+    tracked.extend(plan.add.iter().cloned());
+    set_profile_routes(&mut config, &tracked);
+    vpn.config = config;
+    vpn.ready = true;
+    let new_rules: Vec<RouterRule> = plan.add.iter().map(|route| RouterRule {
+        id: Uuid::new_v4(), position: 0, enabled: true, kind: RuleKind::IpCidr,
+        pattern: route.clone(), port: None, action: RuleAction::Vpn,
+        target_tunnel_id: None, target_vpn_id: Some(id),
+    }).collect();
     let was_running = state.vpns.is_running(id);
     if was_running {
         state.vpns.stop_and_wait(id).await?;
     }
-    let mut config = merge_profile_config(&vpn.config, &parsed.config, &fields);
-    vpn_secrets::put(&state.db, &OsVault, id, &VpnSecrets::new(parsed.secrets.clone()))
-        .map_err(|e| e.to_string())?;
-    for rule_id in &plan.remove {
-        state.db.delete_router_rule(*rule_id).map_err(|e| e.to_string())?;
+    let added_routes = match store_replacement(&state.db, &OsVault, &vpn, &plan.remove,
+        &new_rules, &VpnSecrets::new(parsed.secrets.clone())) {
+        Ok(rules) => rules,
+        Err(error) => {
+            if was_running { vpn::connect(app, &state.vpns, id); }
+            return Err(error);
+        }
+    };
+    if !plan.remove.is_empty() || !added_routes.is_empty() {
+        if let Err(error) = crate::router::apply_change(app, false).await {
+            let added_ids: Vec<Uuid> = added_routes.iter().map(|rule| rule.id).collect();
+            let rollback = state.db.restore_vpn_profile(&previous_vpn, &added_ids, &removed_rules)
+                .map_err(|e| e.to_string()).and_then(|()| match previous_secrets {
+                    Some(ref old) => vpn_secrets::put(&state.db, &OsVault, id, old),
+                    None => vpn_secrets::delete(&state.db, &OsVault, id),
+                }.map_err(|e| e.to_string()));
+            let _ = crate::router::apply_change(app, false).await;
+            if was_running { vpn::connect(app, &state.vpns, id); }
+            return match rollback {
+                Ok(()) => Err(error),
+                Err(rollback_error) => Err(format!("{error}; restoring the previous VPN profile failed: {rollback_error}")),
+            };
+        }
     }
-    let added_routes = add_route_rules(state, id, &plan.add)?;
-    let mut tracked = plan.keep;
-    tracked.extend(added_routes.iter().cloned());
-    set_profile_routes(&mut config, &tracked);
-    vpn.config = config;
-    vpn.ready = true;
-    state.db.update_vpn(&vpn).map_err(|e| e.to_string())?;
     if was_running || (vpn.manual_on && crate::access::is_simple(app)) {
         vpn::connect(app, &state.vpns, id);
-    }
-    if !plan.remove.is_empty() || !added_routes.is_empty() {
-        crate::router::apply_change(app, false).await?;
     }
     Ok((vpn, added_routes.len()))
 }
@@ -694,6 +736,89 @@ fn reconcile_routes(id: Uuid, rules: &[RouterRule], old: &[String], new: &[Strin
 #[cfg(test)]
 mod profile_replacement_tests {
     use super::*;
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::path::Path;
+
+    #[derive(Default)]
+    struct MemVault(RefCell<HashMap<Uuid, String>>);
+
+    impl KeyStore for MemVault {
+        fn get(&self, id: Uuid) -> keyring::Result<Option<String>> { Ok(self.0.borrow().get(&id).cloned()) }
+        fn set(&self, id: Uuid, key: &str) -> keyring::Result<()> {
+            self.0.borrow_mut().insert(id, key.to_string()); Ok(())
+        }
+        fn delete(&self, id: Uuid) -> keyring::Result<()> { self.0.borrow_mut().remove(&id); Ok(()) }
+    }
+
+    fn vpn(id: Uuid) -> VpnConnection {
+        VpnConnection { id, name: "test".into(), plugin_id: "test".into(),
+            config: serde_json::json!({"server":"old"}), group: None, ready: true,
+            dns_servers: vec![], networks: vec![], manual_on: false }
+    }
+
+    #[test]
+    fn replacement_commits_vpn_routes_and_secrets() {
+        let db = Db::open(Path::new(":memory:")).unwrap();
+        let vault = MemVault::default();
+        let id = Uuid::new_v4();
+        let old_rule = rule(Uuid::new_v4(), id, "10.0.0.0/8");
+        db.insert_vpn(&vpn(id)).unwrap();
+        db.insert_router_rule(&old_rule).unwrap();
+        let mut updated = vpn(id);
+        updated.config = serde_json::json!({"server":"new"});
+        let new_rule = rule(Uuid::new_v4(), id, "192.0.2.0/24");
+        let saved = store_replacement(&db, &vault, &updated, &[old_rule.id], &[new_rule.clone()],
+            &VpnSecrets::new(BTreeMap::from([("password".into(), "placeholder".into())]))).unwrap();
+        assert_eq!(saved[0].position, 0);
+        let rules = db.list_router_rules().unwrap();
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0].id, saved[0].id);
+        assert_eq!(rules[0].pattern, "192.0.2.0/24");
+        assert_eq!(db.get_vpn(id).unwrap().unwrap().config, updated.config);
+        assert_eq!(vpn_secrets::get(&db, &vault, id).unwrap().unwrap().get("password"), Some("placeholder"));
+    }
+
+    #[test]
+    fn failed_transaction_restores_vpn_routes_and_secrets() {
+        let db = Db::open(Path::new(":memory:")).unwrap();
+        let vault = MemVault::default();
+        let id = Uuid::new_v4();
+        let old = vpn(id);
+        let old_rule = rule(Uuid::new_v4(), id, "10.0.0.0/8");
+        db.insert_vpn(&old).unwrap();
+        db.insert_router_rule(&old_rule).unwrap();
+        let old_secrets = VpnSecrets::new(BTreeMap::from([("password".into(), "old-placeholder".into())]));
+        vpn_secrets::put(&db, &vault, id, &old_secrets).unwrap();
+        let mut updated = old.clone();
+        updated.config = serde_json::json!({"server":"new"});
+        // Duplicate ids make the second insert fail after the delete and first insert.
+        let duplicate = rule(Uuid::new_v4(), id, "192.0.2.0/24");
+        assert!(store_replacement(&db, &vault, &updated, &[old_rule.id],
+            &[duplicate.clone(), duplicate], &VpnSecrets::new(BTreeMap::from([
+                ("password".into(), "new-placeholder".into())]))).is_err());
+        assert_eq!(db.get_vpn(id).unwrap(), Some(old));
+        let rules = db.list_router_rules().unwrap();
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0].id, old_rule.id);
+        assert_eq!(rules[0].pattern, old_rule.pattern);
+        assert_eq!(vpn_secrets::get(&db, &vault, id).unwrap(), Some(old_secrets));
+    }
+
+    #[test]
+    fn failed_transaction_removes_new_secrets_when_none_existed() {
+        let db = Db::open(Path::new(":memory:")).unwrap();
+        let vault = MemVault::default();
+        let id = Uuid::new_v4();
+        let old = vpn(id);
+        db.insert_vpn(&old).unwrap();
+        let duplicate = rule(Uuid::new_v4(), id, "192.0.2.0/24");
+        assert!(store_replacement(&db, &vault, &old, &[], &[duplicate.clone(), duplicate],
+            &VpnSecrets::new(BTreeMap::from([("password".into(), "placeholder".into())]))).is_err());
+        assert_eq!(vpn_secrets::get(&db, &vault, id).unwrap(), None);
+        assert_eq!(vault.get(id).unwrap(), None);
+        assert!(db.list_router_rules().unwrap().is_empty());
+    }
 
     fn rule(id: Uuid, vpn: Uuid, pattern: &str) -> RouterRule {
         RouterRule {

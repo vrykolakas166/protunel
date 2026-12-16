@@ -8,6 +8,7 @@ mod i18n;
 mod network;
 mod platform;
 mod router;
+mod retry;
 mod secrets;
 mod settings;
 mod ssh;

@@ -772,6 +772,65 @@ impl Db {
         Ok(())
     }
 
+    /// Replace a profile and its owned routes as one unit. New rules append
+    /// after the current highest position, including gaps left by deletions.
+    pub fn replace_vpn_profile(&self, v: &VpnConnection, remove_rule_ids: &[Uuid], new_rules: &[RouterRule]) -> rusqlite::Result<Vec<RouterRule>> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        for id in remove_rule_ids {
+            tx.execute("DELETE FROM router_rules WHERE id = ?1", params![id.to_string()])?;
+        }
+        let mut position: i64 = tx.query_row(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM router_rules", [], |row| row.get(0)
+        )?;
+        let mut inserted = Vec::with_capacity(new_rules.len());
+        for rule in new_rules {
+            let mut rule = rule.clone();
+            rule.position = position;
+            tx.execute(
+                "INSERT INTO router_rules (id, position, enabled, kind, pattern, port, action, target_tunnel_id, target_vpn_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![rule.id.to_string(), rule.position, rule.enabled, rule.kind.as_str(),
+                    rule.pattern, rule.port, rule.action.as_str(),
+                    rule.target_tunnel_id.map(|id| id.to_string()), rule.target_vpn_id.map(|id| id.to_string())],
+            )?;
+            inserted.push(rule);
+            position += 1;
+        }
+        let changed = tx.execute(
+            "UPDATE vpn_connections SET name = ?2, config = ?3, group_name = ?4, ready = ?5, dns_servers = ?6, manual_on = ?7 WHERE id = ?1",
+            params![v.id.to_string(), v.name, v.config.to_string(), clean_group(v.group.clone()),
+                v.ready, serde_json::to_string(&v.dns_servers).unwrap_or_default(), v.manual_on],
+        )?;
+        if changed != 1 { return Err(rusqlite::Error::QueryReturnedNoRows); }
+        tx.commit()?;
+        Ok(inserted)
+    }
+
+    /// Undo a committed profile replacement if refreshing the router fails.
+    pub fn restore_vpn_profile(&self, old: &VpnConnection, added_ids: &[Uuid], removed: &[RouterRule]) -> rusqlite::Result<()> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        for id in added_ids {
+            tx.execute("DELETE FROM router_rules WHERE id = ?1", params![id.to_string()])?;
+        }
+        for rule in removed {
+            tx.execute(
+                "INSERT INTO router_rules (id, position, enabled, kind, pattern, port, action, target_tunnel_id, target_vpn_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![rule.id.to_string(), rule.position, rule.enabled, rule.kind.as_str(),
+                    rule.pattern, rule.port, rule.action.as_str(),
+                    rule.target_tunnel_id.map(|id| id.to_string()), rule.target_vpn_id.map(|id| id.to_string())],
+            )?;
+        }
+        tx.execute(
+            "UPDATE vpn_connections SET name = ?2, config = ?3, group_name = ?4, ready = ?5, dns_servers = ?6, manual_on = ?7 WHERE id = ?1",
+            params![old.id.to_string(), old.name, old.config.to_string(), clean_group(old.group.clone()),
+                old.ready, serde_json::to_string(&old.dns_servers).unwrap_or_default(), old.manual_on],
+        )?;
+        tx.commit()
+    }
+
     pub fn set_vpn_manual_on(&self, id: Uuid, on: bool) -> rusqlite::Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute("UPDATE vpn_connections SET manual_on = ?2 WHERE id = ?1", params![id.to_string(), on])?;
