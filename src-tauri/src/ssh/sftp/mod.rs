@@ -43,7 +43,7 @@ pub use operations::{count, create_dir, create_file, delete, exists, paste, rena
 pub use preview::{read_bytes, read_text, write_text, Content, Expect, Saved};
 
 pub use transfers::{
-    cancel, claim_retry, clear_finished, settle_retry, start_download, start_upload, transfers, Conflict, Direction, DownloadJob,
+    cancel, claim_retry, clear_finished, retry_conflict, settle_retry, start_download, start_upload, transfers, Conflict, Direction, DownloadJob,
     JobMeta, Placed, Route, Transfer, TransferState, UploadJob,
 };
 
