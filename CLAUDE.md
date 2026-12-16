@@ -179,6 +179,11 @@ A command touches four places and all four must agree:
 3. `src/api.ts` — typed `invoke<T>()` wrapper
 4. `src/types.ts` — mirror of the Rust type
 
+`tests/ipcContract.test.ts` checks that `generate_handler![...]` registrations
+and `src/api.ts` `invoke()` command names match. It runs with `bun test tests`
+and in the Rust test group, so a Rust-only change is checked in CI. Command
+names remain snake_case; Tauri camel-cases argument keys, not command names.
+
 Rust structs crossing the boundary use `#[serde(rename_all = "camelCase")]`, so
 `local_socks_port` in Rust is `localSocksPort` in TS. Tauri also camel-cases argument
 names (`key_id` param → `{ keyId }` in the JS call).

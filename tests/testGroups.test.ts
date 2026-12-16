@@ -53,6 +53,11 @@ describe("test group selection", () => {
     expect(commands[1].argv).toEqual(["cargo", "test", "--lib", "--locked", "win_"]);
   });
 
+  test("checks the IPC contract for Rust-only changes", () => {
+    const { commands } = selectGroups(["src-tauri/src/lib.rs"]).groups[0];
+    expect(commands[0].argv).toEqual(["bun", "test", "tests/ipcContract.test.ts"]);
+  });
+
   test("combines SSH filters when each SSH path has a filter", () => {
     const selection = selectGroups([
       "src/App.tsx",
