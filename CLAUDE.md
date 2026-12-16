@@ -208,7 +208,7 @@ names (`key_id` param → `{ keyId }` in the JS call).
   late from `clear`ing its successor. Terminal panes show the `target` their
   shell was opened with and flag it when the saved host differs.
 
-`AppState` (`tunnel.rs`) holds the `running` map of `TunnelHandle`s (cancel token, byte
+`AppState` (`tunnel.rs`) holds the `running` map of `TunnelHandle`s (`conn.rs`) (cancel token, byte
 counters, forward sender, session slot) plus a `statuses` map. `AppState::start`
 atomically registers a handle only if the tunnel has no entry. Across all
 connection entry points, only the caller that registers the handle spawns the
@@ -947,6 +947,7 @@ src/                React UI — panels, event hooks, typed IPC wrappers
 src-tauri/src/
   commands/          most IPC commands, one file per subject
   tunnel.rs          AppState: running tunnels, statuses, router state
+  conn.rs            shared tunnel handle and forward commands
   ssh/               per-tunnel supervisor, SOCKS5 + local forwards, TOFU,
                      terminal PTY channels, SFTP (file panel)
   router/            rule matcher, listener, Windows system proxy, PAC

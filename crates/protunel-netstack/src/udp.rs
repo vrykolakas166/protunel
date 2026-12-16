@@ -7,7 +7,7 @@ use std::task::Poll;
 use smoltcp::iface::SocketHandle;
 use smoltcp::socket::udp;
 
-use crate::driver::{Shared, UdpMeta};
+use crate::socket::{Shared, UdpMeta};
 
 const UDP_PACKET_SLOTS: usize = 32;
 const UDP_BUFFER_BYTES: usize = 64 * 1024;

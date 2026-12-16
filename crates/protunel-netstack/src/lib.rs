@@ -5,6 +5,7 @@
 
 mod device;
 mod driver;
+mod socket;
 mod tcp;
 mod udp;
 
@@ -230,7 +231,7 @@ pub struct StackStats {
 /// Cheaply cloneable handle to a running userspace TCP/IP interface driver.
 #[derive(Clone)]
 pub struct NetStack {
-    pub(crate) shared: Arc<driver::Shared>,
+    pub(crate) shared: Arc<socket::Shared>,
 }
 
 impl fmt::Debug for NetStack {

@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::events::HOST_KEY_RESOLVED_EVENT;
 use crate::secrets;
-use crate::tunnel::TunnelHandle;
+use crate::conn::TunnelHandle;
 use crate::AppState;
 
 /// Connects `id`, first auto-connecting any unconnected jump-tunnel chain it

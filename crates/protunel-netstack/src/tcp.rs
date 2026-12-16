@@ -10,7 +10,7 @@ use smoltcp::iface::SocketHandle;
 use smoltcp::socket::tcp;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
-use crate::driver::{new_tcp_socket, ListenerMeta, Shared, TcpMeta, LISTENER_BACKLOG};
+use crate::socket::{new_tcp_socket, ListenerMeta, Shared, TcpMeta, LISTENER_BACKLOG};
 use crate::TcpOptions;
 
 fn is_unaddressable_remote(addr: SocketAddr) -> bool {
