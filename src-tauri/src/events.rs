@@ -41,6 +41,7 @@ pub struct VpnStatusEvent {
 pub const VPN_STATUS_EVENT: &str = "vpn-status";
 /// VPNs or installed plugins changed; reload the list.
 pub const VPNS_CHANGED_EVENT: &str = "vpns-changed";
+pub const PLUGIN_INSTALL_EVENT: &str = "plugin-install";
 pub const VPN_DISCONNECT_REQUESTED_EVENT: &str = "vpn-disconnect-requested";
 /// A VPN plugin asks the person something (`vpn::VpnPrompt`).
 pub const VPN_PROMPT_EVENT: &str = "vpn-prompt";

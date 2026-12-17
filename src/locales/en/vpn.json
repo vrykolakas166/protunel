@@ -48,6 +48,15 @@
     "loading": "Reading the plugin library…",
     "libraryError": "The plugin library could not be read: {{error}}",
     "empty": "No plugins available.",
+    "progress": {
+      "checking": "Checking {{name}}…",
+      "downloading": "Downloading {{name}} {{version}} · {{percent}}%",
+      "verifying": "Verifying {{name}}…",
+      "installing": "Installing {{name}}…",
+      "done": "Installed {{name}} {{version}}",
+      "failed": "Could not install {{name}}",
+      "removed": ""
+    },
     "installedOk": "{{name}} {{version}} is installed.",
     "revokedError": "Plugin {{name}} {{version}} was revoked: {{reason}}",
     "integrityError": "Plugin {{name}} failed its file check: {{reason}}"

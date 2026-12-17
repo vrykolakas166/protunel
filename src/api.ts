@@ -44,6 +44,7 @@ import type {
   VpnStatusEvent,
   VpnImported,
   PluginList,
+  PluginInstallProgress,
   VpnPrompt,
   VpnForm,
 } from "./types";
@@ -344,6 +345,7 @@ export const createVpn = (pluginId: string, name: string, config: Record<string,
   invoke<VpnConnection | null>("create_vpn", { pluginId, name, config, secrets });
 export const resolveVpnIdentity = (id: string, trust: boolean) => invoke<void>("resolve_vpn_identity", { id, trust });
 export const listPlugins = () => invoke<PluginList>("list_plugins");
+export const pluginInstalls = () => invoke<PluginInstallProgress[]>("plugin_installs");
 export const installPlugin = (id: string) => invoke<string>("install_plugin", { id });
 export const uninstallPlugin = (id: string) => invoke<void>("uninstall_plugin", { id });
 export const importVpnProfile = (id: string) => invoke<VpnConnection | null>("import_vpn_profile", { id });

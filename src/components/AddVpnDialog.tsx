@@ -6,6 +6,8 @@ import { matchingVpnPlugins, profileFileName } from "../vpnPluginMatch";
 import { Modal } from "./Modal";
 import { inputClass, primaryButton, ghostButton } from "./config/parts";
 import { VpnConfigFields } from "./VpnConfigFields";
+import { usePluginInstalls } from "../hooks/usePluginInstalls";
+import { pluginInstallLabel } from "../pluginInstallLabel";
 
 interface Props {
   droppedPath?: string;
@@ -16,6 +18,8 @@ interface Props {
 
 export function AddVpnDialog({ droppedPath, onClose, onDone, onError }: Props) {
   const { t } = useTranslation("vpn");
+  const jobs = usePluginInstalls();
+  const [installing, setInstalling] = useState(false);
   const [plugins, setPlugins] = useState<PluginInfo[] | null>(null);
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -23,6 +27,7 @@ export function AddVpnDialog({ droppedPath, onClose, onDone, onError }: Props) {
   const [name, setName] = useState("");
   const [config, setConfig] = useState<Record<string, unknown>>({});
   const [secrets, setSecrets] = useState<Record<string, string>>({});
+  const mounted = useRef(true);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
 
@@ -39,7 +44,7 @@ export function AddVpnDialog({ droppedPath, onClose, onDone, onError }: Props) {
         setPlugins([]);
         onErrorRef.current(String(error));
       });
-    return () => { active = false; };
+    return () => { active = false; mounted.current = false; };
   }, []);
 
   const visible = plugins === null ? null : droppedPath
@@ -52,9 +57,13 @@ export function AddVpnDialog({ droppedPath, onClose, onDone, onError }: Props) {
     try {
       let current = plugin;
       if (!plugin.installed) {
+        setInstalling(true);
         const version = await installPlugin(plugin.id);
+        if (!mounted.current) return;
+        setInstalling(false);
         setPlugins((current) => current?.map((item) => item.id === plugin.id ? { ...item, installed: version } : item) ?? null);
         current = (await listPlugins()).plugins.find((item) => item.id === plugin.id) ?? plugin;
+        if (!mounted.current) return;
       }
       if (!droppedPath && current.extensions.length === 0 && current.configFields.length > 0) {
         setSelected(current);
@@ -71,9 +80,9 @@ export function AddVpnDialog({ droppedPath, onClose, onDone, onError }: Props) {
         onClose();
       }
     } catch (error) {
-      onError(String(error));
+      if (mounted.current) onError(String(error));
     } finally {
-      setBusy(null);
+      if (mounted.current) { setBusy(null); setInstalling(false); }
     }
   };
 
@@ -89,7 +98,7 @@ export function AddVpnDialog({ droppedPath, onClose, onDone, onError }: Props) {
 
   return (
     <Modal title={t("add.title")}
-      onClose={() => { if (busy === null) onClose(); }} size="lg" dismissible={busy === null}>
+      onClose={() => { if (busy === null || installing) onClose(); }} size="lg" dismissible={busy === null || installing}>
       <div className="space-y-3">
         {selected ? <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void create(); }}>
           <label className="flex flex-col gap-1 text-xs text-muted">{t("nameLabel")}
@@ -114,6 +123,7 @@ export function AddVpnDialog({ droppedPath, onClose, onDone, onError }: Props) {
                 {plugin.official && <span className="rounded bg-accent/12 px-1.5 py-px text-[10px] font-medium text-accent">{t("plugins.official")}</span>}
                 {plugin.dev && <span className="rounded bg-accent/12 px-1.5 py-px text-[10px] font-medium text-accent">{t("plugins.dev")}</span>}
               </div>
+              {jobs[plugin.id] && <p className="text-xs text-accent" title={jobs[plugin.id].error ?? undefined}>{pluginInstallLabel(jobs[plugin.id], t)}</p>}
               {plugin.description && <p className="text-xs text-muted">{plugin.description}</p>}
               {plugin.publisher && <p className="text-xs text-muted">{t("add.publisher", { name: plugin.publisher })}</p>}
               <p className="text-xs text-muted">{t("add.fileTypes", { types: plugin.extensions.map((ext) => `.${ext}`).join(", ") || t("add.none") })}</p>
@@ -123,7 +133,7 @@ export function AddVpnDialog({ droppedPath, onClose, onDone, onError }: Props) {
                 disabled={busy !== null} onClick={() => void run(plugin)}>{busy === plugin.id ? t("add.working") : plugin.extensions.length > 0 ? t("plugins.importProfile") : t("add.create")}</button>
             ) : !plugin.installed && plugin.available ? (
               <button className="rounded bg-accent px-3 py-1.5 text-xs font-medium text-on-accent hover:bg-accent-hover disabled:opacity-50"
-                disabled={busy !== null} onClick={() => void run(plugin)}>{busy === plugin.id ? t("add.working") : t("add.installContinue")}</button>
+                disabled={busy !== null} onClick={() => void run(plugin)}>{jobs[plugin.id] && !["done", "failed"].includes(jobs[plugin.id].phase) ? pluginInstallLabel(jobs[plugin.id], t) : busy === plugin.id ? t("add.working") : t("add.installContinue")}</button>
             ) : <span className="text-xs text-muted">{t("add.unavailable")}</span>}
           </div>
         ))}

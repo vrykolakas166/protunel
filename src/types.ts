@@ -609,6 +609,18 @@ export interface VpnImported {
   warnings: string[];
 }
 
+export type PluginInstallPhase = "checking" | "downloading" | "verifying" | "installing" | "done" | "failed" | "removed";
+
+export interface PluginInstallProgress {
+  id: string;
+  name: string;
+  phase: PluginInstallPhase;
+  version: string | null;
+  bytesDone: number;
+  bytesTotal: number | null;
+  error: string | null;
+}
+
 export interface PluginInfo {
   id: string;
   name: string;

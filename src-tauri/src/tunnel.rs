@@ -35,6 +35,7 @@ pub struct AppState {
     /// `app_data_dir/plugins`: installed VPN plugins.
     pub plugins_dir: PathBuf,
     pub plugin_book: crate::vpn::plugins::PluginBookStore,
+    pub plugin_installs: crate::vpn::plugins::PluginInstallJobs,
     pub runtime: TunnelRuntime,
 }
 
@@ -61,6 +62,7 @@ impl AppState {
             vpns: crate::vpn::VpnState::default(),
             plugins_dir: data_dir.join("plugins"),
             plugin_book: crate::vpn::plugins::PluginBookStore::load(data_dir.join("plugins.json")),
+            plugin_installs: crate::vpn::plugins::PluginInstallJobs::default(),
             runtime: TunnelRuntime::default(),
         }
     }

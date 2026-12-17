@@ -48,6 +48,15 @@
     "loading": "Đang đọc thư viện plugin…",
     "libraryError": "Không đọc được thư viện plugin: {{error}}",
     "empty": "Chưa có plugin nào.",
+    "progress": {
+      "checking": "Đang kiểm tra {{name}}…",
+      "downloading": "Đang tải {{name}} {{version}} · {{percent}}%",
+      "verifying": "Đang xác minh {{name}}…",
+      "installing": "Đang cài {{name}}…",
+      "done": "Đã cài {{name}} {{version}}",
+      "failed": "Không thể cài {{name}}",
+      "removed": ""
+    },
     "installedOk": "Đã cài {{name}} {{version}}.",
     "revokedError": "Plugin {{name}} {{version}} đã bị thu hồi: {{reason}}",
     "integrityError": "Plugin {{name}} không vượt qua kiểm tra tệp: {{reason}}"

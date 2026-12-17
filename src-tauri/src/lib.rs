@@ -283,6 +283,7 @@ pub fn run() {
             commands::resolve_vpn_identity,
             commands::list_plugins,
             commands::install_plugin,
+            commands::plugin_installs,
             commands::uninstall_plugin,
             commands::import_vpn_profile,
             commands::list_vpn_prompts,

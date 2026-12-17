@@ -88,6 +88,21 @@ pub fn check_pin<S: PinStore + ?Sized>(
     }
 }
 
+/// Reads the publisher key from a stored pin. Bare keys from early installs
+/// remain readable; malformed records fail closed.
+pub fn pinned_key<S: PinStore + ?Sized>(store: &S, id: &str) -> Result<Option<String>, RegistryError> {
+    let Some(value) = store.get(id) else { return Ok(None) };
+    let key = if value.trim().starts_with("RW") {
+        value.trim().to_string()
+    } else {
+        serde_json::from_str::<PinRecord>(&value)
+            .map_err(|e| RegistryError::Malformed(format!("corrupt pin record for plugin '{id}': {e}")))?
+            .key
+    };
+    public_key_id(&key)?;
+    Ok(Some(key))
+}
+
 /// Simple in-memory [`PinStore`] backed by a [`BTreeMap`].
 #[derive(Debug, Clone, Default)]
 pub struct MemoryPinStore {
@@ -108,5 +123,20 @@ impl PinStore for MemoryPinStore {
 
     fn set(&mut self, id: &str, key: &str) {
         self.entries.insert(id.to_string(), key.to_string());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const KEY: &str = "RWTJ3x8eumFtbX2myiVNwCPKsnyuLBJiOD+qLlGlUhjmB+dvrTXs3QH5";
+
+    #[test]
+    fn pinned_key_reads_record_and_legacy_key() {
+        let mut store = MemoryPinStore::new();
+        check_pin(&mut store, "demo", KEY, "official").unwrap();
+        assert_eq!(pinned_key(&store, "demo").unwrap().as_deref(), Some(KEY));
+        store.set("old", KEY);
+        assert_eq!(pinned_key(&store, "old").unwrap().as_deref(), Some(KEY));
     }
 }

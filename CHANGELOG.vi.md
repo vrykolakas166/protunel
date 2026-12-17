@@ -8,6 +8,14 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ## [Unreleased]
 
+### Cải thiện
+
+- Cài đặt và cập nhật plugin VPN giờ tiếp tục chạy ngầm, với tiến độ ở thanh dưới của cửa sổ chính.
+
+### Sửa lỗi
+
+- Plugin VPN đã cài (OpenVPN, FortiGate SSL VPN) không khởi chạy được vì lỗi kiểm tra tệp.
+
 ## [0.14.4] - 2026-12-16
 
 ### Sửa lỗi

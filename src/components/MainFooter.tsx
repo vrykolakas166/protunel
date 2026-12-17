@@ -2,6 +2,8 @@ import { getVersion } from "@tauri-apps/api/app";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatBytes } from "../format";
+import { usePluginInstalls } from "../hooks/usePluginInstalls";
+import { pluginInstallLabel } from "../pluginInstallLabel";
 import type { Throughput, TunnelRuntimeState } from "../hooks/useTunnelEvents";
 import type { UpdateSnapshot } from "../types";
 
@@ -35,6 +37,9 @@ const chip = "flex min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 hover:bg-s
  */
 export function MainFooter({ statuses, throughput, updates, restarting, onRestart, onOpenAbout }: Props) {
   const { t } = useTranslation("app");
+  const { t: vpnT } = useTranslation("vpn");
+  const jobs = usePluginInstalls();
+  const job = Object.values(jobs).find((j) => !["done", "failed"].includes(j.phase)) ?? Object.values(jobs).find((j) => j.phase === "failed") ?? Object.values(jobs).find((j) => j.phase === "done");
   const [version, setVersion] = useState<string | null>(null);
   useEffect(() => {
     getVersion()
@@ -59,6 +64,8 @@ export function MainFooter({ statuses, throughput, updates, restarting, onRestar
 
 
       <span className="ml-auto" />
+      {job && <span className={`min-w-0 max-w-[45%] truncate px-1.5 ${job.phase === "failed" ? "text-coral" : "text-accent"}`}
+        title={job.error ?? pluginInstallLabel(job, vpnT)}>{pluginInstallLabel(job, vpnT)}</span>}
       {phase === "ready" ? (
         <button onClick={onRestart} disabled={restarting} className={`${chip} font-medium text-accent`}>
           {t("footer.updateReady", { version: updates?.version ?? "" })}

@@ -906,10 +906,13 @@ pub async fn list_plugins(state: State<'_, AppState>) -> Result<PluginList, Stri
 }
 
 #[tauri::command]
-pub async fn install_plugin(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<String, String> {
-    let version = plugins::install_from_library(&state.plugins_dir, &state.plugin_book, &id).await?;
-    vpns_changed(&app);
-    Ok(version)
+pub fn plugin_installs(state: State<'_, AppState>) -> Vec<plugins::PluginInstallProgress> {
+    state.plugin_installs.list()
+}
+
+#[tauri::command]
+pub async fn install_plugin(app: AppHandle, id: String) -> Result<String, String> {
+    plugins::run_install_job(app, id).await
 }
 
 #[tauri::command]

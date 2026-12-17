@@ -538,6 +538,7 @@ fn import_tunnels(
 /// already has maps onto that VPN instead of a duplicate. VPN ids go through
 /// `id_map` like tunnel ids, so the file's rules follow.
 async fn import_plugins(
+    app: &AppHandle,
     state: &AppState,
     plugins: &[PluginExport],
     id_map: &mut HashMap<Uuid, Uuid>,
@@ -547,7 +548,7 @@ async fn import_plugins(
     for p in plugins {
         let installed = crate::vpn::plugins::installed(&state.plugins_dir);
         if !installed.contains_key(&p.id) {
-            match crate::vpn::plugins::install_from_library(&state.plugins_dir, &state.plugin_book, &p.id).await {
+            match crate::vpn::plugins::run_install_job(app.clone(), p.id.clone()).await {
                 Ok(_) => result.plugins_installed.push(p.id.clone()),
                 Err(e) => result.plugin_errors.push(format!("{}: {e}", p.id)),
             }
@@ -628,7 +629,7 @@ pub async fn apply_import(
     }
 
     if sections.plugins {
-        import_plugins(&state, &bundle.plugins, &mut id_map, &mut result).await;
+        import_plugins(&app, &state, &bundle.plugins, &mut id_map, &mut result).await;
         if result.vpns_added > 0 || !result.plugins_installed.is_empty() {
             let _ = app.emit(crate::events::VPNS_CHANGED_EVENT, ());
         }

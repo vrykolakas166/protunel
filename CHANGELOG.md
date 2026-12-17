@@ -8,6 +8,14 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ## [Unreleased]
 
+### Improvements
+
+- VPN plugin installs and updates now continue in the background, with progress in the main window footer.
+
+### Fixes
+
+- Installed VPN plugins (OpenVPN, FortiGate SSL VPN) failed to start with a file-check error.
+
 ## [0.14.4] - 2026-12-16
 
 ### Fixes

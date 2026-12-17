@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { installPlugin, listPlugins, uninstallPlugin } from "../../api";
 import type { PluginInfo } from "../../types";
 import { Group, Row } from "./parts";
+import { usePluginInstalls } from "../../hooks/usePluginInstalls";
+import { pluginInstallLabel } from "../../pluginInstallLabel";
 
 const primaryButton =
   "shrink-0 rounded bg-accent px-3 py-1.5 text-xs font-medium text-on-accent hover:bg-accent-hover disabled:opacity-50";
@@ -13,6 +15,7 @@ const badge = "ml-1.5 rounded bg-accent/12 px-1.5 py-px text-[10px] font-medium 
 /** Settings › Plugins: manage plugins from the online library. */
 export function PluginsPage({ onError }: { onError: (message: string) => void }) {
   const { t } = useTranslation("vpn");
+  const jobs = usePluginInstalls();
   const [plugins, setPlugins] = useState<PluginInfo[] | null>(null);
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -33,6 +36,13 @@ export function PluginsPage({ onError }: { onError: (message: string) => void })
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const completed = Object.values(jobs).filter((job) => job.phase === "done")
+    .map((job) => `${job.id}:${job.version}`).join(",");
+  useEffect(() => {
+    if (completed) void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [completed]);
 
   const act = async (id: string, action: () => Promise<string | null>) => {
     setBusy(id);
@@ -57,6 +67,8 @@ export function PluginsPage({ onError }: { onError: (message: string) => void })
         {plugins === null && <p className="px-3 py-3 text-xs text-muted">{t("plugins.loading")}</p>}
         {plugins?.length === 0 && <p className="px-3 py-3 text-xs text-muted">{t("plugins.empty")}</p>}
         {plugins?.map((p) => {
+          const job = jobs[p.id];
+          const running = job && !["done", "failed"].includes(job.phase);
           const canUpdate = p.installed && p.available && p.available !== p.installed && !p.dev;
           return (
             <Row
@@ -70,6 +82,7 @@ export function PluginsPage({ onError }: { onError: (message: string) => void })
                     {p.official && <span className={badge}>{t("plugins.official")}</span>}
                     {p.dev && <span className={badge}>{t("plugins.dev")}</span>}
                   </span>
+                  {job && <span className="mt-0.5 block text-accent" title={job.error ?? undefined}>{pluginInstallLabel(job, t)}</span>}
                 </>
               }
               control={
@@ -77,7 +90,7 @@ export function PluginsPage({ onError }: { onError: (message: string) => void })
                   {!p.installed && p.available && (
                     <button
                       className={primaryButton}
-                      disabled={busy !== null}
+                      disabled={busy !== null || !!running}
                       onClick={() =>
                         void act(p.id, async () =>
                           t("plugins.installedOk", { name: p.name, version: await installPlugin(p.id) }),
@@ -90,7 +103,7 @@ export function PluginsPage({ onError }: { onError: (message: string) => void })
                   {canUpdate && (
                     <button
                       className={secondaryButton}
-                      disabled={busy !== null}
+                      disabled={busy !== null || !!running}
                       onClick={() =>
                         void act(p.id, async () =>
                           t("plugins.installedOk", { name: p.name, version: await installPlugin(p.id) }),
@@ -103,7 +116,7 @@ export function PluginsPage({ onError }: { onError: (message: string) => void })
                   {p.installed && !p.dev && (
                     <button
                       className={secondaryButton}
-                      disabled={busy !== null}
+                      disabled={busy !== null || !!running}
                       onClick={() =>
                         void act(p.id, async () => {
                           await uninstallPlugin(p.id);
