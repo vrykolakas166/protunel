@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ## [Unreleased]
 
+## [0.14.5] - 2026-12-17
+
 ### Improvements
 
 - VPN plugin installs and updates now continue in the background, with progress in the main window footer.

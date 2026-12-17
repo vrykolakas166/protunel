@@ -8,6 +8,8 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ## [Unreleased]
 
+## [0.14.5] - 2026-12-17
+
 ### Cải thiện
 
 - Cài đặt và cập nhật plugin VPN giờ tiếp tục chạy ngầm, với tiến độ ở thanh dưới của cửa sổ chính.
