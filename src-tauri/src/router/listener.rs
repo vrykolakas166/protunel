@@ -155,7 +155,7 @@ async fn route(app: &AppHandle, state: &AppState, stream: TcpStream) -> anyhow::
     let (host, port) = target_parts(&target_addr);
     let target = match &target_addr {
         TargetAddr::Ip(addr) => Target::Ip(addr.ip(), addr.port()),
-        TargetAddr::Domain(host, port) => Target::Domain(host.clone(), *port),
+        TargetAddr::Domain(host, port) => Target::from_host(host, *port),
     };
     let outcome = state.router.evaluate(&target, &state.vpns, &state.db).await;
 
@@ -178,13 +178,13 @@ async fn route(app: &AppHandle, state: &AppState, stream: TcpStream) -> anyhow::
             state.router.record_decision(decision);
             return Ok(());
         }
-        RuleAction::Direct => serve_direct(&state.router, proto, &host, port).await,
+        RuleAction::Direct => serve_direct(&state.router, proto, &target).await,
         RuleAction::Tunnel => match outcome.target_tunnel_id {
             Some(tunnel_id) => serve_via_tunnel(app, state, proto, tunnel_id, &host, port).await,
             None => Err(anyhow::anyhow!("rule routes to a tunnel but names none")),
         },
         RuleAction::Vpn => match outcome.target_vpn_id {
-            Some(vpn_id) => serve_via_vpn(app, state, proto, vpn_id, &target_addr).await,
+            Some(vpn_id) => serve_via_vpn(app, state, proto, vpn_id, &target).await,
             None => Err(anyhow::anyhow!("rule routes to a VPN but names none")),
         },
     };
@@ -203,10 +203,13 @@ async fn route(app: &AppHandle, state: &AppState, stream: TcpStream) -> anyhow::
 async fn serve_direct(
     router: &RouterState,
     proto: Socks5ServerProtocol<TcpStream, fast_socks5::server::states::CommandRead>,
-    host: &str,
-    port: u16,
+    target: &Target,
 ) -> anyhow::Result<()> {
-    let remote = match TcpStream::connect((host, port)).await {
+    let connected = match target {
+        Target::Ip(ip, port) => TcpStream::connect((*ip, *port)).await,
+        Target::Domain(host, port) => TcpStream::connect((host.as_str(), *port)).await,
+    };
+    let remote = match connected {
         Ok(remote) => remote,
         Err(e) => {
             proto.reply_error(&ReplyError::HostUnreachable).await?;
@@ -276,7 +279,7 @@ async fn serve_via_vpn(
     state: &AppState,
     proto: Socks5ServerProtocol<TcpStream, fast_socks5::server::states::CommandRead>,
     vpn_id: Uuid,
-    target: &TargetAddr,
+    target: &Target,
 ) -> anyhow::Result<()> {
     let stack = match crate::vpn::ensure_stack(app, &state.vpns, vpn_id).await {
         Ok(stack) => stack,
@@ -286,14 +289,21 @@ async fn serve_via_vpn(
         }
     };
     let addr = match target {
-        TargetAddr::Ip(addr) => Some(*addr),
-        TargetAddr::Domain(host, port) => state.vpns.resolve_via(&state.db, vpn_id, host).await
-            .map(|ip| std::net::SocketAddr::new(ip, *port)),
-    };
-    let Some(addr) = addr else {
-        proto.reply_error(&ReplyError::HostUnreachable).await?;
-        let host = match target { TargetAddr::Domain(host, _) => host.as_str(), TargetAddr::Ip(_) => unreachable!() };
-        return Err(anyhow::anyhow!("cannot resolve {} through VPN {}", host, state.db.get_vpn(vpn_id).ok().flatten().map(|v| v.name).unwrap_or_else(|| vpn_id.to_string())));
+        Target::Ip(ip, port) => std::net::SocketAddr::new(*ip, *port),
+        Target::Domain(host, port) => match state.vpns.resolve_via(&state.db, vpn_id, host).await {
+            Some(ip) => std::net::SocketAddr::new(ip, *port),
+            None => {
+                proto.reply_error(&ReplyError::HostUnreachable).await?;
+                let vpn_name = state
+                    .db
+                    .get_vpn(vpn_id)
+                    .ok()
+                    .flatten()
+                    .map(|v| v.name)
+                    .unwrap_or_else(|| vpn_id.to_string());
+                return Err(anyhow::anyhow!("cannot resolve {host} through VPN {vpn_name}"));
+            }
+        },
     };
     let remote = match stack.connect_tcp(addr, protunel_netstack::TcpOptions::default()).await {
         Ok(remote) => remote,

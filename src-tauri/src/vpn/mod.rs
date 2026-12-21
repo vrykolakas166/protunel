@@ -302,10 +302,7 @@ pub(crate) fn networks_of(addresses: &[String]) -> Vec<String> {
 /// router's other actions are about browser traffic.
 pub async fn vpn_for(app: &AppHandle, host: &str, port: u16) -> Option<Uuid> {
     let state = app.state::<crate::AppState>();
-    let target = match host.parse::<IpAddr>() {
-        Ok(ip) => crate::router::rules::Target::Ip(ip, port),
-        Err(_) => crate::router::rules::Target::Domain(host.to_string(), port),
-    };
+    let target = crate::router::rules::Target::from_host(host, port);
     let outcome = state.router.evaluate(&target, &state.vpns, &state.db).await;
     match outcome.action {
         crate::router::rules::RuleAction::Vpn => outcome.target_vpn_id,
@@ -323,10 +320,13 @@ pub async fn dial(
 ) -> Result<protunel_netstack::TcpStream, String> {
     let state = app.state::<crate::AppState>();
     let stack = ensure_stack(app, &state.vpns, id).await?;
-    let ip = match host.parse::<IpAddr>() {
-        Ok(ip) => ip,
-        Err(_) => require_vpn_ip(host, &state.db.get_vpn(id).ok().flatten().map(|v| v.name).unwrap_or_else(|| id.to_string()),
-            state.vpns.resolve_via(&state.db, id, host).await)?,
+    let ip = match crate::router::rules::Target::from_host(host, port) {
+        crate::router::rules::Target::Ip(ip, _) => ip,
+        crate::router::rules::Target::Domain(_, _) => require_vpn_ip(
+            host,
+            &state.db.get_vpn(id).ok().flatten().map(|v| v.name).unwrap_or_else(|| id.to_string()),
+            state.vpns.resolve_via(&state.db, id, host).await,
+        )?,
     };
     stack
         .connect_tcp(std::net::SocketAddr::new(ip, port), protunel_netstack::TcpOptions::default())

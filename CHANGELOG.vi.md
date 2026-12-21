@@ -8,6 +8,10 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ## [Unreleased]
 
+### Sửa lỗi
+
+- Trang web trong mạng của VPN không mở được bằng địa chỉ IP trên một số trình duyệt (kết nối đi trực tiếp rồi hết thời gian chờ), dù SSH tới cùng máy chủ đó vẫn hoạt động.
+
 ## [0.14.5] - 2026-12-17
 
 ### Cải thiện

@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv6Addr};
 use std::str::FromStr;
 
 use ipnet::IpNet;
@@ -126,13 +126,28 @@ pub enum Matcher {
 
 /// The destination a SOCKS client asked for, decoupled from `fast_socks5` types
 /// so the matcher stays testable and the listener owns the protocol details.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     Domain(String, u16),
     Ip(IpAddr, u16),
 }
 
 impl Target {
+    /// Classifies a host string so an IP literal sent as a SOCKS5 domain target
+    /// (remote-DNS browsers do this) still matches CIDR rules and dials by IP.
+    pub fn from_host(host: &str, port: u16) -> Target {
+        let ip = host.parse::<IpAddr>().ok().or_else(|| {
+            host.strip_prefix('[')
+                .and_then(|s| s.strip_suffix(']'))
+                .and_then(|s| s.parse::<Ipv6Addr>().ok())
+                .map(IpAddr::V6)
+        });
+        match ip {
+            Some(ip) => Target::Ip(ip, port),
+            None => Target::Domain(host.to_string(), port),
+        }
+    }
+
     pub fn port(&self) -> u16 {
         match self {
             Target::Domain(_, port) | Target::Ip(_, port) => *port,
@@ -554,5 +569,105 @@ mod tests {
             ..bad_regex
         };
         assert!(validate(&ok).is_ok());
+    }
+
+    #[test]
+    fn from_host_parses_ip_literals_and_keeps_hostnames() {
+        assert_eq!(
+            Target::from_host("10.86.1.11", 6007),
+            Target::Ip("10.86.1.11".parse().unwrap(), 6007),
+        );
+        assert_eq!(
+            Target::from_host("[fd00::1]", 443),
+            Target::Ip("fd00::1".parse().unwrap(), 443),
+        );
+        assert_eq!(
+            Target::from_host("fd00::1", 443),
+            Target::Ip("fd00::1".parse().unwrap(), 443),
+        );
+        assert_eq!(
+            Target::from_host("host.example.com", 443),
+            Target::Domain("host.example.com".into(), 443),
+        );
+    }
+
+    #[tokio::test]
+    async fn ip_literal_from_host_matches_vpn_cidr_without_vpn_dns() {
+        let id = Uuid::new_v4();
+        let mut r = rule(RuleKind::IpCidr, "10.86.1.0/24", RuleAction::Vpn);
+        r.target_vpn_id = Some(id);
+        let (compiled, errors) = compile_all(vec![r]);
+        assert!(errors.is_empty(), "{errors:?}");
+        let vpn_calls = std::sync::atomic::AtomicUsize::new(0);
+        let outcome = match_target_with_resolvers(
+            &compiled,
+            &Target::from_host("10.86.1.11", 6007),
+            RuleAction::Direct,
+            None,
+            true,
+            true,
+            |_, _| async { panic!("OS DNS must not run for IP literal") },
+            |_, _| {
+                vpn_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                async { None }
+            },
+        )
+        .await;
+        assert_eq!(outcome.action, RuleAction::Vpn);
+        assert_eq!(outcome.target_vpn_id, Some(id));
+        assert_eq!(vpn_calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn bracketed_ipv6_from_host_matches_ipv6_cidr() {
+        let target = Target::from_host("[fd00::1]", 443);
+        assert_eq!(target, Target::Ip("fd00::1".parse().unwrap(), 443));
+        let id = Uuid::new_v4();
+        let mut r = rule(RuleKind::IpCidr, "fd00::/8", RuleAction::Vpn);
+        r.target_vpn_id = Some(id);
+        let (compiled, errors) = compile_all(vec![r]);
+        assert!(errors.is_empty(), "{errors:?}");
+        let outcome = match_target_with_resolvers(
+            &compiled,
+            &target,
+            RuleAction::Direct,
+            None,
+            true,
+            true,
+            |_, _| async { panic!("OS DNS must not run for IPv6 literal") },
+            |_, _| async { panic!("VPN DNS must not run for IPv6 literal") },
+        )
+        .await;
+        assert_eq!(outcome.action, RuleAction::Vpn);
+        assert_eq!(outcome.target_vpn_id, Some(id));
+    }
+
+    #[tokio::test]
+    async fn real_hostname_from_host_still_uses_vpn_dns() {
+        let id = Uuid::new_v4();
+        let mut r = rule(RuleKind::IpCidr, "10.86.1.0/24", RuleAction::Vpn);
+        r.target_vpn_id = Some(id);
+        let (compiled, errors) = compile_all(vec![r]);
+        assert!(errors.is_empty(), "{errors:?}");
+        let vpn_calls = std::sync::atomic::AtomicUsize::new(0);
+        let outcome = match_target_with_resolvers(
+            &compiled,
+            &Target::from_host("app.corp.internal", 443),
+            RuleAction::Direct,
+            None,
+            true,
+            true,
+            |_, _| async { panic!("OS DNS must not run for VPN CIDR") },
+            |host, requested| {
+                assert_eq!(host, "app.corp.internal");
+                assert_eq!(requested, id);
+                vpn_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                async { Some("10.86.1.11".parse().unwrap()) }
+            },
+        )
+        .await;
+        assert_eq!(outcome.action, RuleAction::Vpn);
+        assert_eq!(outcome.target_vpn_id, Some(id));
+        assert_eq!(vpn_calls.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 }

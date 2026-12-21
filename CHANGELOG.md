@@ -8,6 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ## [Unreleased]
 
+### Fixes
+
+- Websites on a VPN's network could not be opened by IP address in some browsers (they went direct and timed out), although SSH to the same server worked.
+
 ## [0.14.5] - 2026-12-17
 
 ### Improvements
