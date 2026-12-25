@@ -1,0 +1,348 @@
+//! All apps (docs/tun-mode.md): a network card that takes the networks named by
+//! the router's rules and feeds them to the router, so programs that know
+//! nothing about proxies follow the rules too.
+//!
+//! This side is an ordinary user's program. The card belongs to a small Windows
+//! service (`crates/protunel-tun`), and packets are parsed by a separate engine
+//! process. `worker` keeps the three together.
+
+#[cfg(windows)]
+mod install;
+#[cfg(windows)]
+mod worker;
+
+use std::collections::BTreeSet;
+use std::net::{IpAddr, Ipv4Addr};
+use std::sync::{Mutex, RwLock};
+
+use ipnet::IpNet;
+use protunel_tun::net::Net;
+use protunel_tun::plan::{Attached, Plan, Skipped, Why};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::net::TcpStream;
+use tokio::sync::Notify;
+
+use crate::db::VpnConnection;
+use crate::events::TUN_STATUS_EVENT;
+use crate::router::rules::{CompiledRule, Matcher, RuleAction};
+use crate::AppState;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Phase {
+    #[default]
+    Off,
+    Starting,
+    On,
+    Error,
+}
+
+/// What stops it, for the page to explain; `Other` comes with a message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub enum Problem {
+    HelperMissing,
+    HelperOutdated,
+    /// Another protunel is using the helper.
+    Busy,
+    RouterDown,
+    Other,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    pub phase: Phase,
+    pub problem: Option<Problem>,
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TunSnapshot {
+    pub supported: bool,
+    pub helper_installed: bool,
+    #[serde(flatten)]
+    pub status: Status,
+    /// What goes, or would go, through the card.
+    pub networks: Vec<String>,
+    pub skipped: Vec<Skipped>,
+}
+
+#[derive(Default)]
+pub struct Tun {
+    status: Mutex<Status>,
+    /// Everything that is or may be routed into the card right now. Set before
+    /// the helper is asked and cleared after the card is gone, so a direct
+    /// connection is never caught in between.
+    routed: RwLock<Vec<Net>>,
+    /// Something the worker depends on may have changed.
+    changed: Notify,
+    /// Forget past failures and try now.
+    retry: Notify,
+}
+
+impl Tun {
+    fn is_routed(&self, ip: Ipv4Addr) -> bool {
+        self.routed.read().unwrap().iter().any(|n| n.contains(ip))
+    }
+}
+
+pub fn start(app: &AppHandle) {
+    #[cfg(windows)]
+    tauri::async_runtime::spawn(worker::run(app.clone()));
+    let _ = app;
+}
+
+/// Looks again at the switch, the rules, the VPNs and the router.
+pub fn refresh(app: &AppHandle) {
+    if let Some(tun) = app.try_state::<Tun>() {
+        tun.changed.notify_one();
+    }
+}
+
+/// The switch is on, and this is a mode and a system that has one.
+pub fn wanted(app: &AppHandle) -> bool {
+    cfg!(windows) && !crate::access::is_simple(app) && app.state::<AppState>().router.config().tun
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn set_status(app: &AppHandle, status: Status) {
+    let tun = app.state::<Tun>();
+    {
+        let mut current = tun.status.lock().unwrap();
+        if *current == status {
+            return;
+        }
+        log::info!("all apps: {:?} {:?} {}", status.phase, status.problem, status.message.as_deref().unwrap_or(""));
+        *current = status;
+    }
+    announce(app);
+}
+
+/// Tells every page, and the tray, to look again.
+fn announce(app: &AppHandle) {
+    let _ = app.emit(TUN_STATUS_EVENT, ());
+    crate::tray::rebuild_menu(app);
+}
+
+/// The networks behind the rules and the VPNs, and the IPv6 ones left out.
+fn networks(rules: &[CompiledRule], vpns: &[VpnConnection]) -> (Vec<Net>, Vec<Skipped>) {
+    let from_rules = rules
+        .iter()
+        .filter(|r| r.rule.enabled && matches!(r.rule.action, RuleAction::Vpn | RuleAction::Tunnel))
+        .filter_map(|r| match r.matcher {
+            Matcher::Cidr(net) => Some(net),
+            _ => None,
+        });
+    let from_vpns = vpns.iter().filter(|v| v.ready).flat_map(|v| &v.networks).filter_map(|n| n.parse::<IpNet>().ok());
+    let mut v4 = Vec::new();
+    let mut v6 = BTreeSet::new();
+    for net in from_rules.chain(from_vpns) {
+        match net {
+            IpNet::V4(net) => v4.push(Net::new(net.network(), net.prefix_len())),
+            IpNet::V6(net) => {
+                v6.insert(net.trunc().to_string());
+            }
+        }
+    }
+    (v4, v6.into_iter().map(|network| Skipped { network, why: Why::Ipv6 }).collect())
+}
+
+fn plan(app: &AppHandle, attached: &[Attached], keep_out: &[Ipv4Addr]) -> Plan {
+    let state = app.state::<AppState>();
+    let (wanted, ipv6) = networks(&state.router.rules(), &state.db.list_vpns().unwrap_or_default());
+    let mut plan = protunel_tun::plan::plan(&wanted, attached, keep_out);
+    plan.skipped.extend(ipv6);
+    plan
+}
+
+/// Server names and addresses in a VPN's settings. A plugin's settings are its
+/// own business, so this goes by the names they all use ("gateway", "host").
+#[cfg_attr(not(windows), allow(dead_code))]
+fn server_hosts(config: &serde_json::Value) -> BTreeSet<String> {
+    fn walk(value: &serde_json::Value, out: &mut BTreeSet<String>) {
+        match value {
+            serde_json::Value::Array(items) => items.iter().for_each(|v| walk(v, out)),
+            serde_json::Value::Object(fields) => {
+                for (key, value) in fields {
+                    match value.as_str() {
+                        Some(host) if ["host", "gateway", "server", "remote", "address"].contains(&key.to_lowercase().as_str()) => {
+                            out.extend(host_of(host));
+                        }
+                        _ => walk(value, out),
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = BTreeSet::new();
+    walk(config, &mut out);
+    out
+}
+
+/// The host in "host", "host:port" or "https://host:port/path".
+#[cfg_attr(not(windows), allow(dead_code))]
+fn host_of(text: &str) -> Option<String> {
+    let text = text.trim();
+    let text = text.split_once("://").map_or(text, |(_, rest)| rest);
+    let text = text.split('/').next()?;
+    let host = match text.split_once(':') {
+        // More than one colon is an IPv6 address, which is never routed.
+        Some((_, rest)) if rest.contains(':') => return None,
+        Some((host, _)) => host,
+        None => text,
+    };
+    (!host.is_empty()).then(|| host.to_string())
+}
+
+/// Connects from this machine itself, never through the card: a connection the
+/// router or a tunnel makes would come straight back to the router.
+pub async fn connect_direct(app: &AppHandle, host: &str, port: u16) -> std::io::Result<TcpStream> {
+    let tun = app.try_state::<Tun>();
+    let Some(tun) = tun.filter(|t| !t.routed.read().unwrap().is_empty()) else {
+        return TcpStream::connect((host, port)).await;
+    };
+    let mut last = None;
+    for address in tokio::net::lookup_host((host, port)).await? {
+        let connected = match address.ip() {
+            IpAddr::V4(ip) if tun.is_routed(ip) => connect_around(ip, port).await,
+            _ => TcpStream::connect(address).await,
+        };
+        match connected {
+            Ok(stream) => return Ok(stream),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(last.unwrap_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "the name has no address")))
+}
+
+#[cfg(windows)]
+async fn connect_around(ip: Ipv4Addr, port: u16) -> std::io::Result<TcpStream> {
+    use std::os::windows::io::AsRawSocket;
+    let socket = tokio::net::TcpSocket::new_v4()?;
+    protunel_tun::win::machine::go_around(socket.as_raw_socket(), ip)?;
+    socket.connect((ip, port).into()).await
+}
+
+#[cfg(not(windows))]
+async fn connect_around(ip: Ipv4Addr, port: u16) -> std::io::Result<TcpStream> {
+    TcpStream::connect((ip, port)).await
+}
+
+#[tauri::command]
+pub async fn tun_snapshot(app: AppHandle) -> Result<TunSnapshot, String> {
+    let status = app.state::<Tun>().status.lock().unwrap().clone();
+    #[cfg(windows)]
+    let (installed, attached) = tauri::async_runtime::spawn_blocking(|| {
+        use protunel_tun::win::{machine, service};
+        (service::installed(), machine::read().unwrap_or_default().attached)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    let (installed, attached) = (false, Vec::new());
+    let plan = plan(&app, &attached, &[]);
+    Ok(TunSnapshot {
+        supported: cfg!(windows),
+        helper_installed: installed,
+        status,
+        networks: plan.networks.iter().map(Net::to_string).collect(),
+        skipped: plan.skipped,
+    })
+}
+
+/// Installs or updates the helper; Windows asks for permission. Returns false
+/// when the person said no.
+#[tauri::command]
+pub async fn install_tun_helper(app: AppHandle) -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        let installed = install::install(&app).await?;
+        if installed {
+            app.state::<Tun>().retry.notify_one();
+        }
+        announce(&app);
+        Ok(installed)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Err("unsupported".into())
+    }
+}
+
+#[tauri::command]
+pub fn retry_tun(app: AppHandle) {
+    app.state::<Tun>().retry.notify_one();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::router::rules::{compile_all, RouterRule, RuleKind};
+    use serde_json::json;
+    use uuid::Uuid;
+
+    fn rule(kind: RuleKind, pattern: &str, action: RuleAction, enabled: bool) -> RouterRule {
+        RouterRule {
+            id: Uuid::new_v4(),
+            position: 0,
+            enabled,
+            kind,
+            pattern: pattern.into(),
+            port: Some(5432),
+            action,
+            target_tunnel_id: None,
+            target_vpn_id: None,
+        }
+    }
+
+    fn vpn(ready: bool, networks: &[&str]) -> VpnConnection {
+        VpnConnection {
+            id: Uuid::new_v4(),
+            name: "Work".into(),
+            plugin_id: "x".into(),
+            config: json!({}),
+            group: None,
+            ready,
+            dns_servers: vec![],
+            networks: networks.iter().map(|n| n.to_string()).collect(),
+            manual_on: false,
+        }
+    }
+
+    #[test]
+    fn only_ip_rules_that_lead_somewhere() {
+        let (rules, errors) = compile_all(vec![
+            rule(RuleKind::IpCidr, "10.1.0.0/16", RuleAction::Vpn, true),
+            rule(RuleKind::IpCidr, "10.2.0.0/16", RuleAction::Tunnel, true),
+            rule(RuleKind::IpCidr, "10.3.0.0/16", RuleAction::Direct, true),
+            rule(RuleKind::IpCidr, "10.4.0.0/16", RuleAction::Block, true),
+            rule(RuleKind::IpCidr, "10.5.0.0/16", RuleAction::Vpn, false),
+            rule(RuleKind::IpCidr, "fd00::/8", RuleAction::Vpn, true),
+            rule(RuleKind::HostWildcard, "*.corp", RuleAction::Vpn, true),
+            rule(RuleKind::All, "", RuleAction::Tunnel, true),
+        ]);
+        assert!(errors.is_empty());
+        let (v4, v6) = networks(&rules, &[vpn(true, &["172.18.2.0/24"]), vpn(false, &["172.19.0.0/16"])]);
+        let v4: Vec<String> = v4.iter().map(Net::to_string).collect();
+        assert_eq!(v4, ["10.1.0.0/16", "10.2.0.0/16", "172.18.2.0/24"]);
+        assert_eq!(v6, [Skipped { network: "fd00::/8".into(), why: Why::Ipv6 }]);
+    }
+
+    #[test]
+    fn vpn_servers_are_found_in_any_settings() {
+        let hosts = |v| server_hosts(&v).into_iter().collect::<Vec<_>>();
+        assert_eq!(hosts(json!({"gateway": "vpn.example.com", "port": "443", "username": "alice"})), ["vpn.example.com"]);
+        assert_eq!(
+            hosts(json!({"remotes": [{"host": "10.0.0.1", "port": 1194}, {"host": "b.example.com"}], "cipher": "AES"})),
+            ["10.0.0.1", "b.example.com"]
+        );
+        assert_eq!(hosts(json!({"Gateway": "https://vpn.example.com:8443/realm"})), ["vpn.example.com"]);
+        assert!(hosts(json!({"gateway": "", "server": "fd00::1", "host": 5})).is_empty());
+    }
+}

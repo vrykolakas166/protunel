@@ -4286,6 +4286,7 @@ dependencies = [
  "protunel-netstack",
  "protunel-plugin",
  "protunel-plugin-registry",
+ "protunel-tun",
  "rand",
  "regex",
  "reqwest",
@@ -4351,6 +4352,15 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "zip",
+]
+
+[[package]]
+name = "protunel-tun"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -112,6 +112,9 @@ pub struct RouterStatsEvent {
     pub active_connections: u64,
 }
 
+/// All apps changed state, or the networks it covers did; ask `tun_snapshot`.
+pub const TUN_STATUS_EVENT: &str = "tun-status";
+
 pub const ROUTER_STATS_EVENT: &str = "router-stats";
 
 /// A host-key prompt was answered (in any window), so every other window

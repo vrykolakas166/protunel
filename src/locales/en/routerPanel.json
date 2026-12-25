@@ -19,9 +19,37 @@
   "defaultActionLabel": "When nothing matches",
   "setSystemProxy": "System proxy",
   "setSystemProxyHint": "Browsers and other apps that use the Windows proxy setting follow the rules",
+  "allApps": {
+    "title": "All apps",
+    "starting": "starting…",
+    "hint": "DBeaver, terminals and every other program reach the networks in your rules, with nothing to set up in them.",
+    "networks_one": "{{count}} network",
+    "networks_other": "{{count}} networks",
+    "none": "No networks yet. Add an IP CIDR rule that goes to a tunnel or a VPN.",
+    "limits": "TCP over IPv4 only, so ping proves nothing. Rules for host names still need the system proxy.",
+    "ask": "All apps needs a small network helper. Windows asks for permission once, now; after that nobody is asked.",
+    "install": "Install",
+    "installing": "Waiting for Windows…",
+    "update": "Update",
+    "installFailed": "The network helper could not be installed: {{error}}",
+    "problem": {
+      "helperMissing": "The network helper is not installed.",
+      "helperOutdated": "The network helper is from another version of protunel.",
+      "busy": "Another protunel on this computer is using All apps.",
+      "routerDown": "Waiting for the router: {{message}}",
+      "other": "All apps stopped: {{message}}"
+    },
+    "skipped": {
+      "attached": "is left out: this computer is on that network through {{card}}",
+      "tooWide": "is left out: too wide, /8 at most",
+      "reserved": "is left out: reserved for this computer or its local link",
+      "tooMany": "is left out: too many networks",
+      "ipv6": "is left out: IPv6"
+    }
+  },
   "connectVpnsOnStart": "Connect the VPNs that rules use when protunel starts",
   "connectVpnsOnStartHint": "Otherwise a VPN connects when something first needs it, which takes a few seconds.",
-  "connectVpnsWithProxy": "Always done while the system proxy is on.",
+  "connectVpnsWithProxy": "Always done while the system proxy or All apps is on.",
   "bypassListLabel": "Bypass list (semicolon-separated; these never reach the router)",
   "pacDescription": "Wired up with a PAC script, because Windows' plain <code>socks=</code> proxy setting means SOCKS4 and this listener speaks SOCKS5.",
   "pacServing": "Serving <code>{{url}}</code>",

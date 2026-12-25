@@ -1,9 +1,16 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
-    "resources": ["resources/capture_hook.dll"],
+    "resources": [
+      "resources/capture_hook.dll",
+      "resources/protunel-net-helper.exe",
+      "resources/protunel-tun-engine.exe",
+      "resources/wintun.dll",
+      "resources/tun-licenses.txt"
+    ],
     "windows": {
       "nsis": {
+        "installerHooks": "installer/hooks.nsh",
         "installerIcon": "installer/installer.ico",
         "uninstallerIcon": "installer/uninstaller.ico",
         "headerImage": "installer/nsis-header.bmp",

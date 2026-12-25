@@ -130,6 +130,8 @@ export interface RouterConfig {
   defaultAction: RuleAction;
   defaultTunnelId: string | null;
   setSystemProxy: boolean;
+  /** All apps (Windows, Full mode). */
+  tun?: boolean;
   bypassList: string;
   resolveForIpRules: boolean;
   /** Bring up the VPNs that rules use at launch, without the system proxy. */
@@ -156,6 +158,24 @@ export interface RoutingDecision {
   targetTunnelId: string | null;
   targetVpnId?: string | null;
   outcome: string;
+}
+
+export type TunProblem = "helperMissing" | "helperOutdated" | "busy" | "routerDown" | "other";
+
+export type TunSkipped = { network: string } & (
+  | { reason: "attached"; card: string }
+  | { reason: "tooWide" | "reserved" | "tooMany" | "ipv6" }
+);
+
+/** All apps: the switch's state and the networks it covers. */
+export interface TunSnapshot {
+  supported: boolean;
+  helperInstalled: boolean;
+  phase: "off" | "starting" | "on" | "error";
+  problem: TunProblem | null;
+  message: string | null;
+  networks: string[];
+  skipped: TunSkipped[];
 }
 
 export type RouterStatus = "stopped" | "running" | "error";

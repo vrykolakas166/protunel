@@ -282,6 +282,34 @@ on (`wants_routed_vpns`), otherwise on demand.
 Any rule or config mutation must end in `router::apply_change` (or `start`) so the
 compiled snapshot and the live listener stay in step with the database.
 
+### All apps (`src-tauri/src/tun/`, `crates/protunel-tun`, `docs/tun-mode.md`)
+
+Windows, Full mode, `RouterConfig.tun`. A Wintun card `protunel0` takes the
+networks of enabled IP rules that go to a tunnel or VPN, plus ready VPNs' own
+networks, and an engine turns that traffic into SOCKS connections to the router.
+Three processes: protunel (user) plans and supervises (`tun/worker.rs`, one
+task); the helper (`protunel-net-helper`, a LocalSystem service in Program
+Files) owns the card and its routes; the engine (`hev-socks5-tunnel` with
+`engine/hev-tunnel-windows.c`, user) parses packets.
+
+- The helper trusts nothing it is sent: `net::parse` and `proto` decide, it takes
+  no paths and runs nothing. It serves one client and removes the card when that
+  client hangs up, however it ends, so there is no recovery file. Changing what
+  the two say to each other means raising `proto::PROTOCOL`, and one more UAC
+  prompt for every user.
+- Anything protunel itself dials directly goes through `tun::connect_direct`,
+  never plain `TcpStream::connect`: a routed address would come back to the
+  router and loop. VPN servers (plugins dial them) and DNS servers (UDP) are cut
+  out of the routes (`plan.rs` `keep_out`).
+- `router::emit_status`, `apply_change` and a VPN's network report call
+  `tun::refresh`; the worker also looks at the machine's networks every 5 s.
+- UAC is asked only from the panel (`install_tun_helper`), never by a retry. An
+  import keeps this machine's `tun`. Page state: `tun_snapshot`, re-read on
+  `tun-status`.
+- `scripts/build-tun.mjs` stages helper, engine, `wintun.dll` (both downloads
+  pinned by SHA-256) and licences; it needs clang, llvm-ar and make (`LLVM_BIN`).
+  `build.rs` seeds empty stand-ins so `cargo check` works without them.
+
 **DNS**: neither `ssh/socks.rs` nor the router calls `resolve_dns()`. Hostnames go
 to the SSH server unresolved, which is what makes internal-only names work.
 The one exception is the router's rule matcher (`rules.rs` `match_target`): when

@@ -19,9 +19,37 @@
   "defaultActionLabel": "Khi không khớp quy tắc nào",
   "setSystemProxy": "Proxy hệ thống",
   "setSystemProxyHint": "Trình duyệt và các ứng dụng dùng thiết lập proxy của Windows sẽ đi theo quy tắc",
+  "allApps": {
+    "title": "Mọi ứng dụng",
+    "starting": "đang bật…",
+    "hint": "DBeaver, terminal và mọi chương trình khác truy cập được các mạng trong quy tắc mà không cần cài đặt gì thêm.",
+    "networks_one": "{{count}} mạng",
+    "networks_other": "{{count}} mạng",
+    "none": "Chưa có mạng nào. Hãy thêm quy tắc IP CIDR trỏ tới một tunnel hoặc VPN.",
+    "limits": "Chỉ hỗ trợ TCP qua IPv4, nên lệnh ping không nói lên điều gì. Quy tắc theo tên máy chủ vẫn cần proxy hệ thống.",
+    "ask": "Tính năng này cần một trình trợ giúp mạng nhỏ. Windows chỉ hỏi quyền một lần, ngay lúc này; sau đó sẽ không hỏi nữa.",
+    "install": "Cài đặt",
+    "installing": "Đang chờ Windows…",
+    "update": "Cập nhật",
+    "installFailed": "Không cài được trình trợ giúp mạng: {{error}}",
+    "problem": {
+      "helperMissing": "Chưa cài trình trợ giúp mạng.",
+      "helperOutdated": "Trình trợ giúp mạng thuộc phiên bản protunel khác.",
+      "busy": "Một protunel khác trên máy này đang dùng tính năng Mọi ứng dụng.",
+      "routerDown": "Đang chờ router: {{message}}",
+      "other": "Mọi ứng dụng đã dừng: {{message}}"
+    },
+    "skipped": {
+      "attached": "bị bỏ qua: máy này đang nằm trong mạng đó qua {{card}}",
+      "tooWide": "bị bỏ qua: quá rộng, tối đa /8",
+      "reserved": "bị bỏ qua: dành riêng cho máy này hoặc liên kết cục bộ",
+      "tooMany": "bị bỏ qua: quá nhiều mạng",
+      "ipv6": "bị bỏ qua: IPv6"
+    }
+  },
   "connectVpnsOnStart": "Kết nối các VPN mà quy tắc dùng khi mở protunel",
   "connectVpnsOnStartHint": "Nếu tắt, VPN chỉ kết nối khi có ứng dụng cần tới, mất vài giây.",
-  "connectVpnsWithProxy": "Luôn được thực hiện khi proxy hệ thống đang bật.",
+  "connectVpnsWithProxy": "Luôn được thực hiện khi proxy hệ thống hoặc Mọi ứng dụng đang bật.",
   "bypassListLabel": "Danh sách bỏ qua (cách nhau bằng dấu chấm phẩy; các mục này không qua router)",
   "pacDescription": "Được nối qua một tệp cấu hình PAC, vì thiết lập proxy <code>socks=</code> thuần của Windows nghĩa là SOCKS4, trong khi cổng này dùng SOCKS5.",
   "pacServing": "Đang phục vụ tại <code>{{url}}</code>",

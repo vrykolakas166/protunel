@@ -70,7 +70,8 @@ pub async fn update_router_config(
         }
         return Err(e);
     }
-    if cfg!(windows) && !simple && config.set_system_proxy && !previous.set_system_proxy {
+    let turned_on = (config.set_system_proxy && !previous.set_system_proxy) || (config.tun && !previous.tun);
+    if cfg!(windows) && !simple && turned_on {
         crate::access::connect_routed_vpns(&app);
     }
     Ok(state.router.config())
@@ -84,6 +85,14 @@ pub async fn set_system_proxy(app: &AppHandle, on: bool) -> Result<RouterConfig,
         set_system_proxy: on,
         ..state.router.config()
     };
+    update_router_config(app.clone(), state, config).await
+}
+
+/// Turns All apps on or off as its switch does (tray menu).
+#[cfg(windows)]
+pub async fn set_all_apps(app: &AppHandle, on: bool) -> Result<RouterConfig, String> {
+    let state = app.state::<AppState>();
+    let config = RouterConfig { tun: on, ..state.router.config() };
     update_router_config(app.clone(), state, config).await
 }
 

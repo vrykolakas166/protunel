@@ -7,7 +7,7 @@
 
 mod dns;
 pub mod plugins;
-mod process;
+pub(crate) mod process;
 mod session;
 
 use std::collections::{BTreeMap, HashMap};

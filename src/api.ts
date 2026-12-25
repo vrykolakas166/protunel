@@ -29,6 +29,7 @@ import type {
   RouterRule,
   RouterRuleInput,
   RouterSnapshot,
+  TunSnapshot,
   RoutingDecision,
   Settings,
   StatusEvent,
@@ -129,6 +130,13 @@ export const updateRouterConfig = (config: RouterConfig) =>
   invoke<RouterConfig>("update_router_config", { config });
 
 export const routerSnapshot = () => invoke<RouterSnapshot>("router_snapshot");
+
+export const tunSnapshot = () => invoke<TunSnapshot>("tun_snapshot");
+
+/** Asks Windows for permission; false when the person said no. */
+export const installTunHelper = () => invoke<boolean>("install_tun_helper");
+
+export const retryTun = () => invoke<void>("retry_tun");
 
 export const listRouterRules = () => invoke<RouterRule[]>("list_router_rules");
 

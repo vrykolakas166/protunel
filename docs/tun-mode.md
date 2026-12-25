@@ -2,8 +2,8 @@
 
 Status: proposal, 2026-12-25, revised the same day: Windows first, since nearly
 all users are on Windows.
-Step 1 (the always-on router, Full mode) is implemented. Step 2 (the Windows
-spike) is done; the rest is not.
+Step 1 (the always-on router, Full mode) is implemented, step 2 (the Windows
+spike) is done, and step 3 (All apps on Windows) is written. The rest is not.
 
 ## Problem
 
@@ -170,6 +170,8 @@ Left out:
   Hyper-V's Default Switch takes a random `172.x.x.x/20` that can change at each
   start of Windows, so a VPN network can be skipped one day and not the next. The
   message has to say which card is in the way.
+- **This machine's DNS servers**, for the same reason in another form: lookups are
+  UDP, which the card does not carry. The network is split around them.
 - **The address of a VPN server** that falls inside a routed network. The VPN
   plugin is a separate process whose connection would loop, so the network is
   split around that address.
@@ -246,7 +248,8 @@ the switch.
   service cannot. The two agree on a protocol version. When the service is too
   old, the switch says so and offers to update it, with one more prompt. The
   service is kept small so that this is rare.
-- **Uninstalling** protunel must remove the service too, which needs a prompt.
+- **Uninstalling** protunel must remove the service too, which needs a prompt. The
+  `.exe` uninstaller does it (`installer/hooks.nsh`); the `.msi` does not yet.
 - **Managed machines** can have the `.msi` install the service for everyone.
 
 `wintun.dll` is signed by its authors and may be shipped unmodified with software
@@ -298,8 +301,9 @@ An AppImage cannot install a polkit action, and root cannot read files inside
 its mount. Copying the helper out and running it as root from a folder the user
 can write to is not acceptable.
 
-`platform_status` gains a field for All apps: available, helper missing, helper
-too old, or not supported here. The UI reads it as it reads the others.
+`tun_snapshot` says whether All apps is supported, whether the helper is installed
+or too old, and which networks are covered. Not `platform_status`, which the UI
+reads once per run: installing the helper changes the answer.
 
 ## 6. Limits to tell people about
 

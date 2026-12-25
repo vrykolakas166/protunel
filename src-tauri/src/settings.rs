@@ -187,6 +187,10 @@ pub struct RouterConfig {
     pub default_tunnel_id: Option<Uuid>,
     /// Point the Windows system proxy at the router while it runs.
     pub set_system_proxy: bool,
+    /// Full mode on Windows: All apps, the network card that takes the rules'
+    /// networks (`tun`).
+    #[serde(default)]
+    pub tun: bool,
     /// Windows `ProxyOverride` list used alongside the system proxy.
     pub bypass_list: String,
     /// Resolve hostnames locally so IP/CIDR rules can be tested against them.
@@ -226,8 +230,8 @@ impl RouterConfig {
 
     /// Full mode: whether the VPNs that rules use come up without waiting for
     /// traffic.
-    pub fn wants_routed_vpns(&self, has_system_proxy: bool) -> bool {
-        self.connect_vpns_on_start || (has_system_proxy && self.set_system_proxy)
+    pub fn wants_routed_vpns(&self, windows: bool) -> bool {
+        self.connect_vpns_on_start || (windows && (self.set_system_proxy || self.tun))
     }
 }
 
@@ -240,6 +244,7 @@ impl Default for RouterConfig {
             default_action: RuleAction::Direct,
             default_tunnel_id: None,
             set_system_proxy: false,
+            tun: false,
             bypass_list: "<local>".to_string(),
             resolve_for_ip_rules: true,
             connect_vpns_on_start: false,
@@ -714,6 +719,8 @@ mod router_mode_tests {
     fn fresh_install_changes_nothing_on_the_machine() {
         let c = RouterConfig::default();
         assert!(c.clone().for_mode(false, true) == c);
-        assert!(!c.set_system_proxy && !c.wants_routed_vpns(true));
+        assert!(!c.set_system_proxy && !c.tun && !c.wants_routed_vpns(true));
+        let c = RouterConfig { tun: true, ..c };
+        assert!(c.wants_routed_vpns(true) && !c.wants_routed_vpns(false));
     }
 }

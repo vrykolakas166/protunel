@@ -642,7 +642,10 @@ pub async fn apply_import(
             .db
             .replace_router_rules(&rules)
             .map_err(|e| e.to_string())?;
-        state.router.store.update(bundle.router_config.clone())?;
+        // All apps stays as it is here: turning it on may need a helper that
+        // only the person at this machine can allow.
+        let tun = state.router.config().tun;
+        state.router.store.update(crate::settings::RouterConfig { tun, ..bundle.router_config.clone() })?;
         crate::access::fit_router_config(&app);
         // A busy port is the router's status to show, not a failed import: the
         // rest of the file still has to go in.

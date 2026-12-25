@@ -26,6 +26,7 @@ import type { RouterRuntimeState } from "../hooks/useRouterEvents";
 import { Modal } from "./Modal";
 import { Group, Row, Switch } from "./SettingsPanel";
 import { isWindows } from "../platform";
+import { AllAppsRow } from "./AllAppsRow";
 import { LinuxProxyHelp } from "./LinuxProxyHelp";
 import { openMenu } from "../contextMenu";
 
@@ -275,7 +276,8 @@ export function RouterPanel({ tunnels,
 
   const running = runtime.status === "running";
   const failed = runtime.status === "error";
-  const systemProxy = isWindows && config.setSystemProxy;
+  /** Either switch brings the VPNs up by itself. */
+  const sendsTraffic = isWindows && (config.setSystemProxy || !!config.tun);
   const actions: { value: RuleAction; label: string }[] = [
     { value: "tunnel", label: t("ruleAction.tunnel") },
     { value: "direct", label: t("ruleAction.direct") },
@@ -395,6 +397,14 @@ export function RouterPanel({ tunnels,
                 onChange={(on) => saveConfig({ ...config, setSystemProxy: on })}
               />
             </div>
+          )}
+          {isWindows && (
+            <AllAppsRow
+              checked={config.tun ?? false}
+              busy={busy}
+              rules={rules}
+              onChange={(on) => saveConfig({ ...config, tun: on })}
+            />
           )}
         </div>
 
@@ -590,12 +600,12 @@ export function RouterPanel({ tunnels,
               {vpns.length > 0 && (
                 <Row
                   title={t("connectVpnsOnStart")}
-                  description={systemProxy ? t("connectVpnsWithProxy") : t("connectVpnsOnStartHint")}
+                  description={sendsTraffic ? t("connectVpnsWithProxy") : t("connectVpnsOnStartHint")}
                   control={
                     <Switch
                       label={t("connectVpnsOnStart")}
-                      checked={systemProxy || config.connectVpnsOnStart}
-                      disabled={busy || systemProxy}
+                      checked={sendsTraffic || config.connectVpnsOnStart}
+                      disabled={busy || sendsTraffic}
                       onChange={(on) => saveConfig({ ...config, connectVpnsOnStart: on })}
                     />
                   }

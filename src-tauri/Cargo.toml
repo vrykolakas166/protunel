@@ -53,6 +53,8 @@ russh-sftp = "4.0.0"
 # VPN plugins (docs/vpn-plugins.md). The crates live in ../crates, each its own workspace.
 protunel-plugin = { path = "../crates/protunel-plugin", features = ["tokio"] }
 protunel-netstack = { path = "../crates/protunel-netstack" }
+# All apps (docs/tun-mode.md). Its helper program is built apart: scripts/build-tun.mjs.
+protunel-tun = { path = "../crates/protunel-tun" }
 protunel-plugin-registry = { path = "../crates/protunel-plugin-registry" }
 semver = "1"
 # Same reqwest/rustls build as tauri-plugin-updater: the plugin library download.
@@ -94,6 +96,8 @@ windows-sys = { version = "0.61.2", features = [
   "Win32_System_JobObjects",
   "Win32_NetworkManagement_IpHelper",
   "Win32_NetworkManagement_Ndis",
+  "Win32_System_Registry",
+  "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }
 

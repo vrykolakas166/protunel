@@ -1,0 +1,42 @@
+//! protunel's network helper: owns the card `protunel0` and its routes, and
+//! nothing else. It runs as a Windows service with full rights, so it takes no
+//! paths, reads no config, runs no program and never looks inside a packet.
+//!
+//!   protunel-net-helper install     from an elevated prompt, asked for by protunel
+//!   protunel-net-helper uninstall   the same
+//!   protunel-net-helper             what Windows starts
+
+#[cfg(windows)]
+mod card;
+#[cfg(windows)]
+mod install;
+#[cfg(windows)]
+mod session;
+#[cfg(windows)]
+mod svc;
+
+#[cfg(windows)]
+fn failed(message: String) -> (u32, String) {
+    (protunel_tun::proto::exit::FAILED, message)
+}
+
+#[cfg(windows)]
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let result = match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        [] => svc::run().map_err(failed),
+        ["install"] => install::install(),
+        ["uninstall"] => install::uninstall().map_err(failed),
+        _ => Err(failed("usage: protunel-net-helper install|uninstall".into())),
+    };
+    if let Err((code, message)) = result {
+        eprintln!("{message}");
+        std::process::exit(code as i32);
+    }
+}
+
+#[cfg(not(windows))]
+fn main() {
+    eprintln!("Windows only");
+    std::process::exit(1);
+}

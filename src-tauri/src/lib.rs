@@ -13,6 +13,7 @@ mod secrets;
 mod settings;
 mod ssh;
 mod tray;
+mod tun;
 mod tunnel;
 mod conn;
 mod updates;
@@ -92,6 +93,7 @@ pub fn run() {
             let db = db::Db::open(&data_dir.join("protunel.db"))?;
             app.manage(AppState::new(&data_dir, db));
             app.manage(updates::Updates::default());
+            app.manage(tun::Tun::default());
             app.manage(ssh::sftp::Files::default());
             tray::setup(app.handle())?;
             if let Some(main) = app.get_webview_window("main") {
@@ -123,6 +125,7 @@ pub fn run() {
             let state = app.state::<AppState>();
             access::reconcile_on_launch(app.handle());
             let _ = state.router.reload_rules(&state.db);
+            tun::start(app.handle());
             if access::router_should_run(app.handle()) {
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
@@ -307,6 +310,9 @@ pub fn run() {
             winscp::winscp_import,
             network::list_local_ips,
             platform::platform_status,
+            tun::tun_snapshot,
+            tun::install_tun_helper,
+            tun::retry_tun,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application");

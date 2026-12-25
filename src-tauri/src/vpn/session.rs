@@ -314,6 +314,7 @@ async fn run_once(
                         if let Err(e) = state.db.set_vpn_networks(id, &nets) {
                             log::warn!("vpn {id}: cannot record its networks: {e}");
                         }
+                        crate::tun::refresh(app);
                         let servers = net.dns_servers.iter().filter_map(|s| s.parse().ok()).collect();
                         state.vpns.set_net(id, servers);
                         network = Some(net);

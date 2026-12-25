@@ -178,7 +178,7 @@ async fn route(app: &AppHandle, state: &AppState, stream: TcpStream) -> anyhow::
             state.router.record_decision(decision);
             return Ok(());
         }
-        RuleAction::Direct => serve_direct(&state.router, proto, &target).await,
+        RuleAction::Direct => serve_direct(app, &state.router, proto, &target).await,
         RuleAction::Tunnel => match outcome.target_tunnel_id {
             Some(tunnel_id) => serve_via_tunnel(app, state, proto, tunnel_id, &host, port).await,
             None => Err(anyhow::anyhow!("rule routes to a tunnel but names none")),
@@ -201,13 +201,14 @@ async fn route(app: &AppHandle, state: &AppState, stream: TcpStream) -> anyhow::
 /// Bypasses every tunnel and dials from this machine. Traffic still counts
 /// toward the router's own totals so the panel shows the full picture.
 async fn serve_direct(
+    app: &AppHandle,
     router: &RouterState,
     proto: Socks5ServerProtocol<TcpStream, fast_socks5::server::states::CommandRead>,
     target: &Target,
 ) -> anyhow::Result<()> {
     let connected = match target {
-        Target::Ip(ip, port) => TcpStream::connect((*ip, *port)).await,
-        Target::Domain(host, port) => TcpStream::connect((host.as_str(), *port)).await,
+        Target::Ip(ip, port) => crate::tun::connect_direct(app, &ip.to_string(), *port).await,
+        Target::Domain(host, port) => crate::tun::connect_direct(app, host, *port).await,
     };
     let remote = match connected {
         Ok(remote) => remote,

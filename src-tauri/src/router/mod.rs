@@ -217,6 +217,7 @@ pub fn emit_status(app: &AppHandle, status: RouterStatus, port: Option<u16>, mes
             message,
         },
     );
+    crate::tun::refresh(app);
     crate::tray::rebuild_menu(app);
 }
 
@@ -332,5 +333,6 @@ pub async fn apply_change(app: &AppHandle, needs_restart: bool) -> Result<(), St
         return Ok(());
     }
     state.router.reload_rules(&state.db)?;
+    crate::tun::refresh(app);
     Ok(())
 }

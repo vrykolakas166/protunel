@@ -8,6 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ## [Unreleased]
 
+### Highlights
+
+- All apps (Windows): one switch in the Router panel lets every program, such as DBeaver or a terminal, reach the networks in your IP rules through your tunnels and VPNs, with nothing to set up in the program. The first time, Windows asks permission to install a small network helper. TCP only for now.
+
 ### Improvements
 
 - The router now runs whenever protunel does, so there is no switch to forget. On Windows, "System proxy" is its own switch at the top of the Router panel and in the tray menu. If your router was off, the system proxy stays off after this update.

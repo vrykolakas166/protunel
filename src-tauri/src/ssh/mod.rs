@@ -658,8 +658,13 @@ async fn connect_and_authenticate(
             .await
             .map_err(|e| format!("connect through the VPN failed: {e}"))?
     } else {
-        let addr: (&str, u16) = (&tunnel.host, tunnel.port);
-        client::connect(config, addr, handler)
+        // Not `client::connect`: a server inside a network that All apps sends
+        // to the router would wait for this very tunnel.
+        let stream = crate::tun::connect_direct(app, &tunnel.host, tunnel.port)
+            .await
+            .map_err(|e| format!("connect failed: {e}"))?;
+        let _ = stream.set_nodelay(true);
+        client::connect_stream(config, stream, handler)
             .await
             .map_err(|e| format!("connect failed: {e}"))?
     };
