@@ -16,7 +16,7 @@ mod redirect;
 use std::io::Read;
 use std::os::fd::{AsFd, FromRawFd};
 use std::os::unix::net::UnixStream;
-use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::mpsc::{sync_channel, RecvTimeoutError, SyncSender};
 use std::time::Duration;
 
 use protunel_tun::linux::socket;
@@ -63,7 +63,8 @@ pub fn run() -> Result<(), String> {
     let line = control.try_clone().map_err(|e| e.to_string())?;
     // SAFETY: as above.
     unsafe { libc::fcntl(0, libc::F_SETFD, libc::FD_CLOEXEC) };
-    let (events, inbox) = channel();
+    // Bounded: who sends faster than this answers has to wait.
+    let (events, inbox) = sync_channel(16);
     let reader = events.clone();
     std::thread::spawn(move || read(line, &reader));
 
@@ -124,7 +125,7 @@ pub fn run() -> Result<(), String> {
     }
 }
 
-fn open(control: &UnixStream, routes: &[String], number: u64, events: &Sender<Event>) -> Result<Live, String> {
+fn open(control: &UnixStream, routes: &[String], number: u64, events: &SyncSender<Event>) -> Result<Live, String> {
     let nets = net::parse_all(routes)?;
     let deadline = std::time::Instant::now() + ENDING;
     let (mut card, tun) = loop {
@@ -165,7 +166,7 @@ fn look(live: &mut Option<Live>) {
     }
 }
 
-fn read(line: UnixStream, events: &Sender<Event>) {
+fn read(line: UnixStream, events: &SyncSender<Event>) {
     let mut lines = Lines::default();
     let mut buf = [0; 4096];
     // Descriptors are never expected; dropping them closes them.

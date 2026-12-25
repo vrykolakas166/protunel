@@ -192,7 +192,7 @@ The AppImage updates itself from inside the app. It bundles its own WebKit, whic
 
 - Vault: needs a running Secret Service (`gnome-keyring`, or KeePassXC with Secret Service on). The app checks at startup and shows the fix if it is missing.
 - Tray: StatusNotifierItem. Works on KDE, XFCE and waybar's `tray` module. GNOME needs the AppIndicator extension. Left-click toggles the window.
-- Internal networks: the switch needs polkit and a running polkit agent (desktops have one; on Hyprland, `hyprpolkitagent` or `polkit-gnome`), and an installed package. The AppImage has no switch.
+- Internal networks: the switch needs polkit (`pkexec`) and an installed package. The AppImage has no switch.
 - Without the switch: there is no system-wide proxy setting to write, so Settings › Network provides ready-to-paste lines instead. These are `env` lines for Hyprland's config (`hyprland.lua` or `hyprland.conf`, or `export` for a shell profile), a Chromium flag, and Firefox steps, all filled in with the router port.
 - Browsers: point them at `http://127.0.0.1:1090/protunel.pac` (the router port, which answers this one URL itself). While protunel runs they reach your internal networks; once it is closed they connect directly, so nothing needs switching back. Firefox takes it under Network Settings, Chromium-based browsers via `--proxy-pac-url`. They do not accept a `file://` PAC.
 - Hyprland: ignores XDG autostart. Settings shows the line to add to its config when start-at-login is on. On the NVIDIA driver the app disables WebKit's DMA-BUF renderer itself, which otherwise draws a blank window.
@@ -222,7 +222,15 @@ Without the service, the switch uses the Windows proxy setting, which browsers a
 
 ### On Linux
 
-Turning the switch on asks for an administrator password, each time. A small helper then creates the card `protunel0`, its routes and its name lookups, and ends when the switch is turned off or protunel closes. Nothing stays installed or running, and no setting of yours is changed. After a restart of protunel the switch waits for the password again.
+Installing the package is the only time an administrator password is needed: the person at the computer can then turn the switch on without one. (Over SSH, or in a copy you built yourself, your system asks each time.) A small helper creates the card `protunel0`, its routes and its name lookups, and ends when the switch is turned off or protunel closes. Nothing stays installed or running, and no setting of yours is changed. If the switch was on, it comes back on with protunel.
+
+This also means that any program you run can start that helper, and so redirect addresses and names on this computer, without a password. To be asked each time, put this in `/etc/polkit-1/rules.d/10-protunel.rules`:
+
+```js
+polkit.addRule(function (action) {
+  if (action.id == "com.admin.protunel.network") return polkit.Result.AUTH_ADMIN;
+});
+```
 
 Listed domains are looked up through protunel: with systemd-resolved, by telling it which domains belong to the card; otherwise with an nftables rule (Linux 5.12 or later) that covers the servers in `/etc/resolv.conf`.
 

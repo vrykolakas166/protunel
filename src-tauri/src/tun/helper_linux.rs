@@ -1,6 +1,8 @@
 //! The worker's hold on the helper and the engine, on Linux. The helper is
-//! started through `pkexec`, which asks for the password, so it is only started
-//! right after the person asked for it, and kept while the switch is on.
+//! started through `pkexec`. The packages' polkit action lets the person at the
+//! computer do that without a password; any other copy is asked for one, so there
+//! it is only started right after the person asked for it. It is kept while the
+//! switch is on.
 
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
@@ -24,6 +26,10 @@ pub const KEPT: bool = true;
 /// In messages.
 pub const NAME: &str = "the network helper";
 const PKEXEC: &str = "/usr/bin/pkexec";
+const PKCHECK: &str = "/usr/bin/pkcheck";
+/// In `installer/com.admin.protunel.policy`, with the path it is about.
+const ACTION: &str = "com.admin.protunel.network";
+const INSTALLED: &str = "/usr/lib/protunel/resources/protunel-network-helper";
 const HELPER: &str = "protunel-network-helper";
 const ENGINE: &str = "protunel-tun-engine";
 /// `pkexec`'s own exit codes.
@@ -64,13 +70,15 @@ impl Drop for Helper {
 }
 
 pub async fn connect(app: &AppHandle) -> Result<Helper, Fault> {
-    if !app.state::<Tun>().may_ask.swap(false, Ordering::Relaxed) {
-        return Err((Problem::NeedsPermission, String::new()));
-    }
+    let may_ask = app.state::<Tun>().may_ask.swap(false, Ordering::Relaxed);
     if !supported(app) {
         return Err((Problem::HelperMissing, String::new()));
     }
-    let program = resource(app, HELPER).map_err(other)?;
+    // As the action names it: pkexec compares the text.
+    let program = resource(app, HELPER).map_err(other)?.canonicalize().map_err(other)?;
+    if !may_ask && !allowed(&program).await {
+        return Err((Problem::NeedsPermission, String::new()));
+    }
     let (line, theirs) = UnixStream::pair().map_err(other)?;
     let mut command = tokio::process::Command::new(PKEXEC);
     command.arg(program).stdin(Stdio::from(OwnedFd::from(theirs))).stdout(Stdio::null()).stderr(Stdio::null()).kill_on_drop(true);
@@ -136,6 +144,21 @@ pub async fn connect(app: &AppHandle) -> Result<Helper, Fault> {
     Ok(helper)
 }
 
+/// `pkexec` would start this without a question.
+async fn allowed(program: &Path) -> bool {
+    if program != Path::new(INSTALLED) {
+        return false;
+    }
+    let check = tokio::process::Command::new(PKCHECK)
+        .args(["--action-id", ACTION, "--process", &std::process::id().to_string()])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .status();
+    matches!(tokio::time::timeout(Duration::from_secs(5), check).await, Ok(Ok(status)) if status.success())
+}
+
 fn ended(code: Option<i32>) -> Fault {
     match code {
         Some(DISMISSED) => (Problem::NeedsPermission, String::new()),
@@ -190,4 +213,21 @@ pub struct Engine {
     pub child: Child,
     /// The engine ends when this closes.
     _input: Option<ChildStdin>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The action, its path and what it allows are only names to polkit: a
+    /// mistake would show as a password prompt, or as a right for too many.
+    #[test]
+    fn the_polkit_action_matches() {
+        let policy = include_str!("../../installer/com.admin.protunel.policy");
+        assert!(policy.contains(&format!("<action id=\"{ACTION}\">")));
+        assert!(policy.contains(&format!("exec.path\">{INSTALLED}</annotate>")));
+        for (who, what) in [("any", "auth_admin"), ("inactive", "auth_admin"), ("active", "yes")] {
+            assert!(policy.contains(&format!("<allow_{who}>{what}</allow_{who}>")), "{who}");
+        }
+    }
 }

@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
   "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
-<!-- What the system's password dialog says when protunel's switch is turned on.
-     The path is where the packages put the helper; anywhere else, pkexec asks in
-     its own general words. -->
+<!-- Installing the package took administrator rights, so the person at this
+     computer turns protunel's switch on without a password. Others, such as
+     somebody logged in over SSH, are asked for one, with this message. The path is
+     where the packages put the helper; for any other copy pkexec always asks. -->
 <policyconfig>
   <vendor>protunel</vendor>
   <vendor_url>https://github.com/vrykolakas166/protunel</vendor_url>
@@ -16,7 +17,7 @@
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
-      <allow_active>auth_admin</allow_active>
+      <allow_active>yes</allow_active>
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/protunel/resources/protunel-network-helper</annotate>
   </action>

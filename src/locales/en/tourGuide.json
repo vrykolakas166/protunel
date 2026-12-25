@@ -143,7 +143,7 @@
     },
     "access-linux": {
       "title": "Open your internal networks",
-      "body": "One switch opens the networks of all your connections to every program, after your system asks for an administrator password. A connection that is needed comes up by itself. The AppImage has no switch: point programs at the address shown here."
+      "body": "One switch opens the networks of all your connections to every program. Your system may ask for an administrator password. A connection that is needed comes up by itself. The AppImage has no switch: point programs at the address shown here."
     },
     "network-direct": {
       "title": "Keep some networks direct",

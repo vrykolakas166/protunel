@@ -21,7 +21,7 @@ url="https://github.com/vrykolakas166/protunel"
 license=('GPL-3.0-only')
 depends=('webkit2gtk-4.1' 'gtk3' 'hicolor-icon-theme')
 optdepends=(
-  'polkit: the "Internal network access" switch; your desktop also needs a polkit agent'
+  'polkit: the "Internal network access" switch'
   'gnome-keyring: Secret Service vault for saved passwords and key passphrases'
   'gcr-4: socket-activated SSH agent (gcr-ssh-agent.socket)'
   'waybar: tray icon on Hyprland/sway (enable its "tray" module)'

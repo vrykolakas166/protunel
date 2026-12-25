@@ -143,7 +143,7 @@
     },
     "access-linux": {
       "title": "Mở mạng nội bộ",
-      "body": "Một công tắc mở mạng của mọi kết nối cho tất cả ứng dụng, sau khi hệ thống hỏi mật khẩu quản trị. Kết nối nào cần sẽ tự bật. Bản AppImage không có công tắc: hãy trỏ ứng dụng tới địa chỉ hiện ở đây."
+      "body": "Một công tắc mở mạng của mọi kết nối cho tất cả ứng dụng. Hệ thống có thể hỏi mật khẩu quản trị. Kết nối nào cần sẽ tự bật. Bản AppImage không có công tắc: hãy trỏ ứng dụng tới địa chỉ hiện ở đây."
     },
     "network-direct": {
       "title": "Giữ một số mạng đi thẳng",

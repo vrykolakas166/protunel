@@ -12,7 +12,7 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 - Một công tắc "Truy cập mạng nội bộ" thay cho bảng Router ở chế độ Đầy đủ. Mỗi kết nối SSH hoặc VPN giờ khai báo các mạng mà nó dẫn tới: dải địa chỉ và tên miền (gồm cả tên miền con). Mạng hẹp nhất được ưu tiên nên không còn phải sắp thứ tự quy tắc.
 - Trên Windows, công tắc này mở các mạng đó cho mọi ứng dụng như DBeaver hoặc terminal mà không cần cấu hình trong ứng dụng (TCP qua IPv4). Tính năng này cần dịch vụ mạng của protunel, cài một lần với quyền quản trị. Khi chưa có dịch vụ, trình duyệt và ứng dụng dùng proxy của Windows vẫn dùng được, và protunel sẽ đề nghị mở cho mọi ứng dụng.
-- Trên Linux, công tắc này cũng mở mạng nội bộ cho mọi ứng dụng (gói .deb, .rpm và Arch). Hệ thống hỏi mật khẩu quản trị mỗi lần bật; sau khi tắt không có gì còn được cài hay chạy ngầm. Bản AppImage không có công tắc: ứng dụng vẫn dùng địa chỉ hiện ở cửa sổ chính như trước.
+- Trên Linux, công tắc này cũng mở mạng nội bộ cho mọi ứng dụng (gói .deb, .rpm và Arch). Chỉ cần mật khẩu quản trị khi cài gói, không hỏi lại khi bật; sau khi tắt không có gì chạy ngầm. Bản AppImage không có công tắc: ứng dụng vẫn dùng địa chỉ hiện ở cửa sổ chính như trước.
 
 ### Cải thiện
 

@@ -282,16 +282,22 @@ persistent, so the kernel removes it with its routes once nobody holds it.
 **Built** (2026-12-25): `crates/protunel-tun/src/helper/linux`, the same messages as
 on Windows, `src-tauri/src/tun/helper_linux.rs` on protunel's side.
 
-- The password is asked for only right after the person turns the switch on or
-  presses the button (`Tun::may_ask`), never at launch or by a retry. While the switch
-  is on the helper is kept, so a new port or a crashed engine needs no new question.
+- Installed from a package, the switch needs no password: the polkit action allows
+  the active local user (decided 2026-12-26; asking at every turn of the switch was
+  too much). The price is that any program of that user can start the helper, as with
+  the Windows service. It still takes only checked networks and names. Somebody
+  logged in over SSH is asked, and an administrator can ask everyone (README).
+- Any other copy is asked for the password, only right after the person turns the
+  switch on or presses the button (`Tun::may_ask`), never at launch or by a retry.
+  While the switch is on the helper is kept, so a new port or a crashed engine needs
+  no new question.
 - The engine ends when its standard input (protunel) or its lifeline (the helper)
   closes. The helper ends when protunel hangs up. So whoever is killed, card, routes
   and name rules are gone; there is nothing to repair at the next start.
 - Routes and the nftables table are made over netlink. The only program the helper
   runs is `/usr/bin/resolvectl`.
-- The packages carry a polkit action for the text of the prompt. Its path is the
-  packages' own; elsewhere `pkexec` asks in general words.
+- The action holds for the packages' path only. At launch `pkcheck` tells whether a
+  saved switch can come back on without a prompt.
 - An AppImage has no switch: root may not read the place it is mounted at.
 
 `pkexec` needs a running polkit agent, which a bare Hyprland session may lack.

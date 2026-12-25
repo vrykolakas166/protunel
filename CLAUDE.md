@@ -298,8 +298,11 @@ task); the helper (`protunel-network-service`, a LocalSystem service in
   with the process) and hands the card's descriptor to protunel, which starts the
   engine (`engine/main-linux.c`, unpatched hev). The engine ends when its stdin or
   the helper's lifeline closes, so nothing is left whoever is killed: keep it that way.
-  Never keep a copy of the card's descriptor. Only `tun::asked_for` (switch, button)
-  allows a password prompt; at launch a saved switch waits (`needsPermission`). The
+  Never keep a copy of the card's descriptor. The packages'
+  polkit action (`installer/com.admin.protunel.policy`) lets the active local user
+  start the helper without a password, so treat it as reachable by any program of
+  theirs. Other copies are asked: only `tun::asked_for` (switch, button) allows a
+  prompt, and without it `pkcheck` must say none is needed, else `needsPermission`. The
   AppImage has no switch (`tun::has_switch`). Killing tests in a private network:
   `cargo test --features helper --test linux -- --ignored` in `crates/protunel-tun`.
 - The helper trusts nothing it is sent: `net::parse` and `proto` decide, it takes
