@@ -199,8 +199,14 @@ fn names_lead_to_the_card_without_resolved() {
     ["192.0.2.53", "192.0.2.54", "2001:db8::53"].into_iter().for_each(name_server);
     let file = std::env::temp_dir().join(format!("protunel-resolv-{}", std::process::id()));
     fs::write(&file, "nameserver 2001:db8::53\nnameserver 192.0.2.53\n").unwrap();
-    run("mount", &["--bind", file.to_str().unwrap(), "/etc/resolv.conf"]);
+    // With systemd-resolved it is a link into /run, which is emptied here.
+    let resolv_conf = fs::canonicalize("/etc/resolv.conf").unwrap();
     run("mount", &["-t", "tmpfs", "none", "/run"]);
+    if !resolv_conf.exists() {
+        fs::create_dir_all(resolv_conf.parent().unwrap()).unwrap();
+        fs::write(&resolv_conf, "").unwrap();
+    }
+    run("mount", &["--bind", file.to_str().unwrap(), resolv_conf.to_str().unwrap()]);
     assert!(!resolv::resolved_runs());
 
     let mut helper = Helper::start();
