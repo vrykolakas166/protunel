@@ -169,7 +169,13 @@ fn stop() -> Result<(), String> {
     Ok(())
 }
 
-/// Run from protunel's own copy, so the installed files are not in use.
+fn same_file(a: &Path, b: &Path) -> bool {
+    matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
+/// The `.exe` uninstaller runs protunel's own copy, so the installed files are not
+/// in use. The `.msi` runs the installed one, which cannot delete itself: the
+/// package does that next (`installer/network-service.wxs`).
 pub fn uninstall() -> Result<(), String> {
     stop()?;
     if let Some(service) = open(DELETE).map_err(|e| format!("opening the service: {e}"))? {
@@ -185,7 +191,11 @@ pub fn uninstall() -> Result<(), String> {
             .output();
     }
     let home = home()?;
+    let running = std::env::current_exe().ok();
     for file in [EXE, DLL] {
+        if running.as_deref().is_some_and(|exe| same_file(exe, &home.join(file))) {
+            continue;
+        }
         match patiently(|| std::fs::remove_file(home.join(file))) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(format!("removing {file}: {e}")),
             _ => {}

@@ -259,8 +259,10 @@ the switch.
   service cannot. The two agree on a protocol version. When the service is too
   old, the switch says so and offers to update it, with one more prompt. The
   service is kept small so that this is rare.
-- **Uninstalling** protunel must remove the service too, which needs a prompt. The
-  `.exe` uninstaller does it (`installer/hooks.nsh`); the `.msi` does not yet.
+- **Uninstalling** protunel removes the service too, an update does not. The `.exe`
+  uninstaller asks for permission (`installer/hooks.nsh`); the `.msi` already has it
+  (`installer/network-service.wxs`) and runs the installed copy, never a path from
+  the user's registry. Both removals left no service, files or device record.
 - **Managed machines** can have the `.msi` install the service for everyone.
 
 `wintun.dll` is signed by its authors and may be shipped unmodified with software

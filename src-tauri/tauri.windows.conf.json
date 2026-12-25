@@ -17,6 +17,8 @@
         "sidebarImage": "installer/nsis-sidebar.bmp"
       },
       "wix": {
+        "fragmentPaths": ["installer/network-service.wxs"],
+        "componentGroupRefs": ["NetworkService"],
         "bannerPath": "installer/wix-banner.bmp",
         "dialogImagePath": "installer/wix-dialog.bmp"
       }
