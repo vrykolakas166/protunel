@@ -10,7 +10,7 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ### Nổi bật
 
-- Mọi ứng dụng (Windows): một công tắc trong bảng Router giúp mọi chương trình, như DBeaver hay terminal, truy cập các mạng trong quy tắc IP của bạn qua tunnel và VPN mà không cần cài đặt gì trong chương trình đó. Lần đầu bật, Windows sẽ hỏi quyền để cài một dịch vụ mạng nhỏ. Hiện chỉ hỗ trợ TCP.
+- Tất cả ứng dụng (Windows): công tắc mới trong bảng Router, cho phép mọi ứng dụng như DBeaver hoặc terminal truy cập các mạng trong quy tắc IP CIDR qua tunnel và VPN mà không cần cấu hình trong ứng dụng. Ở lần bật đầu tiên, protunel cài một dịch vụ mạng và cần quyền quản trị một lần. Hỗ trợ TCP qua IPv4.
 
 ### Cải thiện
 

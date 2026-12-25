@@ -121,7 +121,7 @@ fn lookup(lang: Lang, text: Text) -> &'static str {
         (Lang::En, SystemProxy) => "System proxy",
         (Lang::Vi, SystemProxy) => "Proxy hệ thống",
         (Lang::En, AllApps) => "All apps",
-        (Lang::Vi, AllApps) => "Mọi ứng dụng",
+        (Lang::Vi, AllApps) => "Tất cả ứng dụng",
         (Lang::En, DisconnectAll) => "Disconnect all",
         (Lang::Vi, DisconnectAll) => "Ngắt tất cả",
         (Lang::En, MoreConnected) => "…and {count} more connected",

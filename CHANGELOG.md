@@ -10,7 +10,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ### Highlights
 
-- All apps (Windows): one switch in the Router panel lets every program, such as DBeaver or a terminal, reach the networks in your IP rules through your tunnels and VPNs, with nothing to set up in the program. The first time, Windows asks permission to install a small network service. TCP only for now.
+- All apps (Windows): a new switch in the Router panel that lets any app, such as DBeaver or a terminal, reach the networks in your IP CIDR rules through your tunnels and VPNs, with no setup in the app. The first time you turn it on, protunel installs a network service, which needs administrator permission once. Supports TCP over IPv4.
 
 ### Improvements
 
