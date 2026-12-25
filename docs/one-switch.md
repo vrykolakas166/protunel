@@ -129,7 +129,13 @@ stay in the vault, so migration never deletes vault entries.
 5. Linux: the card and names. Built (tun-mode.md, "Linux"), for the packages; the
    AppImage keeps the address. Left to do: the package on a real machine, with a VPN,
    sleep, a change of Wi-Fi, Docker and Tailscale.
-6. Update tests from 0.10, 0.13 and 0.14.6 on clean machines. Release 1.0.
+6. Update tests on Windows, done (2026-12-26): released 0.10.0, 0.13.0 and 0.14.6 in
+   Full mode, 0.10.0 and 0.13.0 in Simple mode, each running with its proxy on and
+   replaced by the new installer with the updater's own arguments. Connections,
+   passwords, trusted servers and autostart stay, rules convert (not in Simple
+   mode), `capture_hook.dll` goes, and the person's own proxy setting comes back on
+   exit. Made-up data on a developer's machine, without VPNs, not a clean Windows;
+   the download inside the app and the `.msi` were not part of it. Left: release 1.0.
 
 ## Decisions needed
 
