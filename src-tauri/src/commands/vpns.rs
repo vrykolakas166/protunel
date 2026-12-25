@@ -539,7 +539,7 @@ pub async fn import_vpn(
         crate::router::apply_change(&app, false).await?;
     }
     let rules_added = added_routes.len();
-    if rules_added > 0 && state.router.running_port().is_some() && !crate::access::is_simple(&app) {
+    if rules_added > 0 && crate::access::wants_routed_vpns(&app) {
         // Ready before the first page load, not started by it.
         vpn::connect(&app, &state.vpns, vpn.id);
     }

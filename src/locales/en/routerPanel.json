@@ -2,20 +2,26 @@
   "title": "Proxy router",
   "deletedTunnel": "(deleted tunnel)",
   "status": {
-    "on": "Router on",
-    "off": "Router off",
+    "on": "Router ready",
+    "off": "Router starting…",
+    "failed": "Router not running",
     "onHint": "Apps pointed at this address follow the rules below",
-    "offHint": "Turn on to route apps by destination"
+    "offHint": "It runs whenever protunel does",
+    "failedHint": "Free the port or pick another one in Settings, then retry"
   },
   "stats": "↑ {{up}} ↓ {{down}} · {{count}} open",
   "description": "One local SOCKS5 port that picks a tunnel per destination. Rules are evaluated top to bottom and the first enabled match wins; anything unmatched takes the default action. Point tools at it with <code>--socks5-hostname</code> so the hostname reaches the rules.",
-  "runRouter": "Run the router",
+  "retry": "Retry",
   "listenPortLabel": "Listen port (127.0.0.1 only)",
   "copyAddressTitle": "Copy address",
   "copy": "copy",
   "copied": "copied",
   "defaultActionLabel": "When nothing matches",
-  "setSystemProxy": "Point the Windows system proxy here while running",
+  "setSystemProxy": "System proxy",
+  "setSystemProxyHint": "Browsers and other apps that use the Windows proxy setting follow the rules",
+  "connectVpnsOnStart": "Connect the VPNs that rules use when protunel starts",
+  "connectVpnsOnStartHint": "Otherwise a VPN connects when something first needs it, which takes a few seconds.",
+  "connectVpnsWithProxy": "Always done while the system proxy is on.",
   "bypassListLabel": "Bypass list (semicolon-separated; these never reach the router)",
   "pacDescription": "Wired up with a PAC script, because Windows' plain <code>socks=</code> proxy setting means SOCKS4 and this listener speaks SOCKS5.",
   "pacServing": "Serving <code>{{url}}</code>",
@@ -73,7 +79,7 @@
     "chromiumHeading": "Or just Chromium / Chrome — add to the launch command or its .desktop file:",
     "firefoxHeading": "Firefox",
     "firefoxSteps": "Settings → Network Settings → Manual proxy configuration: SOCKS Host <code>127.0.0.1</code>, port <code>{{port}}</code>, SOCKS v5, and tick <code>Proxy DNS when using SOCKS v5</code>.",
-    "failClosed": "Apps pointed at the SOCKS port directly (the lines below) lose the network while the router is off — keep \"Run the router\" on, and enable start-with-system in Settings."
+    "failClosed": "Apps pointed at the SOCKS port directly (the lines below) lose the network while protunel is closed. Turn on start-with-system in Settings to keep it running."
   },
   "tabs": {
     "rules": "Rules",

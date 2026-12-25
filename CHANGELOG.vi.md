@@ -8,6 +8,12 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ## [Unreleased]
 
+### Cải thiện
+
+- Router giờ luôn chạy cùng protunel, không còn công tắc để quên bật. Trên Windows, "Proxy hệ thống" là một công tắc riêng ở đầu bảng Router và trong menu khay. Nếu trước đây bạn tắt router, proxy hệ thống vẫn tắt sau khi cập nhật.
+- VPN mà quy tắc dùng sẽ kết nối khi proxy hệ thống đang bật hoặc khi có ứng dụng cần tới. Tùy chọn mới trong Router › Cài đặt cho phép kết nối chúng ngay khi mở protunel.
+- Khi cổng của router đang bị chiếm, bảng Router báo rõ, có nút Thử lại và giữ nguyên cổng bạn đã chọn.
+
 ## [0.14.6] - 2026-12-21
 
 ### Sửa lỗi

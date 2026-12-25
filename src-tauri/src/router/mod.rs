@@ -62,6 +62,8 @@ pub struct RouterState {
     compile_errors: RwLock<Vec<String>>,
     decisions: Mutex<VecDeque<RoutingDecision>>,
     running: Mutex<Option<RunningRouter>>,
+    /// Why the last start failed, until the next one.
+    start_error: Mutex<Option<String>>,
     dial_locks: DialLocks,
     pub bytes_up: Arc<AtomicU64>,
     pub bytes_down: Arc<AtomicU64>,
@@ -77,6 +79,7 @@ impl RouterState {
             compile_errors: RwLock::new(Vec::new()),
             decisions: Mutex::new(VecDeque::with_capacity(DECISION_LOG_CAPACITY)),
             running: Mutex::new(None),
+            start_error: Mutex::new(None),
             dial_locks: DialLocks::default(),
             bytes_up: Arc::new(AtomicU64::new(0)),
             bytes_down: Arc::new(AtomicU64::new(0)),
@@ -171,6 +174,10 @@ impl RouterState {
         self.running.lock().unwrap().as_ref().map(|r| r.port)
     }
 
+    pub fn start_error(&self) -> Option<String> {
+        self.start_error.lock().unwrap().clone()
+    }
+
     pub fn pac_url(&self) -> Option<String> {
         self.running.lock().unwrap().as_ref().and_then(|r| r.pac_url.clone())
     }
@@ -214,8 +221,21 @@ pub fn emit_status(app: &AppHandle, status: RouterStatus, port: Option<u16>, mes
 }
 
 /// Binds the router port and starts serving. Idempotent-ish: an already-running
-/// router is stopped first so a port or rule change can restart cleanly.
+/// router is stopped first so a port or rule change can restart cleanly. In
+/// Full mode a failure (port in use) is also a status event, and kept for a
+/// page that was not listening yet: no switch would show it. In Simple mode
+/// the switch that asked reports it.
 pub async fn start(app: &AppHandle) -> Result<(), String> {
+    let result = bind_and_serve(app).await;
+    if let (Err(e), false) = (&result, crate::access::is_simple(app)) {
+        let state = app.state::<crate::AppState>();
+        *state.router.start_error.lock().unwrap() = Some(e.clone());
+        emit_status(app, RouterStatus::Error, None, Some(e.clone()));
+    }
+    result
+}
+
+async fn bind_and_serve(app: &AppHandle) -> Result<(), String> {
     stop(app).await;
 
     let state = app.state::<crate::AppState>();
@@ -236,6 +256,7 @@ pub async fn start(app: &AppHandle) -> Result<(), String> {
     // that can name SOCKS5 explicitly. Windows-only: elsewhere the flag can
     // still arrive in a config imported from Windows, and is ignored.
     let mut pac_url = None;
+    let mut proxy_error = None;
     if cfg!(windows) && config.set_system_proxy {
         let script = pac::build_script(config.port, &config.bypass_list, false);
         let result = pac::spawn(script, cancel.clone())
@@ -253,7 +274,7 @@ pub async fn start(app: &AppHandle) -> Result<(), String> {
                 // if a window happens to be listening, which makes a failure
                 // here invisible in exactly the case you need to debug it.
                 eprintln!("[router] system proxy not configured: {e}");
-                emit_status(app, RouterStatus::Running, Some(config.port), Some(e));
+                proxy_error = Some(e);
             }
         }
     }
@@ -270,10 +291,7 @@ pub async fn start(app: &AppHandle) -> Result<(), String> {
     // even though it keeps running the script it last fetched.
     let browser_script = pac::build_script(config.port, &config.bypass_list, true);
     listener::spawn(app.clone(), listener, cancel, Arc::from(pac::http_response(&browser_script)));
-    emit_status(app, RouterStatus::Running, Some(config.port), None);
-    // VPNs take seconds to come up; start the routed ones with the router
-    // rather than on the first request a browser may give up on.
-    crate::access::connect_routed_vpns(app);
+    emit_status(app, RouterStatus::Running, Some(config.port), proxy_error);
     Ok(())
 }
 
@@ -282,6 +300,7 @@ pub async fn stop(app: &AppHandle) {
     let Some(state) = app.try_state::<crate::AppState>() else {
         return;
     };
+    *state.router.start_error.lock().unwrap() = None;
     let was_running = state.router.take_running();
     if let Some(running) = was_running {
         running.cancel.cancel();
@@ -292,19 +311,25 @@ pub async fn stop(app: &AppHandle) {
     emit_status(app, RouterStatus::Stopped, None, None);
 }
 
-/// Applies a rule or config change to a live router. A port change needs a
-/// rebind, everything else can be swapped in place.
+/// Applies a rule or config change. A port change needs a rebind, everything
+/// else can be swapped in place. In Full mode a rule change also tries a router
+/// that could not start again, but its failure is the router's status, not the
+/// rule's: the rule was saved.
 pub async fn apply_change(app: &AppHandle, needs_restart: bool) -> Result<(), String> {
     let state = app.state::<crate::AppState>();
     let config = state.router.config();
     state.router.set_tunnels_allowed(config.tunnels_allowed || !crate::access::is_simple(app));
 
-    if !config.enabled {
+    if !crate::access::router_should_run(app) {
         stop(app).await;
         return Ok(());
     }
     if needs_restart || state.router.running_port() != Some(config.port) {
-        return start(app).await;
+        let started = start(app).await;
+        if needs_restart || crate::access::is_simple(app) {
+            return started;
+        }
+        return Ok(());
     }
     state.router.reload_rules(&state.db)?;
     Ok(())

@@ -35,7 +35,8 @@ export function useRouterEvents(): RouterRuntimeState {
             port: snapshot.port ?? prev.port,
             pacUrl: snapshot.pacUrl,
             compileErrors: snapshot.compileErrors,
-            status: snapshot.running ? "running" : prev.status,
+            status: snapshot.running ? "running" : snapshot.error ? "error" : prev.status,
+            message: snapshot.error ?? prev.message,
           })),
         )
         .catch(() => {});

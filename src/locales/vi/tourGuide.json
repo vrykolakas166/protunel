@@ -71,8 +71,8 @@
       "body": "Ở tab Cài đặt, chọn kết nối đi đâu khi không quy tắc nào khớp, và cổng của router."
     },
     "router-enable": {
-      "title": "Bật router và trỏ ứng dụng vào",
-      "body": "Bật công tắc, rồi sao chép địa chỉ SOCKS5 của router vào ứng dụng hoặc trình duyệt. Tunnel mà quy tắc cần sẽ tự kết nối khi có lưu lượng."
+      "title": "Trỏ ứng dụng vào router",
+      "body": "Router luôn chạy cùng protunel. Sao chép địa chỉ SOCKS5 của router vào ứng dụng hoặc trình duyệt. Tunnel mà quy tắc cần sẽ tự kết nối khi có lưu lượng."
     },
     "router-log": {
       "title": "Xem kết nối đã đi đường nào",
@@ -80,7 +80,7 @@
     },
     "router-proxy": {
       "title": "Dùng proxy hệ thống Windows",
-      "body": "Bật proxy hệ thống để các ứng dụng hỗ trợ đi qua router bằng PAC. Thêm địa chỉ vào danh sách bỏ qua nếu muốn các ứng dụng đó kết nối thẳng."
+      "body": "Bật mục này để trình duyệt và các ứng dụng dùng thiết lập proxy của Windows đi qua router. Địa chỉ trong danh sách bỏ qua bên dưới sẽ kết nối thẳng."
     },
     "router-pac": {
       "title": "Sao chép URL PAC cho trình duyệt",

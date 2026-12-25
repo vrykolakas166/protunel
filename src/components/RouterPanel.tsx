@@ -175,8 +175,12 @@ export function RouterPanel({ tunnels,
 
   const refreshRules = async () => setRules(await listRouterRules());
 
+  // Again on every transition: the tray changes the system proxy too.
   useEffect(() => {
     getRouterConfig().then(setConfig).catch((e) => setError(String(e)));
+  }, [runtime.status, runtime.pacUrl]);
+
+  useEffect(() => {
     refreshRules().catch((e) => setError(String(e)));
   }, []);
 
@@ -192,13 +196,14 @@ export function RouterPanel({ tunnels,
   const saveConfig = async (next: RouterConfig) => {
     setBusy(true);
     setError(null);
-    const previous = config;
     setConfig(next);
     try {
       setConfig(await updateRouterConfig(next));
     } catch (e) {
       setError(String(e));
-      setConfig(previous);
+      // What was saved, not what was there before: a port that is in use stays
+      // chosen, for Retry.
+      await getRouterConfig().then(setConfig).catch(() => {});
     } finally {
       setBusy(false);
     }
@@ -269,7 +274,8 @@ export function RouterPanel({ tunnels,
   if (!config) return null;
 
   const running = runtime.status === "running";
-  const off = !config.enabled;
+  const failed = runtime.status === "error";
+  const systemProxy = isWindows && config.setSystemProxy;
   const actions: { value: RuleAction; label: string }[] = [
     { value: "tunnel", label: t("ruleAction.tunnel") },
     { value: "direct", label: t("ruleAction.direct") },
@@ -324,7 +330,7 @@ export function RouterPanel({ tunnels,
       size="xl"
     >
       <div className="flex flex-col gap-4">
-        {/* Status card: on/off, where to point apps, and live traffic. */}
+        {/* Status card: running or not, where to point apps, live traffic, and the system proxy. */}
         <div
           data-tour="router-enable"
           className={`relative overflow-hidden rounded-xl border bg-surface shadow-sm ${
@@ -335,20 +341,14 @@ export function RouterPanel({ tunnels,
             <div className="pointer-events-none absolute inset-0 bg-linear-to-r from-accent/14 via-accent/4 to-transparent" aria-hidden="true" />
           )}
           <div className="relative flex flex-wrap items-center gap-x-4 gap-y-2 px-3.5 py-3">
-            <div className="flex items-center gap-3">
-              <Switch
-                label={t("runRouter")}
-                checked={config.enabled}
-                disabled={busy}
-                onChange={(on) => saveConfig({ ...config, enabled: on })}
-              />
-              <div>
-                <p className="flex items-center gap-1.5 text-sm font-semibold text-text">
-                  <span className={`h-2 w-2 rounded-full ${running ? "bg-accent" : "bg-slate"}`} />
-                  {running ? t("status.on") : t("status.off")}
-                </p>
-                <p className="text-[11px] text-muted">{running ? t("status.onHint") : t("status.offHint")}</p>
-              </div>
+            <div>
+              <p className="flex items-center gap-1.5 text-sm font-semibold text-text">
+                <span className={`h-2 w-2 rounded-full ${running ? "bg-accent" : failed ? "bg-coral" : "bg-slate"}`} />
+                {running ? t("status.on") : failed ? t("status.failed") : t("status.off")}
+              </p>
+              <p className="text-[11px] text-muted">
+                {running ? t("status.onHint") : failed ? t("status.failedHint") : t("status.offHint")}
+              </p>
             </div>
             <div className="ml-auto flex flex-wrap items-center gap-2">
               {running && runtime.stats && (
@@ -368,11 +368,37 @@ export function RouterPanel({ tunnels,
                 127.0.0.1:{runtime.port ?? config.port}
                 <span className="font-sans text-[11px] text-muted">{copied ? t("copied") : t("copy")}</span>
               </button>
+              {failed && (
+                <button
+                  onClick={() => saveConfig(config)}
+                  disabled={busy}
+                  className="rounded-md bg-accent px-3 py-1 text-xs font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-50"
+                >
+                  {t("retry")}
+                </button>
+              )}
             </div>
           </div>
+          {isWindows && (
+            <div
+              data-tour="router-proxy"
+              className="relative flex items-center gap-3 border-t border-border px-3.5 py-2.5"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-sm text-text">{t("setSystemProxy")}</p>
+                <p className="text-[11px] text-muted">{t("setSystemProxyHint")}</p>
+              </div>
+              <Switch
+                label={t("setSystemProxy")}
+                checked={config.setSystemProxy}
+                disabled={busy}
+                onChange={(on) => saveConfig({ ...config, setSystemProxy: on })}
+              />
+            </div>
+          )}
         </div>
 
-        {error && <p className="text-sm text-coral">{error}</p>}
+        {error && error !== runtime.message && <p className="text-sm text-coral">{error}</p>}
         {runtime.message && <p className="text-xs text-amber">{runtime.message}</p>}
         {runtime.compileErrors.length > 0 && (
           <div className="rounded border border-coral/40 bg-coral/10 p-2 text-[11px] text-coral">
@@ -522,87 +548,87 @@ export function RouterPanel({ tunnels,
             <Group title={t("groups.router")} tour="router-settings">
               <Row
                 title={t("listenPortLabel")}
-                disabled={off}
                 control={
                   <input
                     type="number"
                     className={`${inputBase} w-24`}
                     value={config.port}
-                    disabled={busy || off}
+                    disabled={busy}
                     onChange={(e) => setConfig({ ...config, port: Number(e.target.value) })}
                     onBlur={() => saveConfig(config)}
                   />
                 }
               />
-              <Row title={t("defaultActionLabel")} disabled={off}>
-                <div className={`mt-2 flex flex-wrap items-center gap-1.5 ${off ? "opacity-50" : ""}`}>
+              <Row title={t("defaultActionLabel")}>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   <Segmented
                     label={t("defaultActionLabel")}
                     value={config.defaultAction}
                     options={actions}
-                    disabled={busy || off}
+                    disabled={busy}
                     onChange={(defaultAction) => saveConfig({ ...config, defaultAction })}
                   />
                   {config.defaultAction === "tunnel" &&
                     tunnelSelect(
                       config.defaultTunnelId,
                       (id) => saveConfig({ ...config, defaultTunnelId: id }),
-                      busy || off,
+                      busy,
                     )}
                 </div>
               </Row>
               <Row
                 title={t("resolveForIpRules")}
-                disabled={off}
                 control={
                   <Switch
                     label={t("resolveForIpRules")}
                     checked={config.resolveForIpRules}
-                    disabled={busy || off}
+                    disabled={busy}
                     onChange={(on) => saveConfig({ ...config, resolveForIpRules: on })}
                   />
                 }
               />
-            </Group>
-
-            {isWindows ? (
-              <Group title={t("groups.systemProxy")} tour="router-proxy">
+              {vpns.length > 0 && (
                 <Row
-                  title={t("setSystemProxy")}
-                  description={
-                    <Trans t={t} i18nKey="pacDescription" components={{ code: <code className="font-mono" /> }} />
-                  }
-                  disabled={off}
+                  title={t("connectVpnsOnStart")}
+                  description={systemProxy ? t("connectVpnsWithProxy") : t("connectVpnsOnStartHint")}
                   control={
                     <Switch
-                      label={t("setSystemProxy")}
-                      checked={config.setSystemProxy}
-                      disabled={busy || off}
-                      onChange={(on) => saveConfig({ ...config, setSystemProxy: on })}
+                      label={t("connectVpnsOnStart")}
+                      checked={systemProxy || config.connectVpnsOnStart}
+                      disabled={busy || systemProxy}
+                      onChange={(on) => saveConfig({ ...config, connectVpnsOnStart: on })}
                     />
                   }
                 />
-                {config.setSystemProxy && (
-                  <Row title={t("bypassListLabel")} disabled={off} indent>
-                    <input
-                      className={`${inputClass} mt-2`}
-                      value={config.bypassList}
-                      disabled={busy || off}
-                      onChange={(e) => setConfig({ ...config, bypassList: e.target.value })}
-                      onBlur={() => saveConfig(config)}
-                    />
-                    {runtime.pacUrl && (
-                      <p className="mt-1.5 text-[11px] text-muted">
-                        <Trans
-                          t={t}
-                          i18nKey="pacServing"
-                          values={{ url: runtime.pacUrl }}
-                          components={{ code: <code className="font-mono text-text" /> }}
-                        />
-                      </p>
-                    )}
-                  </Row>
-                )}
+              )}
+            </Group>
+
+            {isWindows ? (
+              <Group title={t("groups.systemProxy")}>
+                <Row
+                  title={t("bypassListLabel")}
+                  description={
+                    <Trans t={t} i18nKey="pacDescription" components={{ code: <code className="font-mono" /> }} />
+                  }
+                >
+                  <input
+                    className={`${inputClass} mt-2`}
+                    value={config.bypassList}
+                    disabled={busy}
+                    onChange={(e) => setConfig({ ...config, bypassList: e.target.value })}
+                    onBlur={() => saveConfig(config)}
+                  />
+                  {runtime.pacUrl && (
+                    <p className="mt-1.5 text-[11px] text-muted">
+                      <Trans
+                        t={t}
+                        i18nKey="pacServing"
+                        values={{ url: runtime.pacUrl }}
+                        components={{ code: <code className="font-mono text-text" /> }}
+                      />
+                    </p>
+                  )}
+                </Row>
               </Group>
             ) : (
               <LinuxProxyHelp port={config.port} />

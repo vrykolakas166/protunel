@@ -123,7 +123,7 @@ pub fn run() {
             let state = app.state::<AppState>();
             access::reconcile_on_launch(app.handle());
             let _ = state.router.reload_rules(&state.db);
-            if state.router.config().enabled {
+            if access::router_should_run(app.handle()) {
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     match router::start(&handle).await {
@@ -134,13 +134,17 @@ pub fn run() {
                             access::connect_manual_vpns(&handle);
                             tray::rebuild_menu(&handle);
                         }
-                        Ok(()) => {}
-                        Err(e) => router::emit_status(
+                        Ok(()) => {
+                            if access::wants_routed_vpns(&handle) { access::connect_routed_vpns(&handle); }
+                        }
+                        Err(e) if access::is_simple(&handle) => router::emit_status(
                             &handle,
                             events::RouterStatus::Error,
                             None,
                             Some(e),
                         ),
+                        // In Full mode `start` reported it.
+                        Err(_) => {}
                     }
                 });
             }

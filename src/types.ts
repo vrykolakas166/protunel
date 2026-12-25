@@ -132,10 +132,16 @@ export interface RouterConfig {
   setSystemProxy: boolean;
   bypassList: string;
   resolveForIpRules: boolean;
+  /** Bring up the VPNs that rules use at launch, without the system proxy. */
+  connectVpnsOnStart: boolean;
+  /** Set by the backend; see `RouterConfig::for_mode`. */
+  alwaysOn: boolean;
 }
 
 export interface RouterSnapshot {
   running: boolean;
+  /** Why the router is not running, when it should be. */
+  error: string | null;
   port: number | null;
   pacUrl: string | null;
   compileErrors: string[];

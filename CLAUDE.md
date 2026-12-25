@@ -269,6 +269,16 @@ connection instead of per application.
   is just a `disable()` call. Cleanup hangs off `RunEvent::Exit` in `lib.rs` —
   that is the only clean-shutdown hook, since tray Exit calls `app.exit(0)`.
 
+In Full mode the listener runs whenever the app does (`access::router_should_run`);
+the only switch is the Windows system proxy. `RouterConfig.enabled` is Simple
+mode's saved state (Full mode mirrors the system proxy into it on Windows).
+`RouterConfig::for_mode` migrates configs from before that and converts on a mode
+switch or import: call `access::fit_router_config` after replacing the config or
+the mode. A start that fails in Full mode is a `router-status` error with the
+reason kept in `RouterSnapshot.error`, the panel offers Retry, and the saved
+config is not touched. Routed VPNs come up at launch or when the proxy is turned
+on (`wants_routed_vpns`), otherwise on demand.
+
 Any rule or config mutation must end in `router::apply_change` (or `start`) so the
 compiled snapshot and the live listener stay in step with the database.
 
@@ -825,10 +835,10 @@ tested): Open terminal; running tunnels (≤10, then "…and N more" which shows
 the window); Recent (≤5 not running, from `settings.tray_recent`, moved to
 the front by `remember_recent` on every Connected); "All tunnels" as one
 submenu per group (sorted, ungrouped last, "name (running/total)"; a group
-over 30 goes alphabetical in "A–F" chunks); Router check item
-(`commands::set_router_enabled`, same path as the panel switch); Disconnect
+over 30 goes alphabetical in "A–F" chunks); System proxy check item, Windows only
+(`commands::set_system_proxy`, same path as the panel switch); Disconnect
 all. A tunnel may appear twice (running and in its group): same id, both work.
-On Linux the on/off items (tunnels, Router, Internal network) are plain
+On Linux the on/off items (tunnels, Internal network) are plain
 items with a "✓ " label (`tray::check_item`), never `CheckMenuItem`: muda
 0.20's ksni snapshot clones a check item's `Rc` platform handle on the
 D-Bus thread while `rebuild_menu` runs on the main thread, which corrupts

@@ -199,7 +199,7 @@ The AppImage updates itself from inside the app. It bundles its own WebKit, whic
 
 ## Proxy router
 
-One SOCKS5 port on `127.0.0.1`. Rules are evaluated top to bottom, and the first enabled match wins.
+One SOCKS5 port on `127.0.0.1`, open whenever protunel runs. Rules are evaluated top to bottom, and the first enabled match wins.
 
 | Kind | Example | Matches |
 | --- | --- | --- |
@@ -210,7 +210,7 @@ One SOCKS5 port on `127.0.0.1`. Rules are evaluated top to bottom, and the first
 
 Each rule may require a destination port and resolves to tunnel, direct (bypass tunnels) or block. Unmatched traffic takes the default action. A rule targeting a down tunnel connects it on demand and holds the request until the session authenticates.
 
-Point apps at the router manually (`curl --socks5-hostname 127.0.0.1:1090 ...`), or tick "Point the Windows system proxy here". In that case the app serves a PAC script and sets only WinINET's `AutoConfigURL`. It restores the setting on stop, and replays the backup on next startup after a crash. PAC is required because Windows' plain `ProxyServer` setting means SOCKS4, which the listener refuses. The script forwards everything (minus the bypass list) with no `DIRECT` fallback, so a stopped router fails closed.
+Point apps at the router manually (`curl --socks5-hostname 127.0.0.1:1090 ...`), or turn on "System proxy" in the Router panel (Windows). In that case the app serves a PAC script and sets only WinINET's `AutoConfigURL`. It restores the setting when that is turned off or the app exits, and replays the backup on next startup after a crash. PAC is required because Windows' plain `ProxyServer` setting means SOCKS4, which the listener refuses. The script forwards everything (minus the bypass list) with no `DIRECT` fallback, so a stopped router fails closed.
 
 The router port also serves a script at `http://127.0.0.1:<port>/protunel.pac`, for browsers configured by hand (mainly on Linux). That copy ends `; DIRECT`: with protunel closed the SOCKS port refuses connections and the browser connects directly, so it behaves as if no proxy were set. Browsers keep a failed proxy marked bad for a while (Firefox: `network.proxy.failover_timeout`, 30 minutes by default), so after starting protunel again, lower that value or restart the browser to reach internal sites right away. While protunel is closed, any local program could bind that port and serve its own PAC; on a machine shared with other users, prefer the manual SOCKS setting.
 

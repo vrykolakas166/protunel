@@ -643,7 +643,12 @@ pub async fn apply_import(
             .replace_router_rules(&rules)
             .map_err(|e| e.to_string())?;
         state.router.store.update(bundle.router_config.clone())?;
-        crate::router::apply_change(&app, true).await?;
+        crate::access::fit_router_config(&app);
+        // A busy port is the router's status to show, not a failed import: the
+        // rest of the file still has to go in.
+        if let Err(e) = crate::router::apply_change(&app, true).await {
+            log::warn!("router after import: {e}");
+        }
     }
 
     if sections.settings {
@@ -669,8 +674,12 @@ pub async fn apply_import(
         sections.ui_mode,
         &crate::settings::normalize_ui_mode(bundle.ui_mode.clone()),
     ) {
+        let was_simple = crate::access::is_simple(&app);
         let settings = state.settings.modify(|settings| settings.ui_mode = Some(mode.clone()))?;
         let _ = app.emit(crate::events::SETTINGS_CHANGED_EVENT, &settings);
+        if was_simple != crate::access::is_simple(&app) {
+            crate::access::mode_changed(&app).await;
+        }
         crate::tray::rebuild_menu(&app);
     }
 

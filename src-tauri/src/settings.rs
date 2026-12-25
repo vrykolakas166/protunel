@@ -170,9 +170,11 @@ impl Default for Settings {
 /// Router configuration. Kept in its own file rather than folded into
 /// [`Settings`] so the settings panel writing back a whole `Settings` object
 /// can't clobber router state edited from the other panel.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RouterConfig {
+    /// Simple mode: whether the router runs. Full mode always runs it, and
+    /// keeps this only for a switch to Simple mode (or an older version).
     pub enabled: bool,
     /// Simple mode's Internal network switch. False keeps the router available
     /// to VPNs but skips tunnel routes and never starts SSH tunnels for them.
@@ -190,6 +192,43 @@ pub struct RouterConfig {
     /// Resolve hostnames locally so IP/CIDR rules can be tested against them.
     /// Off means CIDR rules only ever match literal-IP destinations.
     pub resolve_for_ip_rules: bool,
+    /// Bring up the VPNs that rules use when protunel starts, for people who
+    /// pointed a browser at the port by hand. The system proxy does so anyway.
+    #[serde(default)]
+    pub connect_vpns_on_start: bool,
+    /// This config was made for a router that always runs (Full mode). False
+    /// in files from before that, and in Simple mode; see `for_mode`.
+    #[serde(default)]
+    pub always_on: bool,
+}
+
+impl RouterConfig {
+    /// Fits the config to the mode it is about to be used in.
+    ///
+    /// Before the router always ran, `enabled` was the one switch over both
+    /// the router and the system proxy, and Simple mode still works that way.
+    /// So on the way into Full mode an off router becomes an off system proxy
+    /// (otherwise it would switch itself on), and a running one with no system
+    /// proxy keeps connecting its VPNs at launch.
+    pub fn for_mode(mut self, simple: bool, has_system_proxy: bool) -> Self {
+        if simple {
+            self.always_on = false;
+        } else if !self.always_on {
+            self.always_on = true;
+            if !self.enabled {
+                self.set_system_proxy = false;
+            } else if !(has_system_proxy && self.set_system_proxy) {
+                self.connect_vpns_on_start = true;
+            }
+        }
+        self
+    }
+
+    /// Full mode: whether the VPNs that rules use come up without waiting for
+    /// traffic.
+    pub fn wants_routed_vpns(&self, has_system_proxy: bool) -> bool {
+        self.connect_vpns_on_start || (has_system_proxy && self.set_system_proxy)
+    }
 }
 
 impl Default for RouterConfig {
@@ -200,9 +239,11 @@ impl Default for RouterConfig {
             port: 1090,
             default_action: RuleAction::Direct,
             default_tunnel_id: None,
-            set_system_proxy: true,
+            set_system_proxy: false,
             bypass_list: "<local>".to_string(),
             resolve_for_ip_rules: true,
+            connect_vpns_on_start: false,
+            always_on: true,
         }
     }
 }
@@ -610,5 +651,69 @@ mod ui_mode_tests {
         assert_eq!(normalize_ui_mode(Some("Simple".into())), None);
         assert_eq!(normalize_ui_mode(Some("full".into())).as_deref(), Some("full"));
         assert_eq!(normalize_ui_mode(None), None);
+    }
+}
+
+#[cfg(test)]
+mod router_mode_tests {
+    use super::*;
+
+    /// A router.json written before the router always ran.
+    fn old(enabled: bool, set_system_proxy: bool) -> RouterConfig {
+        serde_json::from_value(serde_json::json!({
+            "enabled": enabled, "tunnelsAllowed": true, "port": 1090,
+            "defaultAction": "direct", "defaultTunnelId": null,
+            "setSystemProxy": set_system_proxy, "bypassList": "<local>", "resolveForIpRules": true
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn full_mode_migration() {
+        // (enabled, proxy, windows) -> (proxy, connect VPNs at start)
+        for ((enabled, proxy, windows), expected) in [
+            // The old default: never used, but the file says "system proxy".
+            ((false, true, true), (false, false)),
+            ((false, false, true), (false, false)),
+            ((true, true, true), (true, false)),
+            ((true, false, true), (false, true)),
+            ((false, true, false), (false, false)),
+            ((true, true, false), (true, true)),
+            ((true, false, false), (false, true)),
+        ] {
+            let c = old(enabled, proxy).for_mode(false, windows);
+            assert_eq!((c.set_system_proxy, c.connect_vpns_on_start), expected, "{enabled} {proxy} {windows}");
+            assert!(c.always_on);
+            assert_eq!(c.enabled, enabled, "kept for Simple mode");
+            assert!(c.wants_routed_vpns(windows) == enabled, "same VPNs at launch as before");
+            assert!(c.clone().for_mode(false, windows) == c, "migrates once");
+        }
+    }
+
+    #[test]
+    fn simple_mode_keeps_its_config() {
+        for (enabled, proxy) in [(false, false), (false, true), (true, true)] {
+            let before = old(enabled, proxy);
+            assert!(before.clone().for_mode(true, true) == before);
+        }
+    }
+
+    #[test]
+    fn leaving_simple_mode_does_not_turn_the_proxy_on() {
+        // Internal network was used, then switched off: the proxy choice stays saved.
+        let simple = old(false, true).for_mode(true, true);
+        assert!(!simple.for_mode(false, true).set_system_proxy);
+        // Full, then Simple with the network on, then Full again.
+        let mut c = RouterConfig::default().for_mode(true, true);
+        c.enabled = true;
+        c.set_system_proxy = true;
+        assert!(c.for_mode(false, true).set_system_proxy);
+    }
+
+    #[test]
+    fn fresh_install_changes_nothing_on_the_machine() {
+        let c = RouterConfig::default();
+        assert!(c.clone().for_mode(false, true) == c);
+        assert!(!c.set_system_proxy && !c.wants_routed_vpns(true));
     }
 }

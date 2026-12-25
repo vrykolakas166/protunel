@@ -20,7 +20,7 @@ const stepDefinitions: (TourStep & { panel?: TourPanel; platform?: "windows" | "
   { id: "forwards", chapter: "tunnels", target: "tunnel-forwards", center: true },
   { id: "bulk", chapter: "tunnels", target: "bulk", keys: ["Ctrl+F"] },
   { id: "footer", chapter: "tunnels", target: "main-footer" },
-  // Configure first, then point the app at it, then read the log.
+  // Rules first, then point the app at it, then read the log.
   { id: "router", chapter: "router", target: "router" },
   { id: "router-rules", chapter: "router", target: "router-rules", panel: "router:rules" },
   { id: "router-settings", chapter: "router", target: "router-settings", panel: "router:settings" },

@@ -16,7 +16,7 @@ const TUNNEL_PREFIX: &str = "tunnel:";
 const ACCESS_ID: &str = "network-access";
 const VPN_PREFIX: &str = "vpn:";
 const TERMINAL_ID: &str = "open-terminal";
-const ROUTER_ID: &str = "router";
+const SYSTEM_PROXY_ID: &str = "system-proxy";
 const DISCONNECT_ALL_ID: &str = "disconnect-all";
 const SHOW_WINDOW_ID: &str = "show-window";
 
@@ -283,9 +283,13 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             menu.append(&PredefinedMenuItem::separator(app)?)?;
         }
 
-        menu.append(
-            &check_item(app, ROUTER_ID, i18n::t(app, Text::Router), state.router.running_port().is_some())?,
-        )?;
+        #[cfg(windows)]
+        menu.append(&check_item(
+            app,
+            SYSTEM_PROXY_ID,
+            i18n::t(app, Text::SystemProxy),
+            state.router.pac_url().is_some(),
+        )?)?;
         menu.append(
             &MenuItemBuilder::with_id(DISCONNECT_ALL_ID, i18n::t(app, Text::DisconnectAll))
                 .enabled(!state.running_ids().is_empty())
@@ -326,14 +330,17 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
         tauri::async_runtime::spawn(async move {
             let _ = commands::open_terminal_window(app, None).await;
         });
-    } else if id == ROUTER_ID {
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move {
-            let on = app.state::<AppState>().router.running_port().is_some();
-            let _ = commands::set_router_enabled(&app, !on).await;
-            // A failure leaves the check mark where it was.
-            rebuild_menu(&app);
-        });
+    } else if id == SYSTEM_PROXY_ID {
+        #[cfg(windows)]
+        {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let on = app.state::<AppState>().router.pac_url().is_some();
+                let _ = commands::set_system_proxy(&app, !on).await;
+                // A failure leaves the check mark where it was.
+                rebuild_menu(&app);
+            });
+        }
     } else if id == DISCONNECT_ALL_ID {
         let state = app.state::<AppState>();
         for id in state.running_ids() {

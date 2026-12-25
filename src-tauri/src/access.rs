@@ -75,9 +75,10 @@ fn routed_tunnels(db: &Db, router: &RouterState) -> Vec<Uuid> {
     ids
 }
 
-/// VPNs that enabled rules route to. Started up front, not only on the first
-/// request: a VPN takes a few seconds to come up, and a browser that sees the
-/// first request fail may stop using the proxy for a while.
+/// VPNs that enabled rules route to (Full mode). Started when the system proxy
+/// is turned on or protunel starts with it, not only on the first request: a
+/// VPN takes a few seconds to come up, and a browser that sees the first
+/// request fail may stop using the proxy for a while.
 pub fn connect_routed_vpns(app: &AppHandle) {
     if is_simple(app) {
         return;
@@ -189,8 +190,42 @@ pub fn connect_manual_vpns(app: &AppHandle) {
     }
 }
 
-/// Repair a split write (VPN row saved before router.json) after a crash.
+/// Whether the router should be listening: always in Full mode, by its
+/// switches in Simple mode.
+pub fn router_should_run(app: &AppHandle) -> bool {
+    !is_simple(app) || app.state::<AppState>().router.config().enabled
+}
+
+/// Whether Full mode brings the routed VPNs up without waiting for traffic.
+pub fn wants_routed_vpns(app: &AppHandle) -> bool {
+    !is_simple(app) && app.state::<AppState>().router.config().wants_routed_vpns(cfg!(windows))
+}
+
+/// Fits the saved router config to the current mode. Call after anything that
+/// changes the mode or replaces the config, before applying it.
+pub fn fit_router_config(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let config = state.router.config();
+    let fitted = config.clone().for_mode(is_simple(app), cfg!(windows));
+    if fitted != config {
+        state.router.store.update_or_log(fitted);
+    }
+}
+
+/// After the UI mode changed: Full mode always runs the router, Simple mode
+/// only when one of its switches is on.
+pub async fn mode_changed(app: &AppHandle) {
+    fit_router_config(app);
+    // Also the system proxy: going to Full mode may have turned it off.
+    if let Err(e) = crate::router::apply_change(app, true).await {
+        log::warn!("router: {e}");
+    }
+}
+
+/// Fits router.json to the mode, then repairs a split write (VPN row saved
+/// before router.json) after a crash.
 pub fn reconcile_on_launch(app: &AppHandle) {
+    fit_router_config(app);
     if !is_simple(app) { return; }
     let state = app.state::<AppState>();
     let config = state.router.config();

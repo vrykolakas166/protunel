@@ -71,8 +71,8 @@
       "body": "On Settings, choose where connections go when no rule matches, and the router’s port."
     },
     "router-enable": {
-      "title": "Start the router and point your app at it",
-      "body": "Flip the switch, then copy the router’s SOCKS5 address into your app or browser. A tunnel a rule needs is connected on demand."
+      "title": "Point your app at the router",
+      "body": "The router runs whenever protunel does. Copy its SOCKS5 address into your app or browser. A tunnel a rule needs is connected on demand."
     },
     "router-log": {
       "title": "Check which route was used",
@@ -80,7 +80,7 @@
     },
     "router-proxy": {
       "title": "Use the Windows system proxy",
-      "body": "Enable the system proxy to send compatible apps through the router via PAC. Add addresses to the bypass list if those apps should connect to them directly."
+      "body": "Turn this on to send browsers and other apps that use the Windows proxy setting through the router. Addresses in the bypass list below connect directly."
     },
     "router-pac": {
       "title": "Copy the browser PAC URL",

@@ -46,6 +46,8 @@ const config = (defaultTunnelId: string | null): RouterConfig => ({
   defaultAction: defaultTunnelId ? "tunnel" : "direct",
   defaultTunnelId,
   setSystemProxy: true,
+  connectVpnsOnStart: false,
+  alwaysOn: false,
   bypassList: "",
   resolveForIpRules: false,
 });

@@ -2,20 +2,26 @@
   "title": "Router proxy",
   "deletedTunnel": "(tunnel đã bị xóa)",
   "status": {
-    "on": "Router đang bật",
-    "off": "Router đang tắt",
+    "on": "Router sẵn sàng",
+    "off": "Router đang khởi động…",
+    "failed": "Router không chạy",
     "onHint": "Ứng dụng trỏ vào địa chỉ này sẽ đi theo các quy tắc bên dưới",
-    "offHint": "Bật để định tuyến ứng dụng theo đích đến"
+    "offHint": "Router luôn chạy cùng protunel",
+    "failedHint": "Giải phóng cổng hoặc chọn cổng khác trong Cài đặt, rồi thử lại"
   },
   "stats": "↑ {{up}} ↓ {{down}} · {{count}} kết nối đang mở",
   "description": "Một cổng SOCKS5 cục bộ duy nhất, chọn tunnel theo từng đích đến. Các quy tắc được xét lần lượt từ trên xuống, quy tắc đang bật đầu tiên khớp sẽ thắng; kết nối không khớp quy tắc nào sẽ dùng hành động mặc định. Trỏ công cụ của bạn tới đây bằng <code>--socks5-hostname</code> để tên máy chủ được đưa vào cho các quy tắc xét.",
-  "runRouter": "Chạy router",
+  "retry": "Thử lại",
   "listenPortLabel": "Cổng lắng nghe (chỉ 127.0.0.1)",
   "copyAddressTitle": "Sao chép địa chỉ",
   "copy": "sao chép",
   "copied": "đã sao chép",
   "defaultActionLabel": "Khi không khớp quy tắc nào",
-  "setSystemProxy": "Trỏ proxy hệ thống Windows vào đây trong khi đang chạy",
+  "setSystemProxy": "Proxy hệ thống",
+  "setSystemProxyHint": "Trình duyệt và các ứng dụng dùng thiết lập proxy của Windows sẽ đi theo quy tắc",
+  "connectVpnsOnStart": "Kết nối các VPN mà quy tắc dùng khi mở protunel",
+  "connectVpnsOnStartHint": "Nếu tắt, VPN chỉ kết nối khi có ứng dụng cần tới, mất vài giây.",
+  "connectVpnsWithProxy": "Luôn được thực hiện khi proxy hệ thống đang bật.",
   "bypassListLabel": "Danh sách bỏ qua (cách nhau bằng dấu chấm phẩy; các mục này không qua router)",
   "pacDescription": "Được nối qua một tệp cấu hình PAC, vì thiết lập proxy <code>socks=</code> thuần của Windows nghĩa là SOCKS4, trong khi cổng này dùng SOCKS5.",
   "pacServing": "Đang phục vụ tại <code>{{url}}</code>",
@@ -73,7 +79,7 @@
     "chromiumHeading": "Hoặc chỉ Chromium / Chrome — thêm vào lệnh chạy hoặc tệp .desktop:",
     "firefoxHeading": "Firefox",
     "firefoxSteps": "Settings → Network Settings → Manual proxy configuration: SOCKS Host <code>127.0.0.1</code>, port <code>{{port}}</code>, SOCKS v5, và tick <code>Proxy DNS when using SOCKS v5</code>.",
-    "failClosed": "Ứng dụng trỏ thẳng vào cổng SOCKS (các dòng bên dưới) sẽ mất mạng khi router tắt — giữ \"Chạy router\" luôn bật và bật khởi động cùng hệ thống trong Cài đặt."
+    "failClosed": "Ứng dụng trỏ thẳng vào cổng SOCKS (các dòng bên dưới) sẽ mất mạng khi đóng protunel. Hãy bật khởi động cùng hệ thống trong Cài đặt để protunel luôn chạy."
   },
   "tabs": {
     "rules": "Quy tắc",

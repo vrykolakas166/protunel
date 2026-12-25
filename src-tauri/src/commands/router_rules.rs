@@ -1,7 +1,9 @@
 //! The proxy router: config, rules and the decision log.
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+#[cfg(windows)]
+use tauri::Manager;
+use tauri::{AppHandle, State};
 use uuid::Uuid;
 
 use crate::router::rules::{self, RouterRule, RouterRuleInput};
@@ -13,6 +15,8 @@ use crate::AppState;
 #[serde(rename_all = "camelCase")]
 pub struct RouterSnapshot {
     pub running: bool,
+    /// Why the router is not running, when it should be.
+    pub error: Option<String>,
     pub port: Option<u16>,
     /// Where the PAC script is served, when the system proxy is being driven.
     pub pac_url: Option<String>,
@@ -29,6 +33,7 @@ pub fn get_router_config(state: State<AppState>) -> RouterConfig {
 pub fn router_snapshot(state: State<AppState>) -> RouterSnapshot {
     RouterSnapshot {
         running: state.router.running_port().is_some(),
+        error: state.router.start_error(),
         port: state.router.running_port(),
         pac_url: state.router.pac_url(),
         compile_errors: state.router.compile_errors(),
@@ -37,48 +42,46 @@ pub fn router_snapshot(state: State<AppState>) -> RouterSnapshot {
 
 /// Saves router config and reconciles the live listener with it. A port, bypass
 /// list, or system-proxy change needs a full restart; a default-action change
-/// does not.
+/// does not. Saving again retries a router that could not start.
 #[tauri::command]
 pub async fn update_router_config(
     app: AppHandle,
     state: State<'_, AppState>,
     config: RouterConfig,
 ) -> Result<RouterConfig, String> {
+    let simple = crate::access::is_simple(&app);
     let previous = state.router.config();
+    let mut config = RouterConfig { always_on: previous.always_on, ..config };
+    if !simple && cfg!(windows) {
+        // What Simple mode's switch would find.
+        config.enabled = config.set_system_proxy;
+    }
     let needs_restart = previous.set_system_proxy != config.set_system_proxy
         || previous.bypass_list != config.bypass_list
-        || previous.port != config.port;
+        || previous.port != config.port
+        || state.router.running_port().is_none();
 
     state.router.store.update(config.clone())?;
 
-    let result = if config.enabled {
-        if state.router.running_port().is_none() {
-            crate::router::start(&app).await
-        } else {
-            crate::router::apply_change(&app, needs_restart).await
+    if let Err(e) = crate::router::apply_change(&app, needs_restart).await {
+        if simple {
+            // Its switch must not read on over a router that isn't listening.
+            state.router.store.update_or_log(RouterConfig { enabled: false, ..config });
         }
-    } else {
-        crate::router::stop(&app).await;
-        Ok(())
-    };
-
-    // A failed start must not leave the stored config claiming the router is on,
-    // or the UI shows a running router that isn't listening.
-    if let Err(e) = result {
-        state.router.store.update_or_log(RouterConfig {
-            enabled: false,
-            ..config
-        });
         return Err(e);
+    }
+    if cfg!(windows) && !simple && config.set_system_proxy && !previous.set_system_proxy {
+        crate::access::connect_routed_vpns(&app);
     }
     Ok(state.router.config())
 }
 
-/// Turns the router on or off as its switch does (tray menu).
-pub async fn set_router_enabled(app: &AppHandle, enabled: bool) -> Result<RouterConfig, String> {
+/// Turns the Windows system proxy on or off as its switch does (tray menu).
+#[cfg(windows)]
+pub async fn set_system_proxy(app: &AppHandle, on: bool) -> Result<RouterConfig, String> {
     let state = app.state::<AppState>();
     let config = RouterConfig {
-        enabled,
+        set_system_proxy: on,
         ..state.router.config()
     };
     update_router_config(app.clone(), state, config).await

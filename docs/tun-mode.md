@@ -1,7 +1,8 @@
 # All apps (TUN) and the always-on router (design)
 
 Status: proposal, 2026-12-25, revised the same day: Windows first, since nearly
-all users are on Windows. Nothing here is built yet.
+all users are on Windows.
+Step 1 (the always-on router, Full mode) is implemented; the rest is not.
 
 ## Problem
 
