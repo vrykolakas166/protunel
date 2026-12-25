@@ -229,7 +229,8 @@ the engine again a few times, but never repeats a permission prompt by itself.
 
 ### Windows
 
-The helper is a service, "protunel network" (`protunel-net-helper`). It is installed once, when
+The helper is a service, "protunel Network Service" (`ProtunelNetwork`,
+`protunel-network-service.exe`), called the helper here. It is installed once, when
 All apps is first turned on, through the normal Windows permission prompt (UAC).
 After that nobody is prompted, and people without administrator rights can use
 the switch.

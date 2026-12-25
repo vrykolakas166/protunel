@@ -54,7 +54,7 @@ async function fetchArchive(name, url, expected) {
 
 function buildHelper() {
   execFileSync("cargo", ["build", "--release", "--locked", "--features", "helper"], { cwd: crate, stdio: "inherit" });
-  copyFileSync(join(crate, "target", "release", "protunel-net-helper.exe"), join(resources, "protunel-net-helper.exe"));
+  copyFileSync(join(crate, "target", "release", "protunel-network-service.exe"), join(resources, "protunel-network-service.exe"));
 }
 
 function findTools() {

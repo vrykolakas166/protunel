@@ -3,7 +3,7 @@
   "bundle": {
     "resources": [
       "resources/capture_hook.dll",
-      "resources/protunel-net-helper.exe",
+      "resources/protunel-network-service.exe",
       "resources/protunel-tun-engine.exe",
       "resources/wintun.dll",
       "resources/tun-licenses.txt"

@@ -4,9 +4,9 @@
 !macro NSIS_HOOK_PREUNINSTALL
   ${If} $UpdateMode <> 1
   ${AndIfNot} ${Silent}
-    ReadRegStr $0 HKLM "SYSTEM\CurrentControlSet\Services\protunel-net-helper" "ImagePath"
+    ReadRegStr $0 HKLM "SYSTEM\CurrentControlSet\Services\ProtunelNetwork" "ImagePath"
     ${If} $0 != ""
-      ExecShellWait "runas" "$INSTDIR\resources\protunel-net-helper.exe" "uninstall" SW_HIDE
+      ExecShellWait "runas" "$INSTDIR\resources\protunel-network-service.exe" "uninstall" SW_HIDE
     ${EndIf}
   ${EndIf}
 !macroend

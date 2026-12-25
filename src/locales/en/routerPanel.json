@@ -27,14 +27,14 @@
     "networks_other": "{{count}} networks",
     "none": "No networks yet. Add an IP CIDR rule that goes to a tunnel or a VPN.",
     "limits": "TCP over IPv4 only, so ping proves nothing. Rules for host names still need the system proxy.",
-    "ask": "All apps needs a small network helper. Windows asks for permission once, now; after that nobody is asked.",
+    "ask": "All apps needs a small network service. Windows asks for permission once, now; after that nobody is asked.",
     "install": "Install",
     "installing": "Waiting for Windows…",
     "update": "Update",
-    "installFailed": "The network helper could not be installed: {{error}}",
+    "installFailed": "The network service could not be installed: {{error}}",
     "problem": {
-      "helperMissing": "The network helper is not installed.",
-      "helperOutdated": "The network helper is from another version of protunel.",
+      "helperMissing": "The network service is not installed.",
+      "helperOutdated": "The network service is from another version of protunel.",
       "busy": "Another protunel on this computer is using All apps.",
       "routerDown": "Waiting for the router: {{message}}",
       "other": "All apps stopped: {{message}}"

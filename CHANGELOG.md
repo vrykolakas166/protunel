@@ -10,7 +10,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ### Highlights
 
-- All apps (Windows): one switch in the Router panel lets every program, such as DBeaver or a terminal, reach the networks in your IP rules through your tunnels and VPNs, with nothing to set up in the program. The first time, Windows asks permission to install a small network helper. TCP only for now.
+- All apps (Windows): one switch in the Router panel lets every program, such as DBeaver or a terminal, reach the networks in your IP rules through your tunnels and VPNs, with nothing to set up in the program. The first time, Windows asks permission to install a small network service. TCP only for now.
 
 ### Improvements
 

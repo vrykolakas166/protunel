@@ -55,14 +55,14 @@ pub fn connect() -> Result<(Client, Replies), Failure> {
         if Instant::now() > deadline {
             return Err(match error.raw_os_error().map(|e| e as u32) {
                 Some(ERROR_PIPE_BUSY) => Failure::Busy,
-                Some(ERROR_FILE_NOT_FOUND) => Failure::Other("the network helper did not start".into()),
+                Some(ERROR_FILE_NOT_FOUND) => Failure::Other("the network service did not start".into()),
                 _ => error.into(),
             });
         }
         std::thread::sleep(Duration::from_millis(100));
     };
     if !service::owns(&service, &pipe)? {
-        return Err(Failure::Other("another program answers in place of the network helper".into()));
+        return Err(Failure::Other("another program answers in place of the network service".into()));
     }
     let client = Client { pipe: pipe.clone() };
     let mut replies = Replies { pipe, lines: Lines::default() };

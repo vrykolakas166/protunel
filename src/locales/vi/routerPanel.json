@@ -27,14 +27,14 @@
     "networks_other": "{{count}} mạng",
     "none": "Chưa có mạng nào. Hãy thêm quy tắc IP CIDR trỏ tới một tunnel hoặc VPN.",
     "limits": "Chỉ hỗ trợ TCP qua IPv4, nên lệnh ping không nói lên điều gì. Quy tắc theo tên máy chủ vẫn cần proxy hệ thống.",
-    "ask": "Tính năng này cần một trình trợ giúp mạng nhỏ. Windows chỉ hỏi quyền một lần, ngay lúc này; sau đó sẽ không hỏi nữa.",
+    "ask": "Tính năng này cần một dịch vụ mạng nhỏ. Windows chỉ hỏi quyền một lần, ngay lúc này; sau đó sẽ không hỏi nữa.",
     "install": "Cài đặt",
     "installing": "Đang chờ Windows…",
     "update": "Cập nhật",
-    "installFailed": "Không cài được trình trợ giúp mạng: {{error}}",
+    "installFailed": "Không cài được dịch vụ mạng: {{error}}",
     "problem": {
-      "helperMissing": "Chưa cài trình trợ giúp mạng.",
-      "helperOutdated": "Trình trợ giúp mạng thuộc phiên bản protunel khác.",
+      "helperMissing": "Chưa cài dịch vụ mạng.",
+      "helperOutdated": "Dịch vụ mạng thuộc phiên bản protunel khác.",
       "busy": "Một protunel khác trên máy này đang dùng tính năng Mọi ứng dụng.",
       "routerDown": "Đang chờ router: {{message}}",
       "other": "Mọi ứng dụng đã dừng: {{message}}"

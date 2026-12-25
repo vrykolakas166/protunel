@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 pub const PROTOCOL: u32 = 1;
 pub const MAX_LINE: usize = 64 * 1024;
 
-pub const SERVICE: &str = "protunel-net-helper";
-pub const CONTROL_PIPE: &str = r"\\.\pipe\protunel-net-helper";
+pub const SERVICE: &str = "ProtunelNetwork";
+pub const CONTROL_PIPE: &str = r"\\.\pipe\ProtunelNetwork";
 pub const CARD: &str = "protunel0";
 pub const CARD_ADDRESS: std::net::Ipv4Addr = std::net::Ipv4Addr::new(198, 18, 0, 1);
 pub const MTU: usize = 1500;

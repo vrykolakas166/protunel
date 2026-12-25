@@ -10,7 +10,7 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ### Nổi bật
 
-- Mọi ứng dụng (Windows): một công tắc trong bảng Router giúp mọi chương trình, như DBeaver hay terminal, truy cập các mạng trong quy tắc IP của bạn qua tunnel và VPN mà không cần cài đặt gì trong chương trình đó. Lần đầu bật, Windows sẽ hỏi quyền để cài một trình trợ giúp mạng nhỏ. Hiện chỉ hỗ trợ TCP.
+- Mọi ứng dụng (Windows): một công tắc trong bảng Router giúp mọi chương trình, như DBeaver hay terminal, truy cập các mạng trong quy tắc IP của bạn qua tunnel và VPN mà không cần cài đặt gì trong chương trình đó. Lần đầu bật, Windows sẽ hỏi quyền để cài một dịch vụ mạng nhỏ. Hiện chỉ hỗ trợ TCP.
 
 ### Cải thiện
 

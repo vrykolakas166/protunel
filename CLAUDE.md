@@ -288,7 +288,7 @@ Windows, Full mode, `RouterConfig.tun`. A Wintun card `protunel0` takes the
 networks of enabled IP rules that go to a tunnel or VPN, plus ready VPNs' own
 networks, and an engine turns that traffic into SOCKS connections to the router.
 Three processes: protunel (user) plans and supervises (`tun/worker.rs`, one
-task); the helper (`protunel-net-helper`, a LocalSystem service in
+task); the helper (`protunel-network-service`, a LocalSystem service in
 `Program Files\protunel\network`) owns the card and its routes; the engine (`hev-socks5-tunnel` with
 `engine/hev-tunnel-windows.c`, user) parses packets.
 

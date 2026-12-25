@@ -13,7 +13,7 @@ description = "All apps (TUN): route planning, and the Windows helper that owns 
 helper = ["dep:sha2", "dep:getrandom"]
 
 [[bin]]
-name = "protunel-net-helper"
+name = "protunel-network-service"
 path = "src/helper/main.rs"
 required-features = ["helper"]
 

@@ -2,9 +2,9 @@
 //! nothing else. It runs as a Windows service with full rights, so it takes no
 //! paths, reads no config, runs no program and never looks inside a packet.
 //!
-//!   protunel-net-helper install     from an elevated prompt, asked for by protunel
-//!   protunel-net-helper uninstall   the same
-//!   protunel-net-helper             what Windows starts
+//!   protunel-network-service install     from an elevated prompt, asked for by protunel
+//!   protunel-network-service uninstall   the same
+//!   protunel-network-service             what Windows starts
 
 #[cfg(windows)]
 mod card;
@@ -27,7 +27,7 @@ fn main() {
         [] => svc::run().map_err(failed),
         ["install"] => install::install(),
         ["uninstall"] => install::uninstall().map_err(failed),
-        _ => Err(failed("usage: protunel-net-helper install|uninstall".into())),
+        _ => Err(failed("usage: protunel-network-service install|uninstall".into())),
     };
     if let Err((code, message)) = result {
         eprintln!("{message}");

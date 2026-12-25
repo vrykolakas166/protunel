@@ -8,7 +8,7 @@ fn main() {
     // those keep working standalone, as CLAUDE.md documents — the real files
     // overwrite these before an actual dev run or bundle.
     let resources_dir = Path::new("resources");
-    for name in ["capture_hook.dll", "protunel-net-helper.exe", "protunel-tun-engine.exe", "wintun.dll", "tun-licenses.txt"] {
+    for name in ["capture_hook.dll", "protunel-network-service.exe", "protunel-tun-engine.exe", "wintun.dll", "tun-licenses.txt"] {
         let file = resources_dir.join(name);
         if !file.exists() {
             fs::create_dir_all(resources_dir).expect("create resources dir");

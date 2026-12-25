@@ -24,7 +24,7 @@ pub fn resource(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
 
 /// False when the person said no.
 pub async fn install(app: &AppHandle) -> Result<bool, String> {
-    let helper = resource(app, "protunel-net-helper.exe")?;
+    let helper = resource(app, "protunel-network-service.exe")?;
     resource(app, "wintun.dll")?;
     tauri::async_runtime::spawn_blocking(move || run_elevated(helper)).await.map_err(|e| e.to_string())?
 }

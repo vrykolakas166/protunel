@@ -18,13 +18,13 @@ use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::Services::*;
 use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramFiles, FOLDERID_System, SHGetKnownFolderPath};
 
-const EXE: &str = "protunel-net-helper.exe";
+const EXE: &str = "protunel-network-service.exe";
 const DLL: &str = "wintun.dll";
 /// Wintun 0.14.1, amd64, from https://www.wintun.net/builds/wintun-0.14.1.zip.
 /// Checked because it is about to be copied from a folder anyone can write to.
 const DLL_SHA256: &str = "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce";
-const TITLE: &str = "protunel network";
-const ABOUT: &str = "Creates the network card behind protunel's All apps switch. Runs only while the switch is on.";
+const TITLE: &str = "protunel Network Service";
+const ABOUT: &str = "Provides the virtual network adapter for the All apps feature in protunel. Runs only while All apps is on.";
 /// Windows' defaults, plus: whoever is logged in may start it and see its state.
 const ACCESS: &str = "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWRPLORC;;;IU)";
 

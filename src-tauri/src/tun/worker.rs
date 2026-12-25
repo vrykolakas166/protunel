@@ -214,7 +214,7 @@ fn texts(routes: &[Net]) -> Vec<String> {
 fn engine_config(pipe: &str, port: u16) -> Result<String, Fault> {
     // It goes into a quoted YAML string.
     if !pipe.chars().all(|c| c.is_ascii_alphanumeric() || r"\.-".contains(c)) {
-        return Err(other("the network helper named a strange pipe"));
+        return Err(other("the network service named a strange pipe"));
     }
     Ok(format!(
         "tunnel:\n  name: '{pipe}'\n  mtu: {MTU}\n  ipv4: {CARD_ADDRESS}\n\
@@ -225,9 +225,9 @@ fn engine_config(pipe: &str, port: u16) -> Result<String, Fault> {
 
 async fn answer(replies: &mut UnboundedReceiver<Result<Reply, String>>) -> Result<Reply, Fault> {
     match tokio::time::timeout(REPLY_TIMEOUT, replies.recv()).await {
-        Err(_) => Err(other("the network helper does not answer")),
-        Ok(None) => Err(other("the network helper stopped")),
-        Ok(Some(Err(e))) => Err(other(format!("the network helper stopped: {e}"))),
+        Err(_) => Err(other("the network service does not answer")),
+        Ok(None) => Err(other("the network service stopped")),
+        Ok(Some(Err(e))) => Err(other(format!("the network service stopped: {e}"))),
         Ok(Some(Ok(reply))) => Ok(reply),
     }
 }
@@ -235,7 +235,7 @@ async fn answer(replies: &mut UnboundedReceiver<Result<Reply, String>>) -> Resul
 fn unexpected(reply: Reply) -> Fault {
     match reply {
         Reply::Error { message } | Reply::Down { message } => other(message),
-        _ => other("the network helper gave a strange answer"),
+        _ => other("the network service gave a strange answer"),
     }
 }
 
@@ -244,7 +244,7 @@ impl Session {
     fn check(&mut self) -> Result<(), Fault> {
         match self.replies.try_recv() {
             Ok(Ok(reply)) => return Err(unexpected(reply)),
-            Ok(Err(e)) => return Err(other(format!("the network helper stopped: {e}"))),
+            Ok(Err(e)) => return Err(other(format!("the network service stopped: {e}"))),
             Err(_) => {}
         }
         match self.engine.try_wait() {
