@@ -14,7 +14,6 @@ mod app_update;
 mod dev_tools;
 mod router_rules;
 mod app_settings;
-mod process_capture;
 mod files;
 mod vpns;
 
@@ -26,7 +25,6 @@ pub use app_update::*;
 pub use dev_tools::*;
 pub use router_rules::*;
 pub use app_settings::*;
-pub use process_capture::*;
 pub use files::*;
 pub use vpns::*;
 

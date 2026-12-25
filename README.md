@@ -16,7 +16,7 @@
 
 protunel manages SSH tunnels for Windows and Linux (x86_64). Add a host, switch it on, and reach internal sites through it: the proxy router picks a tunnel per connection, and a tunnel can also expose its own local `socks5://127.0.0.1:<port>` proxy (tick "Enable local SOCKS5 proxy") for apps pointed straight at it. No PuTTY or plink. The same hosts open in a tabbed, split-pane SSH terminal with broadcast typing.
 
-Contents: [Download](#download) | [Features](#features) | [Installation](#installation) | [Linux notes](#linux-notes) | [Proxy router](#proxy-router) | [Process capture](#process-capture) | [SSH terminal](#ssh-terminal) | [Export and import](#export-and-import) | [License](#license)
+Contents: [Download](#download) | [Features](#features) | [Installation](#installation) | [Linux notes](#linux-notes) | [Proxy router](#proxy-router) | [SSH terminal](#ssh-terminal) | [Export and import](#export-and-import) | [License](#license)
 
 ## Download
 
@@ -44,7 +44,7 @@ Get the latest build from the [Releases page](https://github.com/vrykolakas166/p
 ### Proxy router
 
 - One local SOCKS5 port. Ordered rules pick a tunnel per destination instead of per app.
-- Process capture: launch any `.exe` with a hook DLL that forces its outbound TCP through the router, with no system proxy change.
+- All apps (Windows): a virtual network card sends the networks in your IP rules through the router for every program, with no setup in the program.
 
 ### Terminal
 
@@ -195,7 +195,7 @@ The AppImage updates itself from inside the app. It bundles its own WebKit, whic
 - Browsers: point them at `http://127.0.0.1:1090/protunel.pac` (the router port, which answers this one URL itself). While protunel runs they follow the router rules; once it is closed they connect directly, so nothing needs switching back. Firefox takes it under Network Settings, Chromium-based browsers via `--proxy-pac-url`. They do not accept a `file://` PAC.
 - Hyprland: ignores XDG autostart. Settings shows the `exec-once` line when start-at-login is on. On the NVIDIA driver the app disables WebKit's DMA-BUF renderer itself, which otherwise draws a blank window.
 - Laggy window on Wayland: if the log shows `Disabled hardware acceleration because GTK failed to initialize GL: No available configurations for the given pixel format`, GTK3 found no usable EGL config, so WebKit draws everything on the CPU. Running through XWayland restores acceleration. Use `exec-once = env GDK_BACKEND=x11 protunel` in `hyprland.conf`, or copy protunel's `.desktop` file to `~/.local/share/applications/` and set `Exec=env GDK_BACKEND=x11 protunel`.
-- Process capture and the automatic system-proxy toggle are Windows-only.
+- All apps and the automatic system-proxy toggle are Windows-only.
 
 ## Proxy router
 
@@ -222,11 +222,13 @@ Hostnames are still sent unresolved to the SSH server. The name goes down the tu
 
 The router is the one place that resolves locally. IP and CIDR rules need an address, so with the "Resolve hostnames locally so IP/CIDR rules can match" setting on (default), the router does one lookup per connection, only when it reaches such a rule, and only to match it. The connection itself still carries the name. With the setting off, CIDR rules never match hostnames. That lookup goes to your local DNS, so it can reveal the name there.
 
-## Process capture
+### All apps (Windows)
 
-Windows only. For apps that ignore proxy settings. Capture launches the target with a hook DLL injected before its first instruction. The hook redirects `connect`, `WSAConnect`, `ConnectEx` and `getaddrinfo` to the router's SOCKS5 port, with hostnames preserved.
+For programs that do not use the Windows proxy, such as DBeaver or a terminal. Turning it on creates a network card, `protunel0`, and routes the networks of your IP CIDR rules that lead to a tunnel or VPN into it. The router then applies the rules as usual. Other traffic is not touched, and the card and its routes go away when the switch is turned off or protunel closes.
 
-Capture fails closed: if the hook is not installed before the main thread runs, the process is killed rather than resumed unhooked. Captures survive an unclean shutdown and are re-adopted on restart (PID reuse is guarded by an exe-path check).
+The first time, it installs a Windows service, "protunel Network Service", which needs administrator permission once. The service runs only while All apps is on.
+
+Limits: TCP over IPv4 only (no UDP or ping), and host name rules do not apply, so keep "System proxy" on as well if you use them. Networks this computer is already attached to are skipped.
 
 ## SSH terminal
 

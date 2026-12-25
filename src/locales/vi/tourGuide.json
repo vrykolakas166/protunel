@@ -3,7 +3,6 @@
     "basics": "Cơ bản",
     "tunnels": "Tunnel",
     "router": "Router",
-    "capture": "Ứng dụng qua router",
     "terminal": "Terminal",
     "settings": "Cài đặt và sao lưu",
     "sessions": "Máy chủ và phiên",
@@ -86,13 +85,9 @@
       "title": "Sao chép URL PAC cho trình duyệt",
       "body": "Mở phần hướng dẫn proxy cho Linux rồi sao chép URL PAC vào cài đặt proxy tự động của trình duyệt. Phần này cũng chỉ cách đặt SOCKS5 cho từng ứng dụng."
     },
-    "capture-launch": {
-      "title": "Chạy ứng dụng qua router",
-      "body": "Mở Ứng dụng, chọn tệp chạy và thêm tham số nếu cần. Chạy từ biểu mẫu này để lưu lượng của nó đi qua router."
-    },
-    "capture-monitor": {
-      "title": "Theo dõi ứng dụng và lưu lượng",
-      "body": "Dùng danh sách đang chạy để tìm hoặc dừng tiến trình. Xem nhật ký bên dưới để biết router đã gửi từng kết nối đi đâu."
+    "router-all-apps": {
+      "title": "Hỗ trợ cả ứng dụng không dùng proxy",
+      "body": "Bật Tất cả ứng dụng cho DBeaver, terminal và các ứng dụng không dùng proxy của Windows. Chúng truy cập được các mạng trong quy tắc IP CIDR mà không cần cấu hình gì."
     },
     "terminal": {
       "title": "Mở terminal SSH",

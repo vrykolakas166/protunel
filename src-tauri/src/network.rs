@@ -1,7 +1,7 @@
 //! Enumerates the machine's active, non-loopback IPv4 addresses, for display
 //! in the UI. Uses the OS interface APIs directly rather than pulling in a
 //! crate: `GetAdaptersAddresses` on Windows (`windows-sys` with this feature
-//! set is already linked for `capture/pid_lookup.rs`), `getifaddrs` elsewhere.
+//! set is already linked), `getifaddrs` elsewhere.
 
 #[tauri::command]
 pub fn list_local_ips() -> Result<Vec<String>, String> {

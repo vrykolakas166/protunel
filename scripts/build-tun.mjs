@@ -2,8 +2,8 @@
 // Builds what All apps (docs/tun-mode.md) needs next to protunel on Windows and
 // puts it in src-tauri/resources: the network helper, the engine
 // (hev-socks5-tunnel with one file replaced), wintun.dll as its
-// authors publish it, and their licences. Runs before `vite` like
-// build-hook-dll.mjs.
+// authors publish it, and their licences. Runs before `vite`, not from
+// src-tauri/build.rs: a nested `cargo build` there would wait on the outer one.
 //
 // The engine needs Visual Studio's C++ tools, Git, and clang, llvm-ar and make.
 // Set LLVM_BIN when they are not on PATH. A dev run goes on without the engine;

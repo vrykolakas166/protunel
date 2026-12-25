@@ -1,7 +1,5 @@
 import { invoke, type Channel } from "@tauri-apps/api/core";
 import type {
-  CaptureConnection,
-  CapturedProcess,
   ImportPreview,
   ImportResult,
   ImportSections,
@@ -20,9 +18,7 @@ import type {
   WhatsNew,
   DebugTunnelFailure,
   KnownHostEntry,
-  LaunchCaptureInput,
   PlatformStatus,
-  RecentCapture,
   PortForward,
   PortForwardInput,
   RouterConfig,
@@ -174,23 +170,10 @@ export const applyImport = (path: string, passphrase: string | undefined, sectio
     sections,
   });
 
-export const pickCaptureTarget = () => invoke<string | null>("pick_capture_target");
-
-export const launchCapture = (input: LaunchCaptureInput) =>
-  invoke<CapturedProcess>("launch_capture", { input });
-
-export const stopCapture = (id: string) => invoke<void>("stop_capture", { id });
-
 export const listLocalIps = () => invoke<string[]>("list_local_ips");
 
 export const platformStatus = () => invoke<PlatformStatus>("platform_status");
 
-export const listActiveCaptures = () => invoke<CapturedProcess[]>("list_active_captures");
-
-export const listRecentCaptures = () => invoke<RecentCapture[]>("list_recent_captures");
-
-export const listCaptureConnections = () =>
-  invoke<CaptureConnection[]>("list_capture_connections");
 
 /** `hideMain`: Ctrl+T in the main window swaps the windows instead of stacking them. */
 export const openTerminalWindow = (hideMain = false) => invoke<void>("open_terminal_window", { hideMain });

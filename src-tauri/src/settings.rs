@@ -399,30 +399,6 @@ impl JsonStore<Settings> {
     }
 }
 
-/// One entry in the recent-captures MRU list — enough to relaunch the same
-/// target without re-browsing for it.
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RecentCapture {
-    pub exe_path: String,
-    pub args: Vec<String>,
-    pub label: Option<String>,
-    pub last_launched_at: u64,
-}
-
-/// Automatic MRU list of launched capture targets, capped at
-/// [`crate::capture::MAX_RECENT_CAPTURES`]. Separate file from
-/// [`RouterConfig`]/[`Settings`] for the same reason those are split — an
-/// independent writer shouldn't be able to clobber another panel's state.
-#[derive(Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct CaptureConfig {
-    #[serde(default)]
-    pub recent: Vec<RecentCapture>,
-}
-
-pub type CaptureStore = JsonStore<CaptureConfig>;
-
 /// What the terminal window learns from use, in `terminal_memory.json`: the
 /// commands typed per host and the saved workspaces. Local only — commands can
 /// hold secrets, so this file is never part of a config export. The terminal

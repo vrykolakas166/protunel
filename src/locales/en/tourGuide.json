@@ -3,7 +3,6 @@
     "basics": "Basics",
     "tunnels": "Tunnels",
     "router": "Router",
-    "capture": "Apps through the router",
     "terminal": "Terminal",
     "settings": "Settings & backup",
     "sessions": "Hosts & sessions",
@@ -86,13 +85,9 @@
       "title": "Copy the browser PAC URL",
       "body": "Expand the Linux proxy instructions and copy the PAC URL into your browser’s automatic proxy settings. The instructions also show how to set up SOCKS5 for individual apps."
     },
-    "capture-launch": {
-      "title": "Launch an app through the router",
-      "body": "Open Capture, select an executable, and add arguments if needed. Launch it from this form to send its traffic through the router."
-    },
-    "capture-monitor": {
-      "title": "Check apps and their traffic",
-      "body": "Use the active list to find or stop a process. Check the log below it to see where the router sent each connection."
+    "router-all-apps": {
+      "title": "Include apps that ignore the proxy",
+      "body": "Turn on All apps for DBeaver, terminals and other apps that do not use the Windows proxy. They reach the networks in your IP CIDR rules with no setup in the app."
     },
     "terminal": {
       "title": "Open the SSH terminal",

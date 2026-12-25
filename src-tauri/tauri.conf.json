@@ -4,9 +4,9 @@
   "version": "0.14.6",
   "identifier": "com.admin.protunel",
   "build": {
-    "beforeDevCommand": "node scripts/build-hook-dll.mjs dev && node scripts/build-tun.mjs dev && bun run dev",
+    "beforeDevCommand": "node scripts/build-tun.mjs dev && bun run dev",
     "devUrl": "http://localhost:5420",
-    "beforeBuildCommand": "node scripts/build-hook-dll.mjs && node scripts/build-tun.mjs && bun run build",
+    "beforeBuildCommand": "node scripts/build-tun.mjs && bun run build",
     "frontendDist": "../dist"
   },
   "app": {

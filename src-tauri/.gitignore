@@ -6,5 +6,5 @@
 # will have schema files for capabilities auto-completion
 /gen/schemas
 
-# Built by scripts/build-hook-dll.mjs, copied from capture-hook's own /target
+# Staged by scripts/build-tun.mjs
 /resources/

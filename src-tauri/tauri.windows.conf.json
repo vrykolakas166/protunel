@@ -2,7 +2,6 @@
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
     "resources": [
-      "resources/capture_hook.dll",
       "resources/protunel-network-service.exe",
       "resources/protunel-tun-engine.exe",
       "resources/wintun.dll",

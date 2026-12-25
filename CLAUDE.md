@@ -6,10 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Package manager is **Bun**. Targets Windows (MSVC toolchain) and Linux x86_64
 (WebKitGTK 4.1 + ayatana-appindicator dev packages; see `release.yml`).
-Windows-only features — process capture (`capture/`) and the system proxy
+Windows-only features — All apps (`tun/`) and the system proxy
 (`router/system_proxy.rs`) — keep platform-neutral signatures with non-Windows
-stubs (`capture/unsupported.rs`), and the UI hides them via `src/platform.ts`.
-The hook DLL resource is declared only in `tauri.windows.conf.json`.
+stubs, and the UI hides them via `src/platform.ts`. The files All apps needs are
+declared as resources only in `tauri.windows.conf.json`.
 On Linux, `platform.rs` (`platform_status`) reports desktop, Secret Service and
 agent reachability, distro install command, and whether self-update applies
 (AppImage only); the frontend reads it once via `getPlatformStatus()` and drives
@@ -170,7 +170,7 @@ A command touches four places and all four must agree:
 
 1. Rust command definition: most live in `src-tauri/src/commands/<subject>.rs`
    (tunnels, connection, host_keys, terminal_window, router_rules,
-   app_settings, app_update, process_capture, dev_tools, files, vpns;
+   app_settings, app_update, dev_tools, files, vpns;
    re-exported by `commands/mod.rs`). `config_io`, `winscp`, `network`,
    `platform`, and `window_anim` also register commands directly from their
    modules. A `#[tauri::command]` fn that can fail returns
@@ -739,7 +739,7 @@ VPN/direct/block rules still work. VPNs have separate saved on/off switches and
 reconnect at launch. The tunnel list is read-only and filtered
 by `simpleMode.ts` `routedTunnels`; errors are classified (`classifyError`) into
 "ask your administrator" wording, raw text only in the tooltip, and the top message bar
-stays quiet. Hidden: terminal, router panel, capture, add/edit, tour, known
+stays quiet. Hidden: terminal, router panel, add/edit, tour, known
 hosts, the Tunnels/Terminal settings pages. The tray shows an "Internal network"
 check item and one per VPN instead of per-tunnel ones (`update_settings` rebuilds it).
 An administrator hands out a config exported with "Open in Simple mode" (`ConfigBundle::ui_mode`,
@@ -910,8 +910,8 @@ the feature stops applying.
   (the app's language, not the OS locale) — never a bare `toLocale*String()`.
 - Vietnamese wording follows one glossary: máy chủ, khóa máy chủ, máy chủ đã
   tin cậy, quy tắc, lưu lượng, nhập/xuất cấu hình, tệp, chủ đề, sao chép, ứng
-  dụng; capture is "Ứng dụng" on its button and "Ứng dụng qua router" as a
-  title; in the terminal pane = khung, broadcast = gõ đồng thời. Kept in
+  dụng; All apps = Tất cả ứng dụng; in the terminal pane = khung,
+  broadcast = gõ đồng thời. Kept in
   English: tunnel, SSH, SOCKS5, port forward, passphrase, regex, wildcard,
   tab, workspace, and UI names of other programs (Firefox's settings).
 - SSH errors the user can act on (`simpleMode.ts` `plainSshError`: auth,
@@ -925,7 +925,7 @@ the feature stops applying.
   in `MessageBar`.
 - `src/App.tsx` owns tunnel list, settings, and dialog state; child components are
   presentational and call back up. The big panels that replace each other
-  (add/edit form, Router, Capture, theme drawer, Settings + page) are one
+  (add/edit form, Router, theme drawer, Settings + page) are one
   `panel` state — the tour opens exactly one; confirmations and prompts stack
   on top as their own state. Search lives in `useTunnelSearch`, restart-to-update
   in `useRestartToUpdate`.
@@ -983,7 +983,7 @@ only from Rust (notification, autostart) need no entry; anything invoked from TS
 ## Stack and source layout
 
 Tauri v2 · React 19 · TypeScript · Tailwind CSS v4 · xterm.js · `russh` · `fast-socks5` ·
-`rusqlite` · `regex` + `ipnet` · `minhook`. Development needs [Bun](https://bun.sh) and,
+`rusqlite` · `regex` + `ipnet`. Development needs [Bun](https://bun.sh) and,
 on Windows, the [Rust MSVC toolchain](https://www.rust-lang.org/tools/install).
 
 ```
@@ -997,7 +997,7 @@ src-tauri/src/
   ssh/               per-tunnel supervisor, SOCKS5 + local forwards, TOFU,
                      terminal PTY channels, SFTP (file panel)
   router/            rule matcher, listener, Windows system proxy, PAC
-  capture/           process launch + hook-DLL injection
+  tun/               All apps: supervises the network service and engine
   db.rs              SQLite: tunnels, forwards, router rules
   secrets.rs         OS credential vault (keyring)
   settings.rs        JSON-backed settings and router config

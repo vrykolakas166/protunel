@@ -2,8 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
 import { AddTunnelForm } from "./components/AddTunnelForm";
-import { CapturePanel } from "./components/CapturePanel";
-import { isWindows } from "./platform";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { PromptDialog } from "./components/PromptDialog";
 import { groupNames, groupOf } from "./groups";
@@ -81,13 +79,12 @@ interface Message {
 }
 
 /**
- * The panels that replace each other: the add/edit form, Router, Capture,
+ * The panels that replace each other: the add/edit form, Router,
  * the theme drawer and Settings. Confirmations and prompts stack on top.
  */
 type Panel =
   | { kind: "form"; form: FormState }
   | { kind: "router"; tab?: RouterTab }
-  | { kind: "capture" }
   | { kind: "preferences" }
   | { kind: "settings"; page: SettingsPage };
 
@@ -260,7 +257,7 @@ function App() {
     else if (target === "add") setPanel({ kind: "form", form: { mode: "add" } });
     else if (target.startsWith("settings:")) setPanel({ kind: "settings", page: target.slice(9) as SettingsPage });
     else if (target.startsWith("router:")) setPanel({ kind: "router", tab: target.slice(7) as RouterTab });
-    else setPanel({ kind: target as "capture" | "preferences" });
+    else setPanel({ kind: "preferences" });
   }, []);
 
   // Ctrl+T (Full mode): open the terminal and hide this window. Plain
@@ -497,16 +494,6 @@ function App() {
                 />
                 {t("router")}
               </button>
-              {isWindows && (
-                <button
-                  onClick={() => setPanel({ kind: "capture" })}
-                  data-tour="capture"
-                  title={t("captureTooltip")}
-                  className="rounded px-2 py-1 text-xs font-medium text-muted hover:bg-surface-hover hover:text-text"
-                >
-                  {t("capture")}
-                </button>
-              )}
             </>
           )}
           <button
@@ -724,7 +711,6 @@ function App() {
       {panel?.kind === "router" && (
         <RouterPanel tunnels={tunnels} vpns={vpnState.vpns} runtime={router} tab={panel.tab} onClose={closePanel} />
       )}
-      {panel?.kind === "capture" && <CapturePanel runtime={router} onClose={closePanel} />}
       {panel?.kind === "preferences" && settings && (
         <PreferencesPanel
           settings={settings}

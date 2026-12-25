@@ -10,8 +10,8 @@ spike) is done, and step 3 (All apps on Windows) is written. The rest is not.
 protunel's VPNs and SSH tunnels live inside its own process, so the system has
 no route to the networks behind them. Only programs that speak SOCKS to the
 router port (`127.0.0.1:1090`) get there. A browser can. DBeaver and most other
-programs need per-connection settings, or, on Windows, to be started through
-process capture.
+programs need per-connection settings, or, on Windows before All apps, had to be
+started through process capture.
 
 With an ordinary VPN client those programs simply work. The goal is the same
 here: write the rule once, turn on one switch, and every program reaches the
@@ -208,8 +208,8 @@ network card that would carry them without the TUN: `IP_UNICAST_IF` on Windows
 Both use one new function, `net::connect_direct`. Outside routed networks it is
 an ordinary connect, so nothing changes while the switch is off.
 
-Captured programs on Windows connect to the router over loopback, so they never
-enter the card. Capture stays as it is until All apps has proved itself.
+Process capture (a hook DLL injected into programs started from protunel) was
+removed when All apps arrived.
 
 ## 4. Processes
 

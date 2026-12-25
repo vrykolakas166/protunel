@@ -4,7 +4,7 @@ import { GuidedTour, type TourStep } from "./GuidedTour";
 import type { RouterTab } from "./RouterPanel";
 import type { SettingsPage } from "./SettingsPanel";
 
-export type TourPanel = "add" | `router:${RouterTab}` | "capture" | "preferences" | `settings:${SettingsPage}`;
+export type TourPanel = "add" | `router:${RouterTab}` | "preferences" | `settings:${SettingsPage}`;
 
 // First run: get to a working tunnel fast. Theme, language and startup are
 // one line in "settings", not cards of their own.
@@ -28,8 +28,7 @@ const stepDefinitions: (TourStep & { panel?: TourPanel; platform?: "windows" | "
   { id: "router-log", chapter: "router", target: "router-log", panel: "router:log" },
   { id: "router-proxy", chapter: "router", target: "router-proxy", panel: "router:settings", platform: "windows" },
   { id: "router-pac", chapter: "router", target: "router-pac", panel: "router:settings", platform: "linux" },
-  { id: "capture-launch", chapter: "capture", target: "capture-launch", panel: "capture", platform: "windows" },
-  { id: "capture-monitor", chapter: "capture", target: "capture-active", panel: "capture", platform: "windows" },
+  { id: "router-all-apps", chapter: "router", target: "router-all-apps", panel: "router:rules", platform: "windows" },
   { id: "terminal", chapter: "terminal", target: "terminal", keys: ["Ctrl+T"] },
   { id: "settings", chapter: "settings", target: "settings" },
   { id: "settings-config", chapter: "settings", target: "settings-config", panel: "settings:backup" },

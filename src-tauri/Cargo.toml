@@ -87,9 +87,6 @@ windows-sys = { version = "0.61.2", features = [
   "Win32_Networking_WinSock",
   "Win32_Foundation",
   "Win32_System_Threading",
-  "Win32_System_Diagnostics_Debug",
-  "Win32_System_Memory",
-  "Win32_System_LibraryLoader",
   "Win32_Security",
   "Win32_Security_Authorization",
   "Win32_Storage_FileSystem",
@@ -112,10 +109,4 @@ libc = "0.2"
 # same minor as the tray-icon tauri depends on, or two copies get built.
 tray-icon = { version = "0.25", default-features = false, features = ["ksni"] }
 
-# The injected process-capture hook (src-tauri/capture-hook) is a separate
-# cdylib artifact built and bundled as a resource — see scripts/build-hook-dll.mjs
-# — not linked into this crate. `default-members` keeps `cargo check`/`cargo test`
-# scoped to the app only, as CLAUDE.md documents.
 [workspace]
-members = ["capture-hook"]
-default-members = ["."]
