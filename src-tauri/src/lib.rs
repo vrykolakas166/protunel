@@ -5,6 +5,7 @@ mod db;
 mod events;
 mod i18n;
 mod network;
+mod networks;
 mod platform;
 mod router;
 mod retry;

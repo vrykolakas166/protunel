@@ -4,6 +4,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use uuid::Uuid;
 
+use crate::networks::{Entry, Route};
 use crate::router::rules::{RouterRule, RuleAction, RuleKind};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -168,6 +169,11 @@ const SCHEMA: &str = "
         format INTEGER NOT NULL,
         nonce BLOB NOT NULL,
         ciphertext BLOB NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS networks (
+        network TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        target_id TEXT
     );
 ";
 
@@ -526,6 +532,7 @@ impl Db {
             params![id.to_string()],
         )?;
         conn.execute("DELETE FROM tunnels WHERE id = ?1", params![id.to_string()])?;
+        conn.execute("DELETE FROM networks WHERE target_id = ?1", params![id.to_string()])?;
         Ok(())
     }
 
@@ -843,11 +850,66 @@ impl Db {
         let mut conn = self.conn.lock().unwrap();
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM vpn_connections WHERE id = ?1", params![id.to_string()])?;
+        tx.execute("DELETE FROM networks WHERE target_id = ?1", params![id.to_string()])?;
         tx.execute(
             "UPDATE router_rules SET enabled = 0, target_vpn_id = NULL WHERE target_vpn_id = ?1",
             params![id.to_string()],
         )?;
         tx.commit()
+    }
+
+    /// What each connection leads to, in the order it was added.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn list_networks(&self) -> rusqlite::Result<Vec<Entry>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT network, kind, target_id FROM networks ORDER BY rowid")?;
+        let rows = stmt.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, Option<String>>(2)?))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (network, kind, target) = row?;
+            let target = target.and_then(|id| Uuid::parse_str(&id).ok());
+            let route = match (kind.as_str(), target) {
+                ("tunnel", Some(id)) => Route::Tunnel(id),
+                ("vpn", Some(id)) => Route::Vpn(id),
+                ("direct", _) => Route::Direct,
+                _ => continue,
+            };
+            if let Ok(network) = network.parse() {
+                out.push(Entry { network, route });
+            }
+        }
+        Ok(out)
+    }
+
+    /// Swaps the whole list, or leaves it as it was: a network named twice is an
+    /// error, since only one connection can have it.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn replace_networks(&self, entries: &[Entry]) -> rusqlite::Result<()> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM networks", [])?;
+        for entry in entries {
+            let (kind, target) = match entry.route {
+                Route::Tunnel(id) => ("tunnel", Some(id)),
+                Route::Vpn(id) => ("vpn", Some(id)),
+                Route::Direct => ("direct", None),
+            };
+            tx.execute(
+                "INSERT INTO networks (network, kind, target_id) VALUES (?1, ?2, ?3)",
+                params![entry.network.to_string(), kind, target.map(|id| id.to_string())],
+            )?;
+        }
+        tx.commit()
+    }
+
+    /// A whole, consistent copy, also while the database is in use.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn copy_to(&self, path: &Path) -> rusqlite::Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("VACUUM INTO ?1", params![path.to_string_lossy()])?;
+        Ok(())
     }
 
     /// Clears the tunnel target of every rule pointing at a deleted tunnel and
@@ -883,6 +945,20 @@ mod tests {
             group: None,
             bookmarks: Vec::new(),
         }
+    }
+
+    #[test]
+    fn networks_are_unique_and_go_with_their_connection() {
+        let db = Db::open(Path::new(":memory:")).unwrap();
+        let host = tunnel("bastion");
+        db.insert(&host).unwrap();
+        let entry = |n: &str, route| Entry { network: n.parse().unwrap(), route };
+        let saved = [entry("corp.example", Route::Tunnel(host.id)), entry("10.0.0.0/8", Route::Direct)];
+        db.replace_networks(&saved).unwrap();
+        assert!(db.replace_networks(&[entry("a.example", Route::Direct), entry("*.a.example", Route::Direct)]).is_err());
+        assert_eq!(db.list_networks().unwrap(), saved);
+        db.delete(host.id).unwrap();
+        assert_eq!(db.list_networks().unwrap(), saved[1..]);
     }
 
     fn names(db: &Db) -> Vec<String> {
