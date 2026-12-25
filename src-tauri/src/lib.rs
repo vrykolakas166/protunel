@@ -2,6 +2,7 @@ mod access;
 mod commands;
 mod config_io;
 mod db;
+mod erase;
 mod events;
 mod i18n;
 mod network;
@@ -45,6 +46,10 @@ fn work_around_nvidia_dmabuf() {
 pub fn run() {
     #[cfg(target_os = "linux")]
     work_around_nvidia_dmabuf();
+
+    if erase::at_launch() {
+        return;
+    }
 
     let mut builder = tauri::Builder::default();
 
@@ -251,6 +256,7 @@ pub fn run() {
             commands::terminal_set_unsaved,
             commands::terminal_window_hide,
             commands::quit_app,
+            erase::remove_all_data,
             commands::files_home,
             commands::files_list,
             commands::files_properties,

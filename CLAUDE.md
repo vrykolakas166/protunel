@@ -859,6 +859,13 @@ not TS — that keeps file contents off the IPC boundary and out of
   validates and merges top-level settings patches under the same lock. Router
   config is stored separately.
 
+**Removing it all** (`erase.rs`): `remove_all_data` deletes the vault entries of the
+database and its backups, then leaves a flag and restarts; `erase::at_launch` (first
+thing in `run`, before the database and webview open the folders) renames them away
+and deletes them. The `.exe` uninstaller runs `protunel.exe --clean-up [--passwords]`.
+A new vault entry must be listed by a table `secrets_in` reads; data in a new folder
+must be under one of `at_launch`'s.
+
 ### Host-key TOFU
 
 `SshHandler::check_server_key` consults `KnownHosts`; an unknown key emits

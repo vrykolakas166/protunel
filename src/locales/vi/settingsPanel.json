@@ -153,5 +153,16 @@
   "tipsShowAgain": "Hiện lại các gợi ý",
   "tipsReset": "Các gợi ý sẽ hiện lại khi phù hợp",
   "closeToTray": "Đóng xuống khay hệ thống",
-  "closeToTrayHint": "Đóng cửa sổ thì protunel và các tunnel vẫn chạy dưới khay hệ thống. Tắt: đóng cửa sổ là thoát protunel, đóng mọi tunnel và shell."
+  "closeToTrayHint": "Đóng cửa sổ thì protunel và các tunnel vẫn chạy dưới khay hệ thống. Tắt: đóng cửa sổ là thoát protunel, đóng mọi tunnel và shell.",
+  "removeAll": {
+    "title": "Xóa dữ liệu",
+    "row": "Xóa toàn bộ dữ liệu",
+    "hint": "Tunnel, VPN, mạng, mật khẩu, máy chủ đã tin cậy, plugin và cài đặt trên máy này.",
+    "button": "Xóa…",
+    "busy": "Đang xóa…",
+    "askTitle": "Xóa toàn bộ dữ liệu protunel?",
+    "ask": "Thao tác này xóa mọi tunnel, VPN, mạng, mật khẩu đã lưu, máy chủ đã tin cậy, plugin và cài đặt trên máy này, cùng các bản sao lưu của protunel. Không thể hoàn tác.\n\nMọi kết nối và terminal sẽ đóng, rồi protunel mở lại như mới cài. Các tệp bạn đã xuất vẫn còn; hãy xuất cấu hình trước nếu có thể cần lại.",
+    "confirm": "Xóa tất cả",
+    "failed": "Chưa xóa được dữ liệu; có thể một số mật khẩu đã bị xóa: {{message}}"
+  }
 }

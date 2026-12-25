@@ -107,6 +107,17 @@ Var ChosenPlugins
 !macro NSIS_HOOK_PREUNINSTALL
   !insertmacro REMOVE_OLD_FILES
   ${If} $UpdateMode <> 1
+    ; Closed first (the template asks again and finds nothing running). Then what a
+    ; killed protunel left of its proxy goes, and with "Delete the application
+    ; data" the passwords in the vault, while the database still lists them.
+    !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+    StrCpy $0 ""
+    ${If} $DeleteAppDataCheckboxState = 1
+      StrCpy $0 "--passwords"
+    ${EndIf}
+    ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --clean-up $0'
+  ${EndIf}
+  ${If} $UpdateMode <> 1
   ${AndIfNot} ${Silent}
     ReadRegStr $0 HKLM "SYSTEM\CurrentControlSet\Services\ProtunelNetwork" "ImagePath"
     ${If} $0 != ""

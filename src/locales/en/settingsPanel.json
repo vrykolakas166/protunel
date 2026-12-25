@@ -153,5 +153,16 @@
   "tipsShowAgain": "Show tips again",
   "tipsReset": "Tips will show again when they apply",
   "closeToTray": "Close to tray",
-  "closeToTrayHint": "Closing the window keeps protunel and its tunnels running in the tray. Off: closing the window quits protunel and closes every tunnel and shell."
+  "closeToTrayHint": "Closing the window keeps protunel and its tunnels running in the tray. Off: closing the window quits protunel and closes every tunnel and shell.",
+  "removeAll": {
+    "title": "Remove data",
+    "row": "Remove all data",
+    "hint": "Tunnels, VPNs, networks, passwords, trusted servers, plugins and settings on this computer.",
+    "button": "Remove…",
+    "busy": "Removing…",
+    "askTitle": "Remove all protunel data?",
+    "ask": "This deletes every tunnel, VPN, network, saved password, trusted server, plugin and setting on this computer, and protunel's own backups. It cannot be undone.\n\nAll connections and terminals close, and protunel starts again as if newly installed. Files you exported stay; export first if you may need this configuration again.",
+    "confirm": "Remove everything",
+    "failed": "The data was not removed, though some passwords may be: {{message}}"
+  }
 }

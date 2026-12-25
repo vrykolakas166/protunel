@@ -182,6 +182,7 @@ export function SettingsPanel({
             onBackupFlow={onBackupFlow}
             onImported={onImported}
             onOpenHosts={onOpenHosts}
+            onError={setError}
           />
         );
       case "about":

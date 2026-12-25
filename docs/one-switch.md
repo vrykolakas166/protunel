@@ -64,7 +64,7 @@ launch lists them once, with what each one did, and the backup keeps them.
   uninstaller from removing the folder. MSI, deb, rpm and Arch packages drop files
   of their own that a new version no longer has.
 - `capture.json` and `capture_tracking.json` in the data folder.
-- Uninstalling, even with "delete app data", leaves passwords in the OS vault
+- Uninstalling 0.14.6 and older, even with "delete app data", leaves passwords in the OS vault
   (service `com.admin.protunel`: one entry per tunnel, `vpn-<id>` per VPN).
 - Not the system proxy. Tried on Windows with the released 0.14.6 (2026-12-25):
   uninstalled silently while running with the proxy on, it closed cleanly,
@@ -90,13 +90,15 @@ note on how to undo that setting.
 
 **On uninstall**
 
-- Before anything is deleted, run protunel's own cleanup command: proxy, DNS
-  policy rules, then the service. It works with the app closed.
-- With "delete app data", also delete the vault entries, before the database that
-  lists them. Without it, data stays for a reinstall.
+- Done (`erase.rs`, `installer/hooks.nsh`): the `.exe` uninstaller closes protunel
+  and runs `protunel.exe --clean-up`, which puts back a proxy that a killed protunel
+  left behind. With "delete app data" it also deletes the vault entries, before the
+  database that lists them. The service clears its own DNS rules when removed.
+- Done: Settings › Backup has "Remove all data": the vault entries first, stopping if
+  the vault refuses, then a restart that removes the folders before opening anything.
 - The `.msi` has no such checkbox and runs as LocalSystem, which cannot see the
-  user's vault or proxy setting. The cleanup command must run as the user there.
-- Linux packages must not touch home folders. Settings gets "Remove all data".
+  user's vault or proxy setting, and Linux packages must not touch home folders.
+  There, "Remove all data" before uninstalling is the way.
 
 **Going back**: Settings offers to restore a backup. Passwords are not in it; they
 stay in the vault, so migration never deletes vault entries.
@@ -114,7 +116,7 @@ stay in the vault, so migration never deletes vault entries.
 
 ## Work plan
 
-1. Uninstall and leftover files. Left to do: vault entries and "Remove all data".
+1. Uninstall and leftover files. Done.
 2. Data model, matcher and migration, with old against new comparison tests. Done
    (`networks.rs`). It runs the first time Full mode is in use; an install only ever
    used in Simple mode keeps its rules.

@@ -24,9 +24,12 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 - Process capture has been removed; the new switch replaces it.
 - When protunel's local port is in use, the main window says so and offers Retry, and keeps the port you chose.
 - On Hyprland, the lines protunel gives you to paste follow the config you have: hyprland.lua or hyprland.conf.
+- Settings › Backup has "Remove all data": it deletes every connection, saved password and setting on the computer and starts protunel as if newly installed.
 
 ### Fixes
 
+- Uninstalling the .exe version with "Delete the application data" ticked left saved passwords in Windows' credential store. They are removed now. With the .msi, use "Remove all data" before uninstalling.
+- Uninstalling after protunel had been killed could leave the Windows proxy pointing at it, which cut browsers off.
 - protunel's local port could stay closed with "Address already in use" after switching between Simple and Full mode or importing a configuration.
 
 ## [0.14.6] - 2026-12-21

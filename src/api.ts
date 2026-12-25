@@ -225,6 +225,8 @@ export const terminalSetUnsaved = (unsaved: boolean) => invoke<void>("terminal_s
 export const terminalWindowHide = () => invoke<void>("terminal_window_hide");
 /** Quits protunel (the close button with "close to tray" off, once confirmed). */
 export const quitApp = () => invoke<void>("quit_app");
+/** Restarts protunel as on a new machine; rejects with nothing but passwords touched. */
+export const removeAllData = () => invoke<void>("remove_all_data");
 
 // File panel: SFTP on the pane's tunnel session. Errors that the UI
 // translates are bare codes: "not-connected", "no-such-file",

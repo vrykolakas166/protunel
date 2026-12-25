@@ -24,9 +24,12 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 - Đã bỏ tính năng "Ứng dụng qua router"; công tắc mới thay thế tính năng này.
 - Khi cổng cục bộ của protunel đang bị chiếm, cửa sổ chính báo rõ, có nút Thử lại và giữ nguyên cổng bạn đã chọn.
 - Trên Hyprland, các dòng protunel đưa ra để dán khớp với tệp cấu hình bạn đang dùng: hyprland.lua hoặc hyprland.conf.
+- Cài đặt › Sao lưu có thêm "Xóa toàn bộ dữ liệu": xóa mọi kết nối, mật khẩu đã lưu và cài đặt trên máy, rồi mở lại protunel như mới cài.
 
 ### Sửa lỗi
 
+- Gỡ bản .exe có tích ô xóa dữ liệu ứng dụng vẫn để lại mật khẩu trong kho thông tin đăng nhập của Windows. Giờ các mật khẩu này cũng được xóa. Với bản .msi, hãy dùng "Xóa toàn bộ dữ liệu" trước khi gỡ.
+- Gỡ protunel sau khi app bị tắt đột ngột có thể để proxy của Windows trỏ vào protunel, khiến trình duyệt mất mạng.
 - Cổng cục bộ của protunel có thể bị đóng với lỗi "Address already in use" sau khi chuyển giữa chế độ Đơn giản và Đầy đủ hoặc nhập cấu hình.
 
 ## [0.14.6] - 2026-12-21
