@@ -2,8 +2,8 @@
 
 Status: proposal, 2026-12-25, revised the same day: Windows first, since nearly
 all users are on Windows.
-Step 1 (the always-on router, Full mode) is implemented. The first part of step 2
-(the Windows spike) is done; the rest is not.
+Step 1 (the always-on router, Full mode) is implemented. Step 2 (the Windows
+spike) is done; the rest is not.
 
 ## Problem
 
@@ -54,7 +54,7 @@ release source and a stand-in SOCKS server:
 | Can protunel's own connections avoid the card? | Yes. A socket bound to the LAN card with `SO_BINDTODEVICE` did not enter the TUN, although a TUN route matched. No privilege needed |
 | Can names reach the router, not only addresses? | Yes, with the engine's `mapdns`: a lookup got a placeholder address, and connecting to it reached the SOCKS server as `app.noibo1` |
 
-**On Windows, without a card so far** (2026-12-25, Windows 11, first part of the
+**On Windows, without a card** (2026-12-25, Windows 11, first part of the
 spike in step 2). The engine 2.21.0 was built with clang for MSVC with one file
 replaced, so that packets come from a named pipe instead of Wintun. protunel's
 own userspace stack stood in for the card, and a small server for the router, all
@@ -68,11 +68,28 @@ on loopback:
 | Added round trip | About 65 µs |
 | Is anything left when the other side is killed? | No. The engine exits within 40 ms |
 
-So the patched engine looks good enough, and a Rust rewrite is not needed unless
-the second part says otherwise. **Still untested on Windows**, because it needs
-Administrator and changes routes: Wintun itself, speed through Windows' own
-network stack, an ordinary user opening a pipe made by an elevated process,
-`IP_UNICAST_IF`, and what is left after the helper is killed.
+**On Windows, with a real card** (2026-12-25, second part). An elevated helper
+made `protunel0` with Wintun 0.14.1 and two routes, and copied packets to the
+same engine, which ran as an ordinary user. The SOCKS server was still the
+stand-in, not the router. Tailscale and WSL were running:
+
+| Question | Result |
+|---|---|
+| Does it work through Windows' own network stack? | Yes. The card was up about 0.25 s after the helper was ready, and ordinary programs connected with no settings |
+| Can an ordinary user's engine use a pipe made by an elevated process? | Yes, with an access list that names the logged-in user |
+| Speed at MTU 1500 | One connection 2.5 Gbit/s down and 1.6 up; eight connections 2.9 and 8.0. One run |
+| Does `IP_UNICAST_IF` avoid the card? | Yes. To an address routed into the card, a bound socket left from the Wi-Fi address and reached the real server; an ordinary one went into the card |
+| Is anything left when the engine is killed, or the helper is killed mid-transfer? | No card, address, route or process, checked within 0.3 s. Routes, DNS servers and adapters were the same as before |
+| What does stay? | One inactive device record (`SWD\WINTUN\{guid}`), reused because the card has a fixed GUID. Uninstalling should remove it |
+
+**So the patched engine is the choice; no Rust rewrite.** The helper stays small:
+card, routes and copying packets.
+
+Two details for step 3. Windows gave the card an automatic interface metric of 5,
+ahead of Wi-Fi's 30, so the helper should set a high one, and it should turn IPv6
+off on the card. Still untested on Windows: the real router behind the engine, the
+helper as a service, an account without administrator rights, sleep and wake,
+changing Wi-Fi, a machine that never had Wintun, and antivirus.
 
 Not tested on Linux: the engine against the real router, throughput, `pkexec`
 passing the socket through, a polkit prompt on Hyprland, and other distributions.
@@ -170,7 +187,7 @@ another port. That connection would match the route again and never leave.
 
 So protunel's own direct connections to a routed address are bound to the
 network card that would carry them without the TUN: `IP_UNICAST_IF` on Windows
-(to be tested), `SO_BINDTODEVICE` on Linux (tested). This applies in two places:
+(tested), `SO_BINDTODEVICE` on Linux (tested). This applies in two places:
 
 - `serve_direct` in `router/listener.rs`
 - the plain connection in `ssh/mod.rs` `connect_and_authenticate`. This one is
