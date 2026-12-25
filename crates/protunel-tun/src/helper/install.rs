@@ -23,7 +23,7 @@ const DLL: &str = "wintun.dll";
 /// Wintun 0.14.1, amd64, from https://www.wintun.net/builds/wintun-0.14.1.zip.
 /// Checked because it is about to be copied from a folder anyone can write to.
 const DLL_SHA256: &str = "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce";
-const TITLE: &str = "protunel network helper";
+const TITLE: &str = "protunel network";
 const ABOUT: &str = "Creates the network card behind protunel's All apps switch. Runs only while the switch is on.";
 /// Windows' defaults, plus: whoever is logged in may start it and see its state.
 const ACCESS: &str = "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWRPLORC;;;IU)";
@@ -45,8 +45,10 @@ fn known_folder(id: &windows_sys::core::GUID) -> Result<PathBuf, String> {
     found.ok_or_else(|| format!("finding a system folder: error {e:#x}"))
 }
 
+/// `Program Files\protunel\network`. The `.msi` puts the app itself in the folder
+/// above, so that one is shared.
 fn home() -> Result<PathBuf, String> {
-    Ok(known_folder(&FOLDERID_ProgramFiles)?.join("protunel network helper"))
+    Ok(known_folder(&FOLDERID_ProgramFiles)?.join("protunel").join("network"))
 }
 
 /// Installs, or replaces, the service. The number is a `proto::exit` code.
@@ -189,7 +191,11 @@ pub fn uninstall() -> Result<(), String> {
             _ => {}
         }
     }
-    // Not `remove_dir_all`: only what was put there.
+    // Not `remove_dir_all`: only what was put there. The folder above goes too
+    // unless the app lives in it: a folder that is not empty stays.
     let _ = std::fs::remove_dir(&home);
+    if let Some(shared) = home.parent() {
+        let _ = std::fs::remove_dir(shared);
+    }
     Ok(())
 }

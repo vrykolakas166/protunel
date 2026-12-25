@@ -229,7 +229,7 @@ the engine again a few times, but never repeats a permission prompt by itself.
 
 ### Windows
 
-The helper is a service, "protunel network helper". It is installed once, when
+The helper is a service, "protunel network" (`protunel-net-helper`). It is installed once, when
 All apps is first turned on, through the normal Windows permission prompt (UAC).
 After that nobody is prompted, and people without administrator rights can use
 the switch.
@@ -237,7 +237,8 @@ the switch.
 - **It lives in `Program Files`.** The `.exe` installer puts protunel in the
   user's own `%LOCALAPPDATA%`, which any program of that user can change. A
   service running from there would hand out administrator rights. So the helper
-  and `wintun.dll` are copied to a folder only administrators can write to.
+  and `wintun.dll` are copied to `Program Files\protunel\network`, which only
+  administrators can write to.
 - **It runs only while All apps is on.** protunel starts it, and it stops when
   protunel disconnects. One client at a time, over a named pipe that only the
   person logged in at the machine can open.
