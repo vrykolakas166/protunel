@@ -1,0 +1,116 @@
+# protunel 1.0: one switch
+
+Status: **proposal, awaiting approval** (2026-12-25). Builds on
+[tun-mode.md](tun-mode.md), which holds the trials it relies on.
+
+## Goal
+
+protunel gathered six ways into the same networks: a SOCKS port per tunnel, port
+forwards, the router port, PAC, the system proxy and All apps. People have to
+combine a connection, a rule and the right switch. Version 1.0 leaves three
+things to understand, the same on Windows and Linux:
+
+1. **Connections.** SSH or VPN. Each lists the networks it leads to: IPv4 ranges
+   and domains (a domain includes its subdomains).
+2. **One switch**, "Internal network access". All programs, through the TUN.
+3. **Servers.** Terminal and files, as today.
+
+The router stays as the engine behind the switch. Its panel goes.
+
+## Choosing a connection
+
+- The narrowest match wins: the longer prefix, or the domain with more labels.
+- "Always direct" is one list for the whole app, under the same rule, and wins a tie.
+- The same network on two connections is refused when saving, with a choice.
+- A host name is matched by domain only. It is not resolved to test it against
+  IP ranges, unlike `resolve_for_ip_rules` today, so a rule set that relied on
+  that must show up in the migration's comparison.
+
+## What goes
+
+| Today | 1.0 |
+|---|---|
+| System proxy, PAC, bypass list | Removed on a platform once TUN and DNS are proven there |
+| Router panel, rule order, regex, port conditions, block | Removed; networks belong to connections |
+| SOCKS port per tunnel | Removed; one shared SOCKS5 address in Settings |
+| Port forwards | Kept: the TUN cannot reach a server's own `127.0.0.1` |
+| Simple mode | Unchanged; its research comes later (tun-mode.md, section 7) |
+
+## Migration
+
+| Old rule | Becomes |
+|---|---|
+| CIDR or `*.domain` to a tunnel or VPN | A network of that connection |
+| Direct | An "Always direct" entry |
+| Disabled | Kept in the backup and listed |
+| Regex, port condition, block, other wildcards | Needs a decision |
+| Everything, or a default other than direct | Needs a decision; the TUN takes no default route |
+
+Before switching, both matchers run over sample targets taken from every rule.
+Any target whose route changes, for example because a wide rule stood above a
+narrow one, joins the list that needs a decision. Imports of older exports go
+through the same code. The export format gets a new version.
+
+Proposed: rules that need a decision keep working through 1.x and are removed in 2.0.
+
+## Cleaning up after older versions
+
+**What they leave today** (read from the installer and the code):
+
+- The `.exe` installer copies over an existing install in update mode without
+  removing files. `resources\capture_hook.dll` stays, and later keeps the
+  uninstaller from removing the folder. MSI, deb, rpm and Arch packages drop files
+  of their own that a new version no longer has.
+- `capture.json` and `capture_tracking.json` in the data folder.
+- Uninstalling, even with "delete app data", leaves passwords in the OS vault
+  (service `com.admin.protunel`: one entry per tunnel, `vpn-<id>` per VPN).
+- **To be tested:** uninstalling shuts a running protunel down through the Restart
+  Manager. If that skips `RunEvent::Exit`, `AutoConfigURL` still points at a dead
+  port, and "delete app data" also deletes `system_proxy_backup.json`, the only
+  way back.
+
+**On update** (new installer, so it covers every old version):
+
+- Post-install hook deletes `capture_hook.dll`. A program started through capture may
+  still hold it, so the app tries again at launch.
+- The service, shortcuts and autostart entry stay.
+
+**On first launch of 1.0**, in this order, each step safe to repeat:
+
+1. Restore the system proxy from its backup.
+2. Copy the database (SQLite's own backup, not a file copy), `router.json` and
+   `settings.json` to `backups/<version>-<date>/`. Keep the last two.
+3. Migrate in one transaction. On failure restore the copy and say so.
+4. Only then delete the capture files.
+
+`/protunel.pac` keeps answering through 1.x for browsers set up by hand, with a
+note on how to undo that setting.
+
+**On uninstall**
+
+- Before anything is deleted, run protunel's own cleanup command: proxy, DNS
+  policy rules, then the service. It works with the app closed.
+- With "delete app data", also delete the vault entries, before the database that
+  lists them. Without it, data stays for a reinstall.
+- The `.msi` has no such checkbox and runs as LocalSystem, which cannot see the
+  user's vault or proxy setting. The cleanup command must run as the user there.
+- Linux packages must not touch home folders. Settings gets "Remove all data".
+
+**Going back**: Settings offers to restore a backup. Passwords are not in it; they
+stay in the vault, so migration never deletes vault entries.
+
+## Work plan
+
+1. Uninstall and leftover files. Independent of the rest; can ship as a patch.
+2. Data model, matcher and migration, with old against new comparison tests.
+3. DNS in the Windows service, clearing its own stale policy rules at start.
+4. The new screens. On Linux the switch uses today's means until step 5.
+5. Linux: TUN and DNS on a real machine, then drop the proxy there.
+6. Update tests from 0.10, 0.13 and 0.14.6 on clean machines. Release 1.0.
+
+## Decisions needed
+
+1. Rules that cannot be converted: keep through 1.x (proposed), or drop at 1.0.
+2. Machines that cannot install the service: say so and show the SOCKS5 address
+   (proposed), or keep the system proxy as a fallback.
+3. Ship step 1 as a patch first (proposed, if the test confirms the proxy problem).
