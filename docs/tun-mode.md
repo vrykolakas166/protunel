@@ -100,8 +100,7 @@ ahead of Wi-Fi's 30, so the helper should set a high one, and it should turn IPv
 off on the card. Still untested on Windows: an account without administrator rights, sleep and wake,
 changing Wi-Fi, a machine that never had Wintun, and antivirus.
 
-Not tested on Linux: `pkexec` passing the socket through, a polkit prompt on
-Hyprland, and other distributions. The engine and names were tried later, see
+Not tested on Linux: `pkexec` passing the socket through, and other distributions. The engine and names were tried later, see
 "Names, later".
 
 ## 1. The router always runs
@@ -402,7 +401,7 @@ Not tried: a name that only a VPN's DNS knows, a computer with administrator rul
 mount and user namespaces: a made-up LAN with a name server, an SSH server with an
 internal site behind it, the real protunel (debug build) as an ordinary user, and
 stand-in scripts for the helper. Nothing was built into protunel, and the network of
-the machine itself was never used.
+the machine itself was not used for these.
 
 | Question | Result |
 |---|---|
@@ -425,11 +424,25 @@ What this means for the design:
   a LAN server directly, past systemd-resolved, does not get internal names.
 - An ordinary table instead of an owned one would leave the machine without DNS after
   a crash. If the kernel has no owned tables, leave names off.
-- The forwarder's own questions must skip the rule (a mark, which needs rights), and
-  the rule needs `route_localnet`, or a forwarder on an address that is not loopback.
+- The forwarder's own questions must skip the rule (a mark, which needs rights). It
+  listens on the card's address: one on loopback would need `route_localnet`.
 - The page has to say so when `rp_filter` comes out as 1.
 
-Not tried: a prompt from `pkexec`, NetworkManager changing networks, sleep and wake,
+**Then on the machine's own network** (same day, Wi-Fi, no systemd-resolved, Tailscale
+installed but not logged in): a script started through `pkexec`, for 6 seconds, with a
+documentation range and a made-up domain that lead to an SSH server in a namespace.
+
+- The prompt appeared on Hyprland (with polkit-gnome's agent) and the script got its rights.
+- By name, bare domain and address, from curl and Python: all reached the internal
+  site; 60 requests, 30 at a time, all answered. Internet and other names worked as before.
+- NetworkManager listed the card as "connected (externally)" and left it alone.
+- The forwarder listened on the card's own address, 198.18.0.1, so `route_localnet` is
+  not needed.
+- Afterwards addresses, routes, policy rules, `resolv.conf` and sysctl were the same.
+- The script ended itself unless a file was touched every 2 minutes, with a second
+  process to kill it if it hung. Both were checked in a namespace first.
+
+Not tried: `pkexec` passing a descriptor back, NetworkManager changing networks, sleep and wake,
 Docker or a firewall with rules of its own, name servers over IPv6 or TCP, a browser
 with DNS over HTTPS, other distributions, a real VPN.
 
