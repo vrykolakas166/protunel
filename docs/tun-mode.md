@@ -82,13 +82,22 @@ stand-in, not the router. Tailscale and WSL were running:
 | Is anything left when the engine is killed, or the helper is killed mid-transfer? | No card, address, route or process, checked within 0.3 s. Routes, DNS servers and adapters were the same as before |
 | What does stay? | One inactive device record (`SWD\WINTUN\{guid}`), reused because the card has a fixed GUID. Uninstalling should remove it |
 
+**On Windows, step 3 as built** (2026-12-25, development build, real router,
+service, engine and a VPN; one server behind the VPN):
+
+| Question | Result |
+|---|---|
+| Does a program with no proxy settings get there? | Yes, HTTP 200 in 0.11 to 0.15 s; the same address timed out before. 60 requests, 30 at once, all succeeded |
+| Is other traffic left alone? | Yes. It still left from the Wi-Fi address |
+| What if the engine is killed? | The card went and All apps came back by itself in about 2 s |
+| What if protunel is killed with the card up? | Card and service gone; routes, DNS servers and adapters the same as before |
+
 **So the patched engine is the choice; no Rust rewrite.** The helper stays small:
 card, routes and copying packets.
 
 Two details for step 3. Windows gave the card an automatic interface metric of 5,
 ahead of Wi-Fi's 30, so the helper should set a high one, and it should turn IPv6
-off on the card. Still untested on Windows: the real router behind the engine, the
-helper as a service, an account without administrator rights, sleep and wake,
+off on the card. Still untested on Windows: an account without administrator rights, sleep and wake,
 changing Wi-Fi, a machine that never had Wintun, and antivirus.
 
 Not tested on Linux: the engine against the real router, throughput, `pkexec`
