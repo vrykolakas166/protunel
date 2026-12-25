@@ -23,6 +23,10 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 - Process capture has been removed; the new switch replaces it.
 - When protunel's local port is in use, the main window says so and offers Retry, and keeps the port you chose.
 
+### Fixes
+
+- protunel's local port could stay closed with "Address already in use" after switching between Simple and Full mode or importing a configuration.
+
 ## [0.14.6] - 2026-12-21
 
 ### Fixes

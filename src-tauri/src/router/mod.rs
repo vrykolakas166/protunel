@@ -48,6 +48,8 @@ struct RunningRouter {
     port: u16,
     /// Set only when the system proxy is being driven via a PAC script.
     pac_url: Option<String>,
+    /// The accept loop, which holds the port until it ends.
+    accepting: tokio::task::JoinHandle<()>,
 }
 
 pub struct RouterState {
@@ -62,6 +64,8 @@ pub struct RouterState {
     compile_errors: RwLock<Vec<String>>,
     decisions: Mutex<VecDeque<RoutingDecision>>,
     running: Mutex<Option<RunningRouter>>,
+    /// Held through a start or a stop, so that two of them never race for the port.
+    lifecycle: tokio::sync::Mutex<()>,
     /// Why the last start failed, until the next one.
     start_error: Mutex<Option<String>>,
     dial_locks: DialLocks,
@@ -79,6 +83,7 @@ impl RouterState {
             compile_errors: RwLock::new(Vec::new()),
             decisions: Mutex::new(VecDeque::with_capacity(DECISION_LOG_CAPACITY)),
             running: Mutex::new(None),
+            lifecycle: tokio::sync::Mutex::new(()),
             start_error: Mutex::new(None),
             dial_locks: DialLocks::default(),
             bytes_up: Arc::new(AtomicU64::new(0)),
@@ -237,9 +242,10 @@ pub async fn start(app: &AppHandle) -> Result<(), String> {
 }
 
 async fn bind_and_serve(app: &AppHandle) -> Result<(), String> {
-    stop(app).await;
-
     let state = app.state::<crate::AppState>();
+    let _guard = state.router.lifecycle.lock().await;
+    stop_running(app, &state.router).await;
+
     let config = state.router.config();
     state.router.set_tunnels_allowed(config.tunnels_allowed || !crate::access::is_simple(app));
     state.router.reload_rules(&state.db)?;
@@ -280,18 +286,14 @@ async fn bind_and_serve(app: &AppHandle) -> Result<(), String> {
         }
     }
 
-    state.router.set_running(RunningRouter {
-        cancel: cancel.clone(),
-        port: config.port,
-        pac_url,
-    });
-
     // The router port also answers `GET /protunel.pac`, so browsers can be
     // pointed at one fixed URL. This copy ends in `; DIRECT`: once protunel is
     // closed the SOCKS port refuses connections and the browser goes direct,
     // even though it keeps running the script it last fetched.
     let browser_script = pac::build_script(config.port, &config.bypass_list, true);
-    listener::spawn(app.clone(), listener, cancel, Arc::from(pac::http_response(&browser_script)));
+    let response = Arc::from(pac::http_response(&browser_script));
+    let accepting = listener::spawn(app.clone(), listener, cancel.clone(), response);
+    state.router.set_running(RunningRouter { cancel, port: config.port, pac_url, accepting });
     emit_status(app, RouterStatus::Running, Some(config.port), proxy_error);
     Ok(())
 }
@@ -301,10 +303,18 @@ pub async fn stop(app: &AppHandle) {
     let Some(state) = app.try_state::<crate::AppState>() else {
         return;
     };
-    *state.router.start_error.lock().unwrap() = None;
-    let was_running = state.router.take_running();
+    let _guard = state.router.lifecycle.lock().await;
+    stop_running(app, &state.router).await;
+}
+
+async fn stop_running(app: &AppHandle, router: &RouterState) {
+    *router.start_error.lock().unwrap() = None;
+    let was_running = router.take_running();
     if let Some(running) = was_running {
         running.cancel.cancel();
+        // Only then is the port free: a start right after this would find it
+        // still in use.
+        let _ = running.accepting.await;
     }
     // Restore unconditionally: if a previous run crashed before restoring, this
     // is the path that cleans it up.

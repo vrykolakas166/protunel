@@ -392,6 +392,24 @@ async fn start_router(case: &Case, routes: &[(&str, Uuid)]) -> u16 {
 
 #[tokio::test]
 #[ignore = "needs docker/it (PROTUNEL_IT=1)"]
+async fn it_router_restarts_on_its_own_port() {
+    run(async |case| {
+        let port = start_router(case, &[]).await;
+        for _ in 0..50 {
+            router::start(case.app).await.unwrap();
+        }
+        // Two at once, as when a mode switch meets a saved setting.
+        let (a, b) = tokio::join!(router::start(case.app), router::start(case.app));
+        a.unwrap();
+        b.unwrap();
+        assert_eq!(case.state().router.running_port(), Some(port));
+        TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "needs docker/it (PROTUNEL_IT=1)"]
 async fn it_router_hostname_rule_selects_tunnel() {
     run(async |case| {
         let good = case.tunnel("127.0.0.1", 2201);

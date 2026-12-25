@@ -36,8 +36,14 @@ const FIRST_BYTE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Starts the accept loop and the stats ticker. Both stop when `cancel` fires.
 ///
 /// `pac_response` is the full HTTP response for `GET /protunel.pac`, served on
-/// this same port (see [`dispatch`]).
-pub fn spawn(app: AppHandle, listener: TcpListener, cancel: CancellationToken, pac_response: Arc<str>) {
+/// this same port (see [`dispatch`]). The port is free again once the returned
+/// task has ended.
+pub fn spawn(
+    app: AppHandle,
+    listener: TcpListener,
+    cancel: CancellationToken,
+    pac_response: Arc<str>,
+) -> tokio::task::JoinHandle<()> {
     let stats_app = app.clone();
     let stats_cancel = cancel.clone();
     tokio::spawn(async move {
@@ -81,7 +87,7 @@ pub fn spawn(app: AppHandle, listener: TcpListener, cancel: CancellationToken, p
                 }
             }
         }
-    });
+    })
 }
 
 /// Tells a SOCKS5 client from a PAC fetch by the first byte, without consuming

@@ -23,6 +23,10 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 - Đã bỏ tính năng "Ứng dụng qua router"; công tắc mới thay thế tính năng này.
 - Khi cổng cục bộ của protunel đang bị chiếm, cửa sổ chính báo rõ, có nút Thử lại và giữ nguyên cổng bạn đã chọn.
 
+### Sửa lỗi
+
+- Cổng cục bộ của protunel có thể bị đóng với lỗi "Address already in use" sau khi chuyển giữa chế độ Đơn giản và Đầy đủ hoặc nhập cấu hình.
+
 ## [0.14.6] - 2026-12-21
 
 ### Sửa lỗi
