@@ -1,0 +1,360 @@
+# All apps (TUN) and the always-on router (design)
+
+Status: proposal, 2026-12-25, revised the same day: Windows first, since nearly
+all users are on Windows. Nothing here is built yet.
+
+## Problem
+
+protunel's VPNs and SSH tunnels live inside its own process, so the system has
+no route to the networks behind them. Only programs that speak SOCKS to the
+router port (`127.0.0.1:1090`) get there. A browser can. DBeaver and most other
+programs need per-connection settings, or, on Windows, to be started through
+process capture.
+
+With an ordinary VPN client those programs simply work. The goal is the same
+here: write the rule once, turn on one switch, and every program reaches the
+networks the rules name.
+
+## Summary
+
+- The router always runs. Its on/off switch goes away.
+- Two independent switches decide what is sent to it: **System proxy** (Windows,
+  as today) and **All apps (TUN)** (new).
+- All apps creates a network card, `protunel0`, and routes the networks named by
+  the router's rules into it. An engine turns that traffic into SOCKS
+  connections to the router port. The rules then pick the VPN, the SSH tunnel or
+  a direct connection, exactly as they do for a browser.
+- protunel itself never runs as administrator or root. A small helper owns the
+  card and its routes and does nothing else.
+
+```
+browser ── system proxy / PAC ───────────────┐
+                                             ├─ router :1090 ─ rules ─┬─ VPN
+any app ── system route ─ protunel0 ─ engine ┘                        ├─ SSH tunnel
+                                                                      └─ direct
+```
+
+## What was tested
+
+By hand on the owner's machine (Arch), with an unmodified protunel 0.14.6 and
+`tun2socks` 2.7.0 as the engine:
+
+- Web, SSH, Postgres and ClickHouse servers behind a VPN and behind an SSH
+  tunnel were reached. DBeaver needed neither its SSH nor its Proxy tab.
+
+In a separate network namespace, with `hev-socks5-tunnel` 2.21.0 built from its
+release source and a stand-in SOCKS server:
+
+| Question | Result |
+|---|---|
+| Can the engine run without privileges on a card someone else created? | Yes, as a library given the card's file descriptor (`CapEff` 0). The prebuilt program cannot: it opens and configures the card itself |
+| Is anything left after the processes are killed with SIGKILL? | No. The card and its routes were gone |
+| Can protunel's own connections avoid the card? | Yes. A socket bound to the LAN card with `SO_BINDTODEVICE` did not enter the TUN, although a TUN route matched. No privilege needed |
+| Can names reach the router, not only addresses? | Yes, with the engine's `mapdns`: a lookup got a placeholder address, and connecting to it reached the SOCKS server as `app.noibo1` |
+
+**Nothing has been tested on Windows yet**, so step 2 of the work plan is a
+Windows spike. Read from the engine's source and docs, not tried: it builds with
+MSVC and clang, uses the Wintun driver, and must run as Administrator.
+
+Not tested on Linux: the engine against the real router, throughput, `pkexec`
+passing the socket through, a polkit prompt on Hyprland, and other distributions.
+
+## 1. The router always runs
+
+The router alone changes nothing on the machine: it opens a loopback port and
+waits. Today one switch both starts it and sets the system proxy. After this
+change the listener starts with the app and stops with it.
+
+```
+Send traffic through protunel
+  System proxy        [on]    Windows only. Follows domain rules
+  All apps (TUN)      [off]   DBeaver, terminals, any program. 5 networks  [View]
+SOCKS5 port 127.0.0.1:1090    listening
+```
+
+Both switches can be on together, and on Windows that will be the best setup:
+the browser sends names, so domain rules work, and other programs go by address.
+On Linux there is no system proxy switch today, and none is added.
+
+**Port in use.** With no switch to toggle, a failed bind needs its own way out:
+the panel shows the error with **Retry**, and the port stays editable. A failure
+no longer rewrites the saved config, as `update_router_config` does today.
+
+**VPNs connecting by themselves.** `router::start` calls `connect_routed_vpns`.
+Left there, every launch would bring up every routed VPN. Instead:
+
+- Turning on either switch connects them, and so does launching with one on.
+- A new option, **Connect routed VPNs when protunel starts** (off by default),
+  covers people who pointed a browser at the port by hand.
+- Otherwise a VPN connects when traffic first needs it, as `ensure_stack` does.
+
+### Config and migration
+
+`RouterConfig` gains, all with `#[serde(default)]`:
+
+| Field | Meaning |
+|---|---|
+| `tun` | All apps is on |
+| `connect_vpns_on_start` | The option above |
+| `always_on` | This file has been migrated |
+
+In Full mode, when `always_on` is false, once at load, and also for a router config imported
+from an older export:
+
+- `enabled == false`: set `set_system_proxy` to false. The file defaults to true
+  even when the router was never used, so without this an update would turn on
+  someone's system proxy.
+- `enabled == true`: keep `set_system_proxy`, and set `connect_vpns_on_start`,
+  so nothing changes for them.
+
+**Simple mode does not change in this step.** There the router keeps running only
+when `enabled` says so, and `access.rs` keeps its rules. Someone who later
+switches to Full mode is migrated then. See section 7.
+
+**Tray.** The Router item becomes one item per available switch, as plain items
+with a "✓ " label on Linux (`tray::check_item`).
+
+## 2. Which networks are routed
+
+A pure function, `tun::plan`, takes the rules, the VPNs and the machine's own
+networks, and returns the routes plus the networks it skipped and why.
+
+Included:
+
+- the CIDR of every enabled IP rule whose target is a VPN or a tunnel
+- each ready VPN's own network (`own_network_vpn` uses the same list)
+
+Left out:
+
+- **Domain rules.** A route only knows addresses. See "Names" below.
+- **"Everything" rules and the default action.** Routing the whole internet is a
+  different feature, with different failure modes.
+- **A network equal to, or inside, one this machine is attached to.** It would
+  cut off the local network. The panel names it as skipped. A wider rule such as
+  `10.0.0.0/8` is fine: the kernel prefers the narrower local route.
+- **The address of a VPN server** that falls inside a routed network. The VPN
+  plugin is a separate process whose connection would loop, so the network is
+  split around that address.
+
+The plan is recomputed in `router::apply_change`, when a VPN reports its
+networks, and when the machine's own networks change. Only the difference is sent
+to the helper. Overlapping rules need no care here: the first matching rule still
+decides, in the router.
+
+## 3. No loops
+
+A route cannot see ports or rule order. If a rule covers only port 5432, the
+whole address still enters the card, and the router may decide `direct` for
+another port. That connection would match the route again and never leave.
+
+So protunel's own direct connections to a routed address are bound to the
+network card that would carry them without the TUN: `IP_UNICAST_IF` on Windows
+(to be tested), `SO_BINDTODEVICE` on Linux (tested). This applies in two places:
+
+- `serve_direct` in `router/listener.rs`
+- the plain connection in `ssh/mod.rs` `connect_and_authenticate`. This one is
+  easy to miss: a bastion inside the network its own rule describes would
+  otherwise wait for itself forever.
+
+Both use one new function, `net::connect_direct`. Outside routed networks it is
+an ordinary connect, so nothing changes while the switch is off.
+
+Captured programs on Windows connect to the router over loopback, so they never
+enter the card. Capture stays as it is until All apps has proved itself.
+
+## 4. Processes
+
+| | Runs as | Does |
+|---|---|---|
+| `protunel` | user | Plans routes, starts and watches the others |
+| helper | Windows: a service. Linux: root, via `pkexec` | Owns the card, its address and routes |
+| engine | user | Turns packets into SOCKS connections to the router port |
+
+Packets are parsed only by the engine, without privileges. Running the prebuilt
+engine as administrator would be less work, but then a privileged process would
+parse traffic from every program.
+
+The helper trusts nothing it is sent, on both systems:
+
+- It accepts two requests: open the card, and replace the list of routes.
+- The card name and address are constants (`protunel0`, `198.18.0.1/32`).
+- Routes must be IPv4, `/8` or narrower, and not loopback, link-local or
+  multicast. At most 256. It never touches a route on another card.
+- It takes no paths, runs no other program, and reads no config file.
+- When the connection to protunel closes, for any reason, it removes the card.
+  So a crash leaves nothing behind and no recovery file is needed.
+
+If the helper or the engine dies, All apps goes off with an error. protunel tries
+the engine again a few times, but never repeats a permission prompt by itself.
+
+### Windows
+
+The helper is a service, "protunel network helper". It is installed once, when
+All apps is first turned on, through the normal Windows permission prompt (UAC).
+After that nobody is prompted, and people without administrator rights can use
+the switch.
+
+- **It lives in `Program Files`.** The `.exe` installer puts protunel in the
+  user's own `%LOCALAPPDATA%`, which any program of that user can change. A
+  service running from there would hand out administrator rights. So the helper
+  and `wintun.dll` are copied to a folder only administrators can write to.
+- **It runs only while All apps is on.** protunel starts it, and it stops when
+  protunel disconnects. One client at a time, over a named pipe that only the
+  person logged in at the machine can open.
+- **It passes packets along.** Wintun gives no descriptor to hand over as Linux
+  does, so the service copies packets between the card and the pipe without
+  looking inside them. The engine needs a small patch to read from the pipe.
+- **Updates.** The app updates itself without administrator rights, but the
+  service cannot. The two agree on a protocol version. When the service is too
+  old, the switch says so and offers to update it, with one more prompt. The
+  service is kept small so that this is rare.
+- **Uninstalling** protunel must remove the service too, which needs a prompt.
+- **Managed machines** can have the `.msi` install the service for everyone.
+
+`wintun.dll` is signed by its authors and may be shipped unmodified with software
+that uses its public API. It is not open source in that form, so it has to be
+checked against SignPath's terms if that route is taken for signing. Without a
+signature of our own, the prompt will say "Unknown publisher", which is a poor
+way to ask for administrator rights. **Code signing should be settled before this
+ships on Windows.**
+
+### Linux
+
+protunel creates a socket pair and gives one end to the helper as its standard
+input, through `pkexec`. The helper creates the card and passes its file
+descriptor back. protunel starts the engine with the descriptor. The card is not
+persistent, so the kernel removes it with its routes once nobody holds it.
+
+`pkexec` needs a running polkit agent, which a bare Hyprland session may lack.
+Its exit codes separate "dismissed" (126) from "not authorised" (127). The second
+gets a hint about the agent.
+
+### Who sees the password
+
+The operating system asks for it: UAC on Windows, polkit on Linux. protunel never
+sees it, never stores it, and it is unrelated to protunel's own vault of SSH and
+VPN passwords.
+
+### Engine
+
+`hev-socks5-tunnel` (MIT), built from a pinned release source with its SHA-256
+checked, and linked into a small program of our own. The Linux test program was
+420 KB. `tun2socks` works too but is about ten times larger. The licences of the
+engine and of the libraries inside it (lwIP, libyaml) go into the package.
+
+If the pipe patch turns out badly on Windows, the fallback is to do this part in
+Rust on `protunel-netstack`, which protunel already uses for VPNs. That is more
+work, but it is one codebase for both systems.
+
+## 5. Packaging
+
+| Install | How the helper gets there |
+|---|---|
+| Windows `.exe` | Shipped with the app, installed as a service on first use (one prompt) |
+| Windows `.msi` | The same, or installed for everyone by the administrator |
+| `.deb`, `.rpm` | Files in the package: both programs in `/usr/lib/protunel/`, a polkit action in `/usr/share/polkit-1/actions/` |
+| Arch | The same files, since `PKGBUILD` repackages the `.deb`. `polkit` becomes an optional dependency |
+| AppImage | Not in the first version. The switch explains why and names the packages |
+
+An AppImage cannot install a polkit action, and root cannot read files inside
+its mount. Copying the helper out and running it as root from a folder the user
+can write to is not acceptable.
+
+`platform_status` gains a field for All apps: available, helper missing, helper
+too old, or not supported here. The UI reads it as it reads the others.
+
+## 6. Limits to tell people about
+
+- **TCP only.** The router has no UDP. `ping` proves nothing either way.
+- **A closed port looks open for a moment.** The engine accepts the connection
+  before the router dials, so a program sees a reset instead of "refused". The
+  router's log has the real reason.
+- **IPv4 only** in the first version.
+- **Names.** A name works only if this machine can already resolve it.
+
+### Names, later
+
+`mapdns` answers a lookup with a placeholder address and hands the name to the
+router, so domain rules and VPN-only names would work for every program. The hard
+part is asking it only about the domains in the rules:
+
+- **Windows** has a built-in way, the Name Resolution Policy Table: rules that
+  send chosen domains to a chosen DNS server. The service has the rights to set
+  them. This looks workable and is worth doing soon after the first version.
+  Unlike routes, these rules survive a crash, so they need cleaning up at start.
+- **Linux** can do it per card with systemd-resolved, but that is not always
+  running (it is not on the owner's machine).
+
+Until this exists the system proxy and PAC stay.
+
+## 7. Simple mode: research first
+
+Simple mode is for testers and others who only open internal sites, usually on
+Windows and often without administrator rights. It has one switch, and its state
+is tangled with the router's: `enabled` means "Internal network is on, or a VPN
+was left on", and `tunnels_allowed` tells the two apart. A careless change breaks
+people who cannot fix it themselves. So steps 1 to 3 leave it alone.
+
+To find out before designing anything:
+
+1. **Every state that exists today**: Internal network on or off, each VPN on or
+   off, at launch, after a crash, after an import, and when switching between
+   Simple and Full. Written down as a table, then turned into tests that pin the
+   current behaviour before it is touched.
+2. **What these people use besides a browser.** If it is only the browser, the
+   system proxy is enough and Simple mode may never need the TUN.
+3. **Who installs the helper.** Once an administrator has installed the service,
+   testers are not prompted. Is that realistic, or do they install it alone?
+4. **What an administrator's exported config should carry**, and what an older or
+   newer protunel does with it.
+5. **What to show** when the helper is missing: most likely nothing, and the
+   system proxy as today.
+
+The result is a section of its own here, with a migration table, approved
+separately.
+
+## 8. Work plan
+
+Each step is approved and released on its own.
+
+1. **Always-on router**, Full mode only. Config, migration, panel, tray, port
+   error with Retry, VPN start option. No TUN yet.
+2. **Windows spike.** Not shipped. A card, routes, the engine over a pipe, and
+   `IP_UNICAST_IF`, checked for speed and for leftovers after a crash. It decides
+   between the patched engine and Rust.
+3. **All apps on Windows.** `tun::plan`, `net::connect_direct`, the service, its
+   install, update and removal, and the switch with its states.
+4. **All apps on Linux.** The same planning and UI, with the `pkexec` helper, for
+   `.deb`, `.rpm` and Arch.
+5. **Simple mode**: the research in section 7, then its own design.
+6. **Later.** Names (Windows first), AppImage, IPv6, UDP.
+
+### Tests
+
+- Unit: migration (every combination of the old fields, and an old export),
+  switches in effect per mode, `tun::plan` (overlap, inside the LAN, splitting
+  around a server), and the helper's checks on bad input.
+- Pinned behaviour: Simple mode's states, before step 1 touches the router.
+- Windows integration on the GitHub Windows runner, which has administrator
+  rights: real service, card and router; a direct rule inside a routed network
+  does not loop; killing protunel leaves no card or route.
+- Linux integration, the same checks in a network namespace, so the host is
+  untouched.
+- By hand on a real Windows machine before release: install and first prompt, an
+  account without administrator rights, update and uninstall, DBeaver with
+  Postgres and ClickHouse, a bastion inside its own rule's network, sleep and
+  wake, switching Wi-Fi, another VPN client running, antivirus reactions, and
+  throughput compared with the SOCKS port.
+
+## 9. Decisions needed
+
+1. **Permission.** Recommended: on Windows, one prompt when the service is
+   installed and none after. On Linux, a prompt when All apps is turned on
+   (`auth_admin_keep`), so one per launch if it was left on. The cost on Windows:
+   once the service is installed, any program running as that user could ask it to
+   redirect networks, within the helper's limits.
+2. **Release order.** Recommended: ship step 1 by itself first. It changes a
+   switch everyone uses, and is easier to check without the TUN.
+3. **Code signing** before step 3 ships. Recommended: yes.
+4. **A Windows machine** for the checks by hand in step 3. The runner cannot cover
+   installing, sleep, Wi-Fi or antivirus.
