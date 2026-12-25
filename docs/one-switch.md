@@ -43,15 +43,16 @@ The router stays as the engine behind the switch. Its panel goes.
 | CIDR or `*.domain` to a tunnel or VPN | A network of that connection |
 | Direct | An "Always direct" entry |
 | Disabled | Kept in the backup and listed |
-| Regex, port condition, block, other wildcards | Needs a decision |
-| Everything, or a default other than direct | Needs a decision; the TUN takes no default route |
+| Regex, port condition, block, other wildcards | Dropped and listed |
+| Everything, or a default other than direct | Dropped and listed; the TUN takes no default route |
 
 Before switching, both matchers run over sample targets taken from every rule.
 Any target whose route changes, for example because a wide rule stood above a
-narrow one, joins the list that needs a decision. Imports of older exports go
+narrow one, joins that list. Imports of older exports go
 through the same code. The export format gets a new version.
 
-Proposed: rules that need a decision keep working through 1.x and are removed in 2.0.
+Decided (2026-12-25): rules that cannot be converted stop working in 1.0. The first
+launch lists them once, with what each one did, and the backup keeps them.
 
 ## Cleaning up after older versions
 
@@ -110,7 +111,7 @@ stay in the vault, so migration never deletes vault entries.
 
 ## Decisions needed
 
-1. Rules that cannot be converted: keep through 1.x (proposed), or drop at 1.0.
+1. Settled: rules that cannot be converted are dropped at 1.0.
 2. Machines that cannot install the service: say so and show the SOCKS5 address
    (proposed), or keep the system proxy as a fallback.
 3. Settled: no separate patch. The proxy problem it was for does not happen.
