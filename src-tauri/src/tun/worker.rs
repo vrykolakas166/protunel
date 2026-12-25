@@ -3,20 +3,21 @@
 
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
-use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use protunel_tun::net::Net;
 use protunel_tun::plan::Plan;
 use protunel_tun::proto::{Reply, Request, CARD_ADDRESS, MTU, NAME_SERVER, PLACEHOLDERS};
-use protunel_tun::win::client::{self, Client, Failure};
+#[cfg(target_os = "linux")]
+use protunel_tun::linux::machine;
+#[cfg(windows)]
 use protunel_tun::win::machine;
 use tauri::{AppHandle, Manager};
-use tokio::process::Child;
-use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
+use tokio::sync::mpsc::UnboundedReceiver;
 
+use super::helper::{self, Engine, Helper, NAME};
 use super::{announce, current_names, plan, server_hosts, set_status, wanted, Names, Phase, Problem, Status, Tun};
-use crate::vpn::process::{scrub, win::Job, win::SPAWN_LOCK, TempDir};
+use crate::vpn::process::TempDir;
 use crate::AppState;
 
 /// How often to look at the machine's own networks while on.
@@ -28,19 +29,17 @@ const RETRIES: [u64; 3] = [2, 5, 15];
 const STABLE: Duration = Duration::from_secs(60);
 const RESOLVE_AGAIN: Duration = Duration::from_secs(60);
 
-type Fault = (Problem, String);
+pub type Fault = (Problem, String);
 
-fn other(e: impl ToString) -> Fault {
+pub fn other(e: impl ToString) -> Fault {
     (Problem::Other, e.to_string())
 }
 
 /// The card is up. Dropping this removes it.
 struct Session {
-    /// Before the engine: hanging up is what removes the card.
-    client: Client,
-    replies: UnboundedReceiver<Result<Reply, String>>,
-    engine: Child,
-    _job: Job,
+    /// Before the engine: hanging up is what removes the card on Windows.
+    helper: Helper,
+    engine: Engine,
     _folder: TempDir,
     port: u16,
     routes: Vec<Net>,
@@ -52,6 +51,8 @@ struct Session {
 pub async fn run(app: AppHandle) {
     let tun = app.state::<Tun>();
     let mut session: Option<Session> = None;
+    // Without a card, where starting one means asking for a password.
+    let mut spare: Option<Helper> = None;
     let mut servers = Servers::default();
     let mut shown = (Plan::default(), Names::default());
     let mut failures = 0;
@@ -59,12 +60,13 @@ pub async fn run(app: AppHandle) {
     loop {
         let on = wanted(&app);
         if !on {
-            close(&app, &mut session);
+            close(&app, &mut session, &mut spare);
+            spare = None;
             set_status(&app, Status::default());
             (failures, next_try) = (0, Some(Instant::now()));
-        } else if let Err((problem, message)) = step(&app, &mut session, &mut servers, &mut shown, next_try).await {
+        } else if let Err((problem, message)) = step(&app, &mut session, &mut spare, &mut servers, &mut shown, next_try).await {
             let lasted = session.as_ref().is_some_and(|s| s.since.elapsed() > STABLE);
-            close(&app, &mut session);
+            close(&app, &mut session, &mut spare);
             if lasted {
                 failures = 0;
             }
@@ -97,14 +99,17 @@ pub async fn run(app: AppHandle) {
 async fn ended(session: &mut Option<Session>) {
     match session {
         Some(s) => {
-            let _ = s.engine.wait().await;
+            let _ = s.engine.child.wait().await;
         }
         None => std::future::pending().await,
     }
 }
 
-fn close(app: &AppHandle, session: &mut Option<Session>) {
-    if session.take().is_some() {
+fn close(app: &AppHandle, session: &mut Option<Session>, spare: &mut Option<Helper>) {
+    if let Some(Session { helper, engine, .. }) = session.take() {
+        // Ending the engine is enough to remove the card where the helper stays.
+        *spare = Some(helper).filter(|_| helper::KEPT);
+        drop(engine);
         log::info!("all apps: card closed");
     }
     app.state::<Tun>().routed.write().unwrap().clear();
@@ -114,6 +119,7 @@ fn close(app: &AppHandle, session: &mut Option<Session>) {
 async fn step(
     app: &AppHandle,
     session: &mut Option<Session>,
+    spare: &mut Option<Helper>,
     servers: &mut Servers,
     shown: &mut (Plan, Names),
     next_try: Option<Instant>,
@@ -128,7 +134,7 @@ async fn step(
         (None, None) => return Ok(()),
     };
     if session.as_ref().is_some_and(|s| s.port != port) {
-        close(app, session);
+        close(app, session, spare);
     }
     if session.is_none() && !next_try.is_some_and(|at| at <= Instant::now()) {
         return Ok(());
@@ -157,7 +163,7 @@ async fn step(
         None => {
             set_status(app, Status { phase: Phase::Starting, ..Status::default() });
             *app.state::<Tun>().routed.write().unwrap() = with_placeholders(&plan.routes);
-            *session = Some(open(app, port, plan.routes).await?);
+            *session = Some(open(app, spare, port, plan.routes).await?);
             set_status(app, Status { phase: Phase::On, ..Status::default() });
         }
     }
@@ -175,48 +181,43 @@ fn with_placeholders(routes: &[Net]) -> Vec<Net> {
     routes.iter().copied().chain([Net::new(PLACEHOLDERS.0, PLACEHOLDERS.1)]).collect()
 }
 
-async fn open(app: &AppHandle, port: u16, routes: Vec<Net>) -> Result<Session, Fault> {
-    let engine = super::install::resource(app, "protunel-tun-engine.exe").map_err(other)?;
-    let (client, mut from_helper) =
-        tauri::async_runtime::spawn_blocking(client::connect).await.map_err(other)?.map_err(|e| match e {
-            Failure::NotInstalled => (Problem::HelperMissing, String::new()),
-            Failure::Outdated => (Problem::HelperOutdated, String::new()),
-            Failure::Busy => (Problem::Busy, String::new()),
-            Failure::Other(e) => other(e),
-        })?;
-    let (tx, mut replies) = unbounded_channel();
-    std::thread::spawn(move || loop {
-        let reply = from_helper.recv();
-        let last = reply.is_err();
-        if tx.send(reply).is_err() || last {
-            break;
+async fn open(app: &AppHandle, spare: &mut Option<Helper>, port: u16, routes: Vec<Net>) -> Result<Session, Fault> {
+    let mut helper = match spare.take().and_then(helper::usable) {
+        Some(helper) => {
+            // No question was needed, so none may come later.
+            app.state::<Tun>().may_ask.store(false, std::sync::atomic::Ordering::Relaxed);
+            helper
         }
-    });
-
-    client.send(&Request::Open { routes: texts(&routes) }).map_err(other)?;
-    let pipe = match answer(&mut replies).await? {
-        Reply::Opening { pipe } => pipe,
-        reply => return Err(unexpected(reply)),
+        None => helper::connect(app).await?,
     };
+    let opened = open_with(app, &mut helper, port, &routes).await;
+    match opened {
+        Ok((engine, folder)) => {
+            Ok(Session { helper, engine, _folder: folder, port, routes, names: Names::default(), since: Instant::now() })
+        }
+        Err(e) => {
+            *spare = Some(helper).filter(|_| helper::KEPT);
+            Err(e)
+        }
+    }
+}
 
+async fn open_with(app: &AppHandle, helper: &mut Helper, port: u16, routes: &[Net]) -> Result<(Engine, TempDir), Fault> {
+    helper.send(&Request::Open { routes: texts(routes) })?;
+    let pipe = loop {
+        match answer(&mut helper.replies).await? {
+            Reply::Opening { pipe } => break pipe,
+            // About the card before this one.
+            Reply::Down { .. } if helper::KEPT => {}
+            reply => return Err(unexpected(reply)),
+        }
+    };
     let folder = TempDir::new().map_err(other)?;
     let config = folder.path().join("engine.yml");
     std::fs::write(&config, engine_config(&pipe, port)?).map_err(other)?;
-    let mut command = tokio::process::Command::new(engine);
-    scrub(&mut command, folder.path());
-    command.arg(&config).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).kill_on_drop(true);
-    let job = Job::new().map_err(other)?;
-    let engine = {
-        // Not while a plugin's pipe is inheritable (`vpn::process::spawn`).
-        let _guard = SPAWN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
-        command.spawn().map_err(|e| other(format!("starting the engine: {e}")))?
-    };
-    if let Some(handle) = engine.raw_handle() {
-        job.assign(handle).map_err(other)?;
-    }
-    let mut session = Session { client, replies, engine, _job: job, _folder: folder, port, routes, names: Names::default(), since: Instant::now() };
-    match answer(&mut session.replies).await? {
-        Reply::Up => Ok(session),
+    let engine = helper.start_engine(app, &config, folder.path())?;
+    match answer(&mut helper.replies).await? {
+        Reply::Up => Ok((engine, folder)),
         reply => Err(unexpected(reply)),
     }
 }
@@ -228,7 +229,7 @@ fn texts(routes: &[Net]) -> Vec<String> {
 fn engine_config(pipe: &str, port: u16) -> Result<String, Fault> {
     // It goes into a quoted YAML string.
     if !pipe.chars().all(|c| c.is_ascii_alphanumeric() || r"\.-".contains(c)) {
-        return Err(other("the network service named a strange pipe"));
+        return Err(other("the network helper named a strange pipe"));
     }
     let (placeholders, prefix) = PLACEHOLDERS;
     let netmask = Ipv4Addr::from(u32::MAX << (32 - prefix));
@@ -242,9 +243,9 @@ fn engine_config(pipe: &str, port: u16) -> Result<String, Fault> {
 
 async fn answer(replies: &mut UnboundedReceiver<Result<Reply, String>>) -> Result<Reply, Fault> {
     match tokio::time::timeout(REPLY_TIMEOUT, replies.recv()).await {
-        Err(_) => Err(other("the network service does not answer")),
-        Ok(None) => Err(other("the network service stopped")),
-        Ok(Some(Err(e))) => Err(other(format!("the network service stopped: {e}"))),
+        Err(_) => Err(other(format!("{NAME} does not answer"))),
+        Ok(None) => Err(other(format!("{NAME} stopped"))),
+        Ok(Some(Err(e))) => Err(other(format!("{NAME} stopped: {e}"))),
         Ok(Some(Ok(reply))) => Ok(reply),
     }
 }
@@ -252,19 +253,19 @@ async fn answer(replies: &mut UnboundedReceiver<Result<Reply, String>>) -> Resul
 fn unexpected(reply: Reply) -> Fault {
     match reply {
         Reply::Error { message } | Reply::Down { message } => other(message),
-        _ => other("the network service gave a strange answer"),
+        _ => other(format!("{NAME} gave a strange answer")),
     }
 }
 
 impl Session {
     /// Still up, as far as the helper and the engine have said.
     fn check(&mut self) -> Result<(), Fault> {
-        match self.replies.try_recv() {
+        match self.helper.replies.try_recv() {
             Ok(Ok(reply)) => return Err(unexpected(reply)),
-            Ok(Err(e)) => return Err(other(format!("the network service stopped: {e}"))),
+            Ok(Err(e)) => return Err(other(format!("{NAME} stopped: {e}"))),
             Err(_) => {}
         }
-        match self.engine.try_wait() {
+        match self.engine.child.try_wait() {
             Ok(None) => Ok(()),
             Ok(Some(status)) => Err(other(format!("the engine stopped ({status})"))),
             Err(e) => Err(other(e)),
@@ -272,8 +273,8 @@ impl Session {
     }
 
     async fn set_routes(&mut self, routes: &[Net]) -> Result<(), Fault> {
-        self.client.send(&Request::Routes { routes: texts(routes) }).map_err(other)?;
-        match answer(&mut self.replies).await? {
+        self.helper.send(&Request::Routes { routes: texts(routes) })?;
+        match answer(&mut self.helper.replies).await? {
             Reply::Routed => {
                 self.routes = routes.to_vec();
                 Ok(())
@@ -285,9 +286,9 @@ impl Session {
     /// Why the helper refused, if it did.
     async fn set_names(&mut self, names: Names) -> Result<Option<String>, Fault> {
         let request = Request::Names { names: names.domains.clone(), except: names.except.clone() };
-        self.client.send(&request).map_err(other)?;
+        self.helper.send(&request)?;
         self.names = names;
-        match answer(&mut self.replies).await? {
+        match answer(&mut self.helper.replies).await? {
             Reply::Named => Ok(None),
             Reply::Error { message } => {
                 log::warn!("all apps: names: {message}");

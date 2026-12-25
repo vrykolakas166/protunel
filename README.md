@@ -44,7 +44,7 @@ Get the latest build from the [Releases page](https://github.com/vrykolakas166/p
 ### Internal networks
 
 - Each SSH or VPN connection lists the address ranges and domains it leads to. The narrowest one wins.
-- One switch. On Windows a virtual network card opens those networks to every program, with no setup in the program.
+- One switch. A virtual network card opens those networks to every program, with no setup in the program.
 - One local SOCKS5 address for command-line tools and programs with their own proxy setting.
 
 ### Terminal
@@ -192,11 +192,11 @@ The AppImage updates itself from inside the app. It bundles its own WebKit, whic
 
 - Vault: needs a running Secret Service (`gnome-keyring`, or KeePassXC with Secret Service on). The app checks at startup and shows the fix if it is missing.
 - Tray: StatusNotifierItem. Works on KDE, XFCE and waybar's `tray` module. GNOME needs the AppIndicator extension. Left-click toggles the window.
-- Proxy for other apps: there is no system-wide proxy setting to write, so Settings › Network provides ready-to-paste lines instead. These are `env` lines for Hyprland's config (`hyprland.lua` or `hyprland.conf`, or `export` for a shell profile), a Chromium flag, and Firefox steps, all filled in with the router port.
+- Internal networks: the switch needs polkit and a running polkit agent (desktops have one; on Hyprland, `hyprpolkitagent` or `polkit-gnome`), and an installed package. The AppImage has no switch.
+- Without the switch: there is no system-wide proxy setting to write, so Settings › Network provides ready-to-paste lines instead. These are `env` lines for Hyprland's config (`hyprland.lua` or `hyprland.conf`, or `export` for a shell profile), a Chromium flag, and Firefox steps, all filled in with the router port.
 - Browsers: point them at `http://127.0.0.1:1090/protunel.pac` (the router port, which answers this one URL itself). While protunel runs they reach your internal networks; once it is closed they connect directly, so nothing needs switching back. Firefox takes it under Network Settings, Chromium-based browsers via `--proxy-pac-url`. They do not accept a `file://` PAC.
 - Hyprland: ignores XDG autostart. Settings shows the line to add to its config when start-at-login is on. On the NVIDIA driver the app disables WebKit's DMA-BUF renderer itself, which otherwise draws a blank window.
 - Laggy window on Wayland: if the log shows `Disabled hardware acceleration because GTK failed to initialize GL: No available configurations for the given pixel format`, GTK3 found no usable EGL config, so WebKit draws everything on the CPU. Running through XWayland restores acceleration. Use `exec-once = env GDK_BACKEND=x11 protunel` in `hyprland.conf`, or copy protunel's `.desktop` file to `~/.local/share/applications/` and set `Exec=env GDK_BACKEND=x11 protunel`.
-- The switch is Windows-only for now. On Linux, programs use the address shown in the main window.
 
 ## Internal networks
 
@@ -219,6 +219,14 @@ With the protunel network service installed, every program is covered, including
 Limits: TCP over IPv4 only (no UDP or ping). A browser set to always use its own secure DNS cannot find internal names unless you add an exception there. Networks this computer is already attached to are skipped.
 
 Without the service, the switch uses the Windows proxy setting, which browsers and many programs follow. protunel serves a PAC script and sets only WinINET's `AutoConfigURL`. It restores the setting when the switch is turned off or the app exits, and on the next start after a crash. That script has no `DIRECT` fallback, so a stopped protunel fails closed.
+
+### On Linux
+
+Turning the switch on asks for an administrator password, each time. A small helper then creates the card `protunel0`, its routes and its name lookups, and ends when the switch is turned off or protunel closes. Nothing stays installed or running, and no setting of yours is changed. After a restart of protunel the switch waits for the password again.
+
+Listed domains are looked up through protunel: with systemd-resolved, by telling it which domains belong to the card; otherwise with an nftables rule (Linux 5.12 or later) that covers the servers in `/etc/resolv.conf`.
+
+The limits above apply too. If a connection to an address inside a listed network has to go direct and the log asks for `rp_filter`, your system drops such answers: set the named setting to 2.
 
 ### The local address
 

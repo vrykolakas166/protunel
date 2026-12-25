@@ -49,9 +49,10 @@ pub async fn update_router_config(
     let simple = crate::access::is_simple(&app);
     let previous = state.router.config();
     let mut config = RouterConfig { always_on: previous.always_on, networks: previous.networks, ..config };
-    if !simple && cfg!(windows) {
+    // On Linux only when it moves: what Simple mode saved there stays otherwise.
+    if !simple && (cfg!(windows) || config.tun != previous.tun) {
         // What Simple mode's switch would find.
-        config.enabled = config.switched_on();
+        config.enabled = crate::tun::switched_on(&config);
     }
     let needs_restart = previous.set_system_proxy != config.set_system_proxy
         || previous.bypass_list != config.bypass_list
@@ -67,18 +68,25 @@ pub async fn update_router_config(
         }
         return Err(e);
     }
-    let turned_on = (config.set_system_proxy && !previous.set_system_proxy) || (config.tun && !previous.tun);
-    if cfg!(windows) && !simple && turned_on {
+    let turned_on = (cfg!(windows) && config.set_system_proxy && !previous.set_system_proxy) || (config.tun && !previous.tun);
+    if !simple && turned_on {
         crate::access::connect_routed_vpns(&app);
     }
     Ok(state.router.config())
 }
 
-/// Full mode's one switch (Windows): the page's, the tray's, and once more after
+/// Full mode's one switch: the page's, the tray's, and on Windows once more after
 /// the network service was installed, which moves it from the proxy to the card.
 #[tauri::command]
 pub async fn set_network_switch(app: AppHandle, state: State<'_, AppState>, on: bool) -> Result<RouterConfig, String> {
-    let config = state.router.config().with_switch(on, crate::tun::service_installed());
+    if !crate::tun::has_switch(&app) {
+        return Err("this copy of protunel has no switch".into());
+    }
+    let config = state.router.config().with_switch(on, crate::tun::available(&app));
+    if on {
+        // Before the change reaches the worker.
+        crate::tun::asked_for(&app);
+    }
     update_router_config(app.clone(), state, config).await
 }
 

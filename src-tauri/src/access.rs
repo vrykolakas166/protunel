@@ -198,7 +198,11 @@ pub fn router_should_run(app: &AppHandle) -> bool {
 
 /// Whether Full mode brings the routed VPNs up without waiting for traffic.
 pub fn wants_routed_vpns(app: &AppHandle) -> bool {
-    !is_simple(app) && app.state::<AppState>().router.config().wants_routed_vpns(cfg!(windows))
+    if is_simple(app) {
+        return false;
+    }
+    let config = app.state::<AppState>().router.config();
+    config.wants_routed_vpns(cfg!(windows)) || (crate::tun::has_switch(app) && crate::tun::switched_on(&config))
 }
 
 /// Fits the saved router config to the current mode. Call after anything that
@@ -214,10 +218,13 @@ pub fn fit_router_config(app: &AppHandle) {
     // The service may have come or gone since the switch was last set.
     let config = state.router.config();
     if cfg!(windows) && !is_simple(app) && config.networks {
-        let fitted = config.clone().with_switch(config.switched_on(), crate::tun::service_installed());
+        let fitted = config.clone().with_switch(config.switched_on(), crate::tun::available(app));
         if fitted != config {
             state.router.store.update_or_log(fitted);
         }
+    } else if config.tun && !crate::tun::has_switch(app) {
+        // A copy without the helper, after one that had it.
+        state.router.store.modify_or_log(|c| c.tun = false);
     }
 }
 

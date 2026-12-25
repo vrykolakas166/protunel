@@ -8,7 +8,12 @@ fn main() {
     // those keep working standalone, as CLAUDE.md documents — the real files
     // overwrite these before an actual dev run or bundle.
     let resources_dir = Path::new("resources");
-    for name in ["protunel-network-service.exe", "protunel-tun-engine.exe", "wintun.dll", "tun-licenses.txt"] {
+    let names: &[&str] = if std::env::var("CARGO_CFG_WINDOWS").is_ok() {
+        &["protunel-network-service.exe", "protunel-tun-engine.exe", "wintun.dll", "tun-licenses.txt"]
+    } else {
+        &["protunel-network-helper", "protunel-tun-engine", "tun-licenses.txt"]
+    };
+    for name in names {
         let file = resources_dir.join(name);
         if !file.exists() {
             fs::create_dir_all(resources_dir).expect("create resources dir");

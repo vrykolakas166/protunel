@@ -97,6 +97,10 @@ jobs:
       - name: install frontend dependencies
         run: bun install --frozen-lockfile
 
+      # Here too, so a release does not find out first.
+      - name: build the All apps helper and engine
+        run: node scripts/build-tun.mjs
+
       # tauri's build script embeds frontendDist (../dist), which must exist.
       - name: build frontend, check Rust, and run library tests
         run: bun scripts/test-changed.ts --group rust

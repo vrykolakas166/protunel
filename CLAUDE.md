@@ -6,10 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Package manager is **Bun**. Targets Windows (MSVC toolchain) and Linux x86_64
 (WebKitGTK 4.1 + ayatana-appindicator dev packages; see `release.yml`).
-Windows-only features — All apps (`tun/`) and the system proxy
-(`router/system_proxy.rs`) — keep platform-neutral signatures with non-Windows
-stubs, and the UI hides them via `src/platform.ts`. The files All apps needs are
-declared as resources only in `tauri.windows.conf.json`.
+The system proxy (`router/system_proxy.rs`) is Windows-only: it keeps
+platform-neutral signatures with non-Windows stubs, and the UI hides it via
+`src/platform.ts`. The files All apps (`tun/`) needs are declared as resources in
+`tauri.windows.conf.json` and `tauri.linux.conf.json`.
 On Linux, `platform.rs` (`platform_status`) reports desktop, Secret Service and
 agent reachability, distro install command, and whether self-update applies
 (AppImage only); the frontend reads it once via `getPlatformStatus()` and drives
@@ -284,7 +284,7 @@ compiled snapshot and the live listener stay in step with the database.
 
 ### All apps (`src-tauri/src/tun/`, `crates/protunel-tun`, `docs/tun-mode.md`)
 
-Windows, Full mode, `RouterConfig.tun`. A Wintun card `protunel0` takes the
+Full mode, `RouterConfig.tun`. A card `protunel0` (Wintun on Windows) takes the
 networks that lead to a tunnel or VPN, plus ready VPNs' own networks and the
 listed domains, and an engine turns that traffic into SOCKS connections to the router.
 Three processes: protunel (user) plans and supervises (`tun/worker.rs`, one
@@ -292,6 +292,16 @@ task); the helper (`protunel-network-service`, a LocalSystem service in
 `Program Files\protunel\network`) owns the card and its routes; the engine (`hev-socks5-tunnel` with
 `engine/hev-tunnel-windows.c`, user) parses packets.
 
+- Linux (`tun/helper_linux.rs`, `helper/linux/`): no service. `pkexec` starts
+  `protunel-network-helper` with a socket as stdin; it makes card, routes (netlink) and
+  names (`resolvectl`, else an nftables table with `flags owner` that the kernel drops
+  with the process) and hands the card's descriptor to protunel, which starts the
+  engine (`engine/main-linux.c`, unpatched hev). The engine ends when its stdin or
+  the helper's lifeline closes, so nothing is left whoever is killed: keep it that way.
+  Never keep a copy of the card's descriptor. Only `tun::asked_for` (switch, button)
+  allows a password prompt; at launch a saved switch waits (`needsPermission`). The
+  AppImage has no switch (`tun::has_switch`). Killing tests in a private network:
+  `cargo test --features helper --test linux -- --ignored` in `crates/protunel-tun`.
 - The helper trusts nothing it is sent: `net::parse` and `proto` decide, it takes
   no paths and runs nothing. It serves one client and removes the card when that
   client hangs up, however it ends, so there is no recovery file. Changing what
@@ -330,9 +340,9 @@ Simple mode keeps its `router_rules`. Always read rules through
 know nothing of networks. Convert only through `take_over` / `adopt` (backup in
 `backups/`, then one report, `ConversionDialog`, until dismissed); the old rows stay
 in the database. `networks-changed` tells the pages.
-**The switch** (`set_network_switch`, tray, `AccessBar.tsx`): Full mode, Windows.
-`RouterConfig::with_switch` turns on exactly one of `tun` (network service
-installed) and `set_system_proxy`; never set those two anywhere else.
+**The switch** (`set_network_switch`, tray, `AccessBar.tsx`): Full mode, where
+`tun::has_switch`. `RouterConfig::with_switch` turns on exactly one of `tun`
+(`tun::available`) and, on Windows, `set_system_proxy`; read it with `tun::switched_on`; never set those two anywhere else.
 `fit_router_config` settles it again at launch, on a mode switch and after an import.
 Forms save networks after the connection itself (`set_networks`), checked before
 (`check_networks`): a network owned elsewhere moves only on the second submit
@@ -893,7 +903,7 @@ tested): Open terminal; running tunnels (≤10, then "…and N more" which shows
 the window); Recent (≤5 not running, from `settings.tray_recent`, moved to
 the front by `remember_recent` on every Connected); "All tunnels" as one
 submenu per group (sorted, ungrouped last, "name (running/total)"; a group
-over 30 goes alphabetical in "A–F" chunks); "Internal network" check item, Windows only
+over 30 goes alphabetical in "A–F" chunks); "Internal network" check item where there is a switch
 (`commands::set_network_switch`, same path as the main window's switch); Disconnect
 all. A tunnel may appear twice (running and in its group): same id, both work.
 On Linux the on/off items (tunnels, Internal network) are plain

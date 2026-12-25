@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- What the system's password dialog says when protunel's switch is turned on.
+     The path is where the packages put the helper; anywhere else, pkexec asks in
+     its own general words. -->
+<policyconfig>
+  <vendor>protunel</vendor>
+  <vendor_url>https://github.com/vrykolakas166/protunel</vendor_url>
+  <action id="com.admin.protunel.network">
+    <description>Open internal networks to every program</description>
+    <description xml:lang="vi">Mở mạng nội bộ cho mọi ứng dụng</description>
+    <message>protunel needs permission to open your internal networks to every program on this computer</message>
+    <message xml:lang="vi">protunel cần quyền quản trị để mở mạng nội bộ cho mọi ứng dụng trên máy này</message>
+    <icon_name>protunel</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/protunel/resources/protunel-network-helper</annotate>
+  </action>
+</policyconfig>

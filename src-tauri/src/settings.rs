@@ -262,7 +262,7 @@ impl RouterConfig {
             if !self.enabled {
                 self.set_system_proxy = false;
                 self.tun = false;
-            } else if !(has_system_proxy && self.set_system_proxy) {
+            } else if !(self.tun || has_system_proxy && self.set_system_proxy) {
                 self.connect_vpns_on_start = true;
             }
         }

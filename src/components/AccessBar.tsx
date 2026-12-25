@@ -22,11 +22,12 @@ interface Props {
  * Full mode's one switch: internal networks open to programs, or not. How it
  * works underneath (the network card, or the system proxy where the network
  * service is not installed) is the backend's choice; the bar only says what is
- * covered. Linux has no switch yet: programs are pointed at the address.
+ * covered. An AppImage cannot get the rights a card needs, so it has no switch:
+ * programs are pointed at the address.
  */
 export function AccessBar({ networks, router, onOpenSettings, onError }: Props) {
   const { t } = useTranslation("networks");
-  const { tun, reload } = useTun(isWindows);
+  const { tun, reload } = useTun(true);
   const [config, setConfig] = useState<RouterConfig | null>(null);
   const [busy, setBusy] = useState(false);
   const [installing, setInstalling] = useState(false);
@@ -39,10 +40,12 @@ export function AccessBar({ networks, router, onOpenSettings, onError }: Props) 
   useEffect(loadConfig, [loadConfig, router.status, router.pacUrl, tun, networks]);
   useEffect(reload, [reload, networks]);
 
-  if (!config) return null;
+  if (!config || (!isWindows && !tun)) return null;
 
-  const on = config.setSystemProxy || !!config.tun;
-  const viaCard = !!config.tun;
+  const hasSwitch = isWindows || !!tun?.supported;
+  // Linux has no system proxy to drive; an older version may have saved it as on.
+  const on = hasSwitch && ((isWindows && config.setSystemProxy) || !!config.tun);
+  const viaCard = hasSwitch && !!config.tun;
   const entries = networks?.entries.filter((e) => e.route.kind !== "direct") ?? [];
   // The card also covers what a VPN's server reported about itself.
   const covered = viaCard && tun ? [...tun.networks, ...tun.names.map((n) => n.replace(/^\*\./, ""))] : entries.map((e) => e.network);
@@ -77,15 +80,18 @@ export function AccessBar({ networks, router, onOpenSettings, onError }: Props) 
   const needsService = cardFailed && (tun?.problem === "helperMissing" || tun?.problem === "helperOutdated");
   const warning = !routerFailed && !cardFailed && on ? (viaCard ? tun?.message : router.message) : null;
 
-  const state = !isWindows
+  const failed = on && (routerFailed || cardFailed);
+  const state = !hasSwitch
     ? t("access.linux", { address: `127.0.0.1:${router.port ?? config.port}` })
     : !on
       ? t("access.off")
-      : viaCard
-        ? tun?.phase === "starting"
-          ? t("access.starting")
-          : t("access.onCard")
-        : t("access.onProxy");
+      : failed
+        ? t("access.stopped")
+        : !viaCard
+          ? t("access.onProxy")
+          : tun?.phase === "starting"
+            ? t(isWindows ? "access.starting" : "access.startingLinux")
+            : t("access.onCard");
 
   return (
     <section data-tour="access" aria-label={t("access.title")} className="border-b border-border bg-surface px-4 py-2.5">
@@ -93,7 +99,7 @@ export function AccessBar({ networks, router, onOpenSettings, onError }: Props) 
         <span
           aria-hidden="true"
           className={`h-2 w-2 shrink-0 rounded-full ${
-            routerFailed || cardFailed ? "bg-coral" : on || !isWindows ? "bg-accent" : "bg-slate"
+            routerFailed || cardFailed ? "bg-coral" : on || !hasSwitch ? "bg-accent" : "bg-slate"
           }`}
         />
         <div className="min-w-0 flex-1">
@@ -111,7 +117,7 @@ export function AccessBar({ networks, router, onOpenSettings, onError }: Props) 
             )}
           </p>
         </div>
-        {isWindows ? (
+        {hasSwitch ? (
           <Switch
             label={t("access.title")}
             checked={on}
@@ -165,7 +171,7 @@ export function AccessBar({ networks, router, onOpenSettings, onError }: Props) 
             onClick={() => void (needsService ? install() : run(retryTun))}
             className={primary}
           >
-            {t(installing ? "access.installing" : needsService ? "access.install" : "retry")}
+            {t(installing ? "access.installing" : needsService ? "access.install" : tun?.problem === "needsPermission" ? "access.allow" : "retry")}
           </button>
         </Problem>
       )}

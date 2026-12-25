@@ -1,0 +1,63 @@
+//! The name servers this machine uses.
+
+use std::ffi::CString;
+use std::net::{IpAddr, Ipv6Addr, SocketAddr, SocketAddrV6};
+use std::os::unix::net::UnixStream;
+
+const FILE: &str = "/etc/resolv.conf";
+/// systemd-resolved's list of the real servers, behind its own address.
+const UPLINK: &str = "/run/systemd/resolve/resolv.conf";
+const RESOLVED: &str = "/run/systemd/resolve/io.systemd.Resolve";
+/// As many as the C library reads.
+const MAX: usize = 3;
+
+/// systemd-resolved is running, so programs ask it, one way or another.
+pub fn resolved_runs() -> bool {
+    UnixStream::connect(RESOLVED).is_ok()
+}
+
+/// The servers lookups end up at.
+pub fn servers(resolved: bool) -> Vec<SocketAddr> {
+    let text = std::fs::read_to_string(if resolved { UPLINK } else { FILE }).unwrap_or_default();
+    parse(&text)
+}
+
+fn parse(text: &str) -> Vec<SocketAddr> {
+    let mut found = Vec::new();
+    for line in text.lines() {
+        let mut words = line.split_whitespace();
+        if words.next() != Some("nameserver") {
+            continue;
+        }
+        if let Some(server) = words.next().and_then(address).filter(|s| !found.contains(s)) {
+            found.push(server);
+        }
+    }
+    found.truncate(MAX);
+    found
+}
+
+fn address(text: &str) -> Option<SocketAddr> {
+    if let Some((ip, card)) = text.split_once('%') {
+        let ip: Ipv6Addr = ip.parse().ok()?;
+        let card = CString::new(card).ok()?;
+        // SAFETY: a NUL-terminated name.
+        let index = unsafe { libc::if_nametoindex(card.as_ptr()) };
+        return (index != 0).then(|| SocketAddrV6::new(ip, 53, 0, index).into());
+    }
+    text.parse::<IpAddr>().ok().map(|ip| (ip, 53).into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_servers_and_nothing_else() {
+        let text = "# nameserver 9.9.9.9\nsearch corp\nnameserver 192.168.1.1\nnameserver\t2001:db8::1 \n\
+                    nameserver nonsense\nnameserver 192.168.1.1\nnameserver fe80::1%lo\nnameserver 1.1.1.1\n";
+        let found: Vec<String> = parse(text).iter().map(|s| s.ip().to_string()).collect();
+        assert_eq!(found, ["192.168.1.1", "2001:db8::1", "fe80::1"]);
+        assert!(parse("nameserver fe80::1%no-such-card\n").is_empty());
+    }
+}

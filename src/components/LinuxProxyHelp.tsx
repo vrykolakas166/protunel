@@ -6,10 +6,12 @@ import { CopyLine } from "./CopyLine";
 
 interface Props {
   port: number;
+  /** There is no switch, so this is how programs get in, and the tour shows it. */
+  needed: boolean;
 }
 
 /**
- * Linux stand-in for the Windows "system proxy" toggle. There is no one
+ * For copies without the switch, and for programs the card does not serve. There is no one
  * system-wide proxy store to write on Linux — least of all on a compositor
  * like Hyprland — so instead of pretending, this hands over the exact lines to
  * paste, already filled in with the router's port. `socks5h` (not `socks5`) so
@@ -19,7 +21,7 @@ interface Props {
  * pointed at it uses the router while protunel runs and connects directly once
  * it is closed — nothing on the machine needs restoring.
  */
-export function LinuxProxyHelp({ port }: Props) {
+export function LinuxProxyHelp({ port, needed }: Props) {
   const { t } = useTranslation("networks");
   const [hyprland, setHyprland] = useState<HyprlandLines | null>(null);
 
@@ -35,7 +37,7 @@ export function LinuxProxyHelp({ port }: Props) {
 
   return (
     <details className="col-span-2 rounded border border-border bg-surface p-2 text-[11px] text-muted">
-      <summary data-tour="router-pac" className="cursor-pointer text-sm text-text">{t("linuxProxy.title")}</summary>
+      <summary data-tour={needed ? "router-pac" : undefined} className="cursor-pointer text-sm text-text">{t(needed ? "linuxProxy.title" : "linuxProxy.titleOptional")}</summary>
       <div className="mt-2 space-y-3">
         <section className="space-y-1">
           <p className="text-text">{t("linuxProxy.pacHeading")}</p>

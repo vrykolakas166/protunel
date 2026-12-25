@@ -12,6 +12,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 - One switch, "Internal network access", replaces the Router panel in Full mode. Each SSH or VPN connection now lists the networks it leads to: address ranges and domains, which include their subdomains. The narrowest network wins, so there is no rule order to keep.
 - On Windows the switch opens those networks to every program, such as DBeaver or a terminal, with no setup in the program (TCP over IPv4). This needs the protunel network service, installed once with administrator permission. Without it, browsers and programs that use the Windows proxy still work, and protunel offers to open the networks to all programs.
+- On Linux the same switch opens your internal networks to every program (.deb, .rpm and Arch packages). The system asks for an administrator password each time it is turned on; nothing stays installed or running afterwards. The AppImage has no switch: programs use the address in the main window, as before.
 
 ### Improvements
 

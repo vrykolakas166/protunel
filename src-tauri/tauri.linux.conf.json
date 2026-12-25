@@ -1,0 +1,28 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": [
+      "resources/protunel-network-helper",
+      "resources/protunel-tun-engine",
+      "resources/tun-licenses.txt"
+    ],
+    "linux": {
+      "deb": {
+        "recommends": [
+          "pkexec | policykit-1"
+        ],
+        "files": {
+          "/usr/share/polkit-1/actions/com.admin.protunel.policy": "installer/com.admin.protunel.policy"
+        }
+      },
+      "rpm": {
+        "recommends": [
+          "polkit"
+        ],
+        "files": {
+          "/usr/share/polkit-1/actions/com.admin.protunel.policy": "installer/com.admin.protunel.policy"
+        }
+      }
+    }
+  }
+}

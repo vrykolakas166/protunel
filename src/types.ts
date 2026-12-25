@@ -187,7 +187,7 @@ export interface RoutingDecision {
   outcome: string;
 }
 
-export type TunProblem = "helperMissing" | "helperOutdated" | "busy" | "routerDown" | "other";
+export type TunProblem = "helperMissing" | "needsPermission" | "refused" | "helperOutdated" | "busy" | "routerDown" | "other";
 
 export type TunSkipped = { network: string } & (
   | { reason: "attached"; card: string }

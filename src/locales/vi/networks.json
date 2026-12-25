@@ -2,7 +2,9 @@
   "access": {
     "title": "Truy cập mạng nội bộ",
     "off": "Đang tắt. Ứng dụng kết nối như bình thường.",
+    "stopped": "Hiện chưa mở được.",
     "starting": "Đang khởi động…",
+    "startingLinux": "Đang khởi động… Hệ thống có thể hỏi mật khẩu quản trị.",
     "onCard": "Mọi ứng dụng trên máy này đều truy cập được.",
     "onProxy": "Trình duyệt và ứng dụng dùng proxy của Windows truy cập được.",
     "linux": "Ứng dụng truy cập các mạng này qua {{address}}.",
@@ -13,6 +15,7 @@
     "openAllHint": "Các ứng dụng khác như DBeaver hoặc terminal cần dịch vụ mạng của protunel. Việc cài đặt cần quyền quản trị một lần.",
     "openAll": "Mở cho mọi ứng dụng",
     "install": "Cài dịch vụ",
+    "allow": "Nhập mật khẩu",
     "installing": "Đang cài đặt…",
     "namesFailed": "Chưa dùng được tên miền cho mọi ứng dụng: {{message}}",
     "setUp": "Thiết lập ứng dụng",
@@ -81,6 +84,8 @@
   },
   "problem": {
     "helperMissing": "Dịch vụ mạng chưa được cài đặt.",
+    "needsPermission": "Mạng nội bộ đang đóng. Mở cho mọi ứng dụng cần mật khẩu quản trị.",
+    "refused": "Không được cấp quyền. Có thể mật khẩu sai, hoặc máy này không có chương trình hỏi mật khẩu: hãy chạy một polkit agent như hyprpolkitagent hoặc polkit-gnome rồi thử lại.",
     "helperOutdated": "Dịch vụ mạng không khớp với phiên bản protunel này.",
     "busy": "Một phiên protunel khác trên máy này đang dùng dịch vụ mạng.",
     "routerDown": "protunel không dùng được cổng cục bộ của mình: {{message}}",
@@ -95,6 +100,7 @@
   },
   "linuxProxy": {
     "title": "Thiết lập ứng dụng trên Linux",
+    "titleOptional": "Cách khác để thiết lập ứng dụng trên Linux",
     "pacHeading": "Trình duyệt (khuyên dùng) — URL cấu hình proxy tự động:",
     "pacFirefox": "Firefox: Settings → Network Settings → <code>Automatic proxy configuration URL</code>, dán URL vào, và tick <code>Proxy DNS when using SOCKS v5</code>.",
     "pacChromium": "Chromium, Chrome, Edge, Brave — thêm vào lệnh chạy hoặc tệp .desktop:",

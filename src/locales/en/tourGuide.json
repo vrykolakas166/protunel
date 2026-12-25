@@ -142,8 +142,8 @@
       "body": "One switch opens the networks of all your connections to programs on this computer. A connection that is needed comes up by itself."
     },
     "access-linux": {
-      "title": "Reach your internal networks",
-      "body": "protunel serves the networks of all your connections at this address. Point a browser or program at it; a connection that is needed comes up by itself."
+      "title": "Open your internal networks",
+      "body": "One switch opens the networks of all your connections to every program, after your system asks for an administrator password. A connection that is needed comes up by itself. The AppImage has no switch: point programs at the address shown here."
     },
     "network-direct": {
       "title": "Keep some networks direct",

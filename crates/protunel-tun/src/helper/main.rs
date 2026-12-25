@@ -5,6 +5,9 @@
 //!   protunel-network-service install     from an elevated prompt, asked for by protunel
 //!   protunel-network-service uninstall   the same
 //!   protunel-network-service             what Windows starts
+//!
+//! On Linux it is `protunel-network-helper`, which protunel starts through `pkexec`
+//! with a socket as its standard input (`linux/`).
 
 #[cfg(windows)]
 mod card;
@@ -37,8 +40,19 @@ fn main() {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+mod linux;
+
+#[cfg(target_os = "linux")]
 fn main() {
-    eprintln!("Windows only");
+    if let Err(message) = linux::run() {
+        eprintln!("{message}");
+        std::process::exit(1);
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn main() {
+    eprintln!("Windows and Linux only");
     std::process::exit(1);
 }

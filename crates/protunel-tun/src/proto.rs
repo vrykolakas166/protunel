@@ -38,6 +38,8 @@ pub enum Request {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Reply {
     Hello { protocol: u32 },
+    /// On Linux the card's descriptor and the engine's lifeline come with this
+    /// message instead, and `pipe` is only the card's name.
     Opening { pipe: String },
     Up,
     /// The new list is in place.

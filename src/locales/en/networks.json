@@ -2,7 +2,9 @@
   "access": {
     "title": "Internal network access",
     "off": "Off. Programs connect as usual.",
+    "stopped": "Not open right now.",
     "starting": "Starting…",
+    "startingLinux": "Starting… Your system may ask for an administrator password.",
     "onCard": "Open to every program on this computer.",
     "onProxy": "Open to browsers and programs that use the Windows proxy.",
     "linux": "Programs reach these networks through {{address}}.",
@@ -13,6 +15,7 @@
     "openAllHint": "Other programs, such as DBeaver or a terminal, need the protunel network service. Installing it needs administrator permission once.",
     "openAll": "Open to all programs",
     "install": "Install service",
+    "allow": "Enter password",
     "installing": "Installing…",
     "namesFailed": "Domains cannot be used by every program: {{message}}",
     "setUp": "Set up programs",
@@ -81,6 +84,8 @@
   },
   "problem": {
     "helperMissing": "The network service is not installed.",
+    "needsPermission": "The networks are closed. Opening them to every program needs an administrator password.",
+    "refused": "Permission was refused. Either the password was wrong, or this desktop has no program that asks for it: start a polkit agent, such as hyprpolkitagent or polkit-gnome, and try again.",
     "helperOutdated": "The network service does not match this version of protunel.",
     "busy": "Another protunel session on this computer is using the network service.",
     "routerDown": "protunel cannot use its local port: {{message}}",
@@ -95,6 +100,7 @@
   },
   "linuxProxy": {
     "title": "Set up programs on Linux",
+    "titleOptional": "Other ways to set up programs on Linux",
     "pacHeading": "Browsers (recommended) — automatic proxy configuration URL:",
     "pacFirefox": "Firefox: Settings → Network Settings → <code>Automatic proxy configuration URL</code>, paste the URL, and tick <code>Proxy DNS when using SOCKS v5</code>.",
     "pacChromium": "Chromium, Chrome, Edge, Brave — add to the launch command or its .desktop file:",

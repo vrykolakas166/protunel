@@ -279,6 +279,21 @@ input, through `pkexec`. The helper creates the card and passes its file
 descriptor back. protunel starts the engine with the descriptor. The card is not
 persistent, so the kernel removes it with its routes once nobody holds it.
 
+**Built** (2026-12-25): `crates/protunel-tun/src/helper/linux`, the same messages as
+on Windows, `src-tauri/src/tun/helper_linux.rs` on protunel's side.
+
+- The password is asked for only right after the person turns the switch on or
+  presses the button (`Tun::may_ask`), never at launch or by a retry. While the switch
+  is on the helper is kept, so a new port or a crashed engine needs no new question.
+- The engine ends when its standard input (protunel) or its lifeline (the helper)
+  closes. The helper ends when protunel hangs up. So whoever is killed, card, routes
+  and name rules are gone; there is nothing to repair at the next start.
+- Routes and the nftables table are made over netlink. The only program the helper
+  runs is `/usr/bin/resolvectl`.
+- The packages carry a polkit action for the text of the prompt. Its path is the
+  packages' own; elsewhere `pkexec` asks in general words.
+- An AppImage has no switch: root may not read the place it is mounted at.
+
 `pkexec` needs a running polkit agent, which a bare Hyprland session may lack.
 Its exit codes separate "dismissed" (126) from "not authorised" (127). The second
 gets a hint about the agent.
@@ -446,7 +461,13 @@ Not tried: `pkexec` passing a descriptor back, NetworkManager changing networks,
 Docker or a firewall with rules of its own, name servers over IPv6 or TCP, a browser
 with DNS over HTTPS, other distributions, a real VPN.
 
-Until this is built on Linux the PAC address stays there.
+**Then with the real helper and app** (same day, in a private network, with a stand-in
+for `pkexec`): prompt dismissed, refused and answered late; the switch turned off during
+the prompt; a new port; Simple mode and back; engine, helper and protunel killed in
+turn; the next launch; all of it without systemd-resolved, and names and killing the
+helper also with it. `tests/linux.rs` in the crate repeats the helper's part.
+
+The PAC address stays for the AppImage and for browsers already set up.
 
 ## 7. Simple mode: research first
 

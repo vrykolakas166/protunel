@@ -284,8 +284,10 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             menu.append(&PredefinedMenuItem::separator(app)?)?;
         }
 
-        #[cfg(windows)]
-        menu.append(&check_item(app, SWITCH_ID, i18n::t(app, Text::InternalNetwork), state.router.config().switched_on())?)?;
+        if crate::tun::has_switch(app) {
+            let on = crate::tun::switched_on(&state.router.config());
+            menu.append(&check_item(app, SWITCH_ID, i18n::t(app, Text::InternalNetwork), on)?)?;
+        }
         menu.append(
             &MenuItemBuilder::with_id(DISCONNECT_ALL_ID, i18n::t(app, Text::DisconnectAll))
                 .enabled(!state.running_ids().is_empty())
@@ -327,17 +329,14 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
             let _ = commands::open_terminal_window(app, None).await;
         });
     } else if id == SWITCH_ID {
-        #[cfg(windows)]
-        {
-            let app = app.clone();
-            tauri::async_runtime::spawn(async move {
-                let state = app.state::<AppState>();
-                let on = state.router.config().switched_on();
-                let _ = commands::set_network_switch(app.clone(), state, !on).await;
-                // A failure leaves the check mark where it was.
-                rebuild_menu(&app);
-            });
-        }
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let state = app.state::<AppState>();
+            let on = crate::tun::switched_on(&state.router.config());
+            let _ = commands::set_network_switch(app.clone(), state, !on).await;
+            // A failure leaves the check mark where it was.
+            rebuild_menu(&app);
+        });
     } else if id == DISCONNECT_ALL_ID {
         let state = app.state::<AppState>();
         for id in state.running_ids() {

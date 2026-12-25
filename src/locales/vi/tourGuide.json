@@ -142,8 +142,8 @@
       "body": "Một công tắc mở mạng của tất cả kết nối cho các ứng dụng trên máy này. Kết nối nào cần dùng sẽ tự bật."
     },
     "access-linux": {
-      "title": "Truy cập các mạng nội bộ",
-      "body": "protunel phục vụ mạng của tất cả kết nối ở địa chỉ này. Trỏ trình duyệt hoặc ứng dụng vào đây; kết nối nào cần dùng sẽ tự bật."
+      "title": "Mở mạng nội bộ",
+      "body": "Một công tắc mở mạng của mọi kết nối cho tất cả ứng dụng, sau khi hệ thống hỏi mật khẩu quản trị. Kết nối nào cần sẽ tự bật. Bản AppImage không có công tắc: hãy trỏ ứng dụng tới địa chỉ hiện ở đây."
     },
     "network-direct": {
       "title": "Giữ một số mạng đi thẳng",

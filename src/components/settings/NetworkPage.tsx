@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getRouterConfig, listRouterDecisions, listVpns, setNetworks, updateRouterConfig } from "../../api";
 import { formatTimestamp } from "../../format";
+import { useTun } from "../../hooks/useTun";
 import { isWindows } from "../../platform";
 import type { RouterConfig, RoutingDecision, Tunnel, VpnConnection } from "../../types";
 import { CopyLine } from "../CopyLine";
@@ -21,13 +22,14 @@ export function NetworkPage({ tunnels, onError }: { tunnels: Tunnel[]; onError: 
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const direct = useNetworksDraft(DIRECT);
+  const { tun } = useTun(!isWindows);
 
   useEffect(() => {
     getRouterConfig().then(setConfig).catch((e) => onError(String(e)));
     listVpns().then(setVpns).catch(() => {});
   }, [onError]);
 
-  if (!config) return null;
+  if (!config || (!isWindows && !tun)) return null;
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -61,7 +63,8 @@ export function NetworkPage({ tunnels, onError }: { tunnels: Tunnel[]; onError: 
       setTimeout(() => setSaved(false), 1500);
     });
   /** The switch brings the VPNs up by itself. */
-  const on = isWindows && (config.setSystemProxy || !!config.tun);
+  const hasSwitch = isWindows || !!tun?.supported;
+  const on = hasSwitch && ((isWindows && config.setSystemProxy) || !!config.tun);
 
   const directGroup = (
     <Group title={t("direct.title")} tour="settings-direct">
@@ -78,7 +81,7 @@ export function NetworkPage({ tunnels, onError }: { tunnels: Tunnel[]; onError: 
 
   return (
     <>
-      {isWindows && directGroup}
+      {hasSwitch && directGroup}
       <Group title={t("address.title")}>
         <Row title={t("address.socks")} description={t("address.hint")}>
           <div className="mt-2">
@@ -120,9 +123,9 @@ export function NetworkPage({ tunnels, onError }: { tunnels: Tunnel[]; onError: 
           />
         )}
       </Group>
-      {!isWindows && <LinuxProxyHelp port={config.port} />}
-      {/* On Linux "Set up programs" leads here: the address comes first. */}
-      {!isWindows && directGroup}
+      {!isWindows && <LinuxProxyHelp port={config.port} needed={!hasSwitch} />}
+      {/* Without a switch "Set up programs" leads here: the address comes first. */}
+      {!hasSwitch && directGroup}
 
       <RecentConnections tunnels={tunnels} vpns={vpns} />
     </>

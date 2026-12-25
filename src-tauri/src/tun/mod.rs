@@ -2,17 +2,24 @@
 //! the router's rules and feeds them to the router, so programs that know
 //! nothing about proxies follow the rules too.
 //!
-//! This side is an ordinary user's program. The card belongs to a small Windows
-//! service (`crates/protunel-tun`), and packets are parsed by a separate engine
+//! This side is an ordinary user's program. The card belongs to a small helper
+//! (`crates/protunel-tun`), a service on Windows and started through `pkexec` on
+//! Linux, and packets are parsed by a separate engine
 //! process. `worker` keeps the three together.
 
+#[cfg(target_os = "linux")]
+#[path = "helper_linux.rs"]
+mod helper;
+#[cfg(windows)]
+#[path = "helper_windows.rs"]
+mod helper;
 #[cfg(windows)]
 mod install;
-#[cfg(windows)]
 mod worker;
 
 use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, RwLock};
 
 use ipnet::IpNet;
@@ -44,11 +51,17 @@ pub enum Phase {
 /// What stops it, for the page to explain; `Other` comes with a message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(windows), allow(dead_code))]
 pub enum Problem {
     HelperMissing,
+    /// Linux: the switch is on, and nobody has given permission yet.
+    #[cfg_attr(windows, allow(dead_code))]
+    NeedsPermission,
+    /// Linux: a wrong password, or no program on this desktop that asks for it.
+    #[cfg_attr(windows, allow(dead_code))]
+    Refused,
     HelperOutdated,
     /// Another protunel is using the helper.
+    #[cfg_attr(not(windows), allow(dead_code))]
     Busy,
     RouterDown,
     Other,
@@ -87,6 +100,9 @@ pub struct Tun {
     changed: Notify,
     /// Forget past failures and try now.
     retry: Notify,
+    /// The person just asked for the card, so the helper may ask for a password.
+    /// Used up by one try: nothing that happens by itself opens that dialog.
+    may_ask: AtomicBool,
 }
 
 impl Tun {
@@ -96,17 +112,36 @@ impl Tun {
 }
 
 pub fn start(app: &AppHandle) {
-    #[cfg(windows)]
     tauri::async_runtime::spawn(worker::run(app.clone()));
-    let _ = app;
 }
 
-/// The network service is on this machine.
-pub fn service_installed() -> bool {
+/// The card can be used on this machine: the network service is installed, or on
+/// Linux this copy of protunel has the helper.
+pub fn available(app: &AppHandle) -> bool {
     #[cfg(windows)]
-    return protunel_tun::win::service::installed();
+    {
+        let _ = app;
+        protunel_tun::win::service::installed()
+    }
     #[cfg(not(windows))]
-    false
+    helper::supported(app)
+}
+
+/// Full mode has its one switch here. On Windows always, with the system proxy
+/// where there is no service; Linux has no such proxy.
+pub fn has_switch(app: &AppHandle) -> bool {
+    cfg!(windows) || available(app)
+}
+
+/// Where the switch stands. The system proxy means nothing on Linux, and older
+/// versions saved it as on there.
+pub fn switched_on(config: &crate::settings::RouterConfig) -> bool {
+    if cfg!(windows) { config.switched_on() } else { config.tun }
+}
+
+/// The person turned the switch on or pressed a button about it.
+pub fn asked_for(app: &AppHandle) {
+    app.state::<Tun>().may_ask.store(true, Ordering::Relaxed);
 }
 
 /// Looks again at the switch, the rules, the VPNs and the router.
@@ -116,12 +151,11 @@ pub fn refresh(app: &AppHandle) {
     }
 }
 
-/// The switch is on, and this is a mode and a system that has one.
+/// The switch is on, and this is a mode that has one.
 pub fn wanted(app: &AppHandle) -> bool {
-    cfg!(windows) && !crate::access::is_simple(app) && app.state::<AppState>().router.config().tun
+    !crate::access::is_simple(app) && app.state::<AppState>().router.config().tun
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
 fn set_status(app: &AppHandle, status: Status) {
     let tun = app.state::<Tun>();
     {
@@ -249,7 +283,6 @@ fn current_names(app: &AppHandle) -> Names {
 
 /// Server names and addresses in a VPN's settings. A plugin's settings are its
 /// own business, so this goes by the names they all use ("gateway", "host").
-#[cfg_attr(not(windows), allow(dead_code))]
 fn server_hosts(config: &serde_json::Value) -> BTreeSet<String> {
     fn walk(value: &serde_json::Value, out: &mut BTreeSet<String>) {
         match value {
@@ -273,7 +306,6 @@ fn server_hosts(config: &serde_json::Value) -> BTreeSet<String> {
 }
 
 /// The host in "host", "host:port" or "https://host:port/path".
-#[cfg_attr(not(windows), allow(dead_code))]
 fn host_of(text: &str) -> Option<String> {
     let text = text.trim();
     let text = text.split_once("://").map_or(text, |(_, rest)| rest);
@@ -313,35 +345,38 @@ pub async fn connect_direct(app: &AppHandle, host: &str, port: u16) -> std::io::
     Err(last.unwrap_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "the name has no address")))
 }
 
-#[cfg(windows)]
 async fn connect_around(ip: Ipv4Addr, port: u16) -> std::io::Result<TcpStream> {
-    use std::os::windows::io::AsRawSocket;
     let socket = tokio::net::TcpSocket::new_v4()?;
-    protunel_tun::win::machine::go_around(socket.as_raw_socket(), ip)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawSocket;
+        protunel_tun::win::machine::go_around(socket.as_raw_socket(), ip)?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::fd::AsFd;
+        protunel_tun::linux::machine::go_around(socket.as_fd(), ip)?;
+    }
     socket.connect((ip, port).into()).await
-}
-
-#[cfg(not(windows))]
-async fn connect_around(ip: Ipv4Addr, port: u16) -> std::io::Result<TcpStream> {
-    TcpStream::connect((ip, port)).await
 }
 
 #[tauri::command]
 pub async fn tun_snapshot(app: AppHandle) -> Result<TunSnapshot, String> {
     let status = app.state::<Tun>().status.lock().unwrap().clone();
-    #[cfg(windows)]
-    let (installed, attached) = tauri::async_runtime::spawn_blocking(|| {
-        use protunel_tun::win::{machine, service};
-        (service::installed(), machine::read().unwrap_or_default().attached)
+    let looking = app.clone();
+    let (installed, attached) = tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        use protunel_tun::linux::machine;
+        #[cfg(windows)]
+        use protunel_tun::win::machine;
+        (available(&looking), machine::read().unwrap_or_default().attached)
     })
     .await
     .map_err(|e| e.to_string())?;
-    #[cfg(not(windows))]
-    let (installed, attached) = (false, Vec::new());
     let plan = plan(&app, &attached, &[]);
     let names = current_names(&app);
     Ok(TunSnapshot {
-        supported: cfg!(windows),
+        supported: cfg!(windows) || installed,
         helper_installed: installed,
         status,
         networks: plan.networks.iter().map(Net::to_string).collect(),
@@ -372,6 +407,7 @@ pub async fn install_tun_helper(app: AppHandle) -> Result<bool, String> {
 
 #[tauri::command]
 pub fn retry_tun(app: AppHandle) {
+    asked_for(&app);
     app.state::<Tun>().retry.notify_one();
 }
 

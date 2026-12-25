@@ -31,7 +31,7 @@ The router stays as the engine behind the switch. Its panel goes.
 
 | Today | 1.0 |
 |---|---|
-| System proxy, PAC, bypass list | No switch of their own. The one switch uses them where the network service is not installed, and on Linux until its trials |
+| System proxy, PAC, bypass list | No switch of their own. The one switch uses them where the network service is not installed, and the PAC address stays for the AppImage |
 | Router panel, rule order, regex, port conditions, block | Removed; networks belong to connections |
 | SOCKS port per tunnel | Not offered any more; one shared SOCKS5 address in Settings. A tunnel that has one keeps it until it is turned off |
 | Port forwards | Kept: the TUN cannot reach a server's own `127.0.0.1` |
@@ -119,12 +119,11 @@ stay in the vault, so migration never deletes vault entries.
    (`networks.rs`). It runs the first time Full mode is in use; an install only ever
    used in Simple mode keeps its rules.
 3. DNS in the Windows service. Done (tun-mode.md).
-4. The new screens. Done on Windows. On Linux the main window shows the address
-   instead of a switch until step 5. Tried on Arch with Hyprland (2026-12-25), with a
+4. The new screens. Done. Tried on Linux on Arch with Hyprland (2026-12-25), with a
    made-up 0.14.6 configuration and SSH servers in containers; no real VPN.
-5. Linux: TUN and DNS on a real machine, then drop the proxy there. Tried in a
-   private network namespace (2026-12-25, `tun-mode.md`, "names, later") and for a
-   few seconds on the machine's own network. Nothing is built.
+5. Linux: the card and names. Built (tun-mode.md, "Linux"), for the packages; the
+   AppImage keeps the address. Left to do: the package on a real machine, with a VPN,
+   sleep, a change of Wi-Fi, Docker and Tailscale.
 6. Update tests from 0.10, 0.13 and 0.14.6 on clean machines. Release 1.0.
 
 ## Decisions needed

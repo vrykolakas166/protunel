@@ -20,13 +20,14 @@
       ]
     },
     "rust": {
-      "paths": ["src-tauri/**", "crates/protunel-tun/**"],
+      "paths": ["src-tauri/**", "crates/protunel-tun/**", "scripts/build-tun.mjs"],
       "commands": [
         { "argv": ["bun", "test", "tests/ipcContract.test.ts"] },
         { "argv": ["bun", "run", "build"] },
         { "cwd": "src-tauri", "argv": ["cargo", "check", "--locked"] },
         { "cwd": "src-tauri", "argv": ["cargo", "test", "--lib", "--locked"] },
-        { "cwd": "crates/protunel-tun", "argv": ["cargo", "test", "--locked"] }
+        { "cwd": "crates/protunel-tun", "argv": ["cargo", "test", "--locked", "--features", "helper"] },
+        { "cwd": "crates/protunel-tun", "argv": ["cargo", "test", "--locked", "--features", "helper", "--test", "linux", "--", "--ignored"] }
       ]
     },
     "ssh-it": {
