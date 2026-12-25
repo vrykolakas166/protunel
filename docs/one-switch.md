@@ -120,7 +120,8 @@ stay in the vault, so migration never deletes vault entries.
    used in Simple mode keeps its rules.
 3. DNS in the Windows service. Done (tun-mode.md).
 4. The new screens. Done on Windows. On Linux the main window shows the address
-   instead of a switch until step 5, and the screens have not been tried there.
+   instead of a switch until step 5. Tried on Arch with Hyprland (2026-12-25), with a
+   made-up 0.14.6 configuration and SSH servers in containers; no real VPN.
 5. Linux: TUN and DNS on a real machine, then drop the proxy there.
 6. Update tests from 0.10, 0.13 and 0.14.6 on clean machines. Release 1.0.
 

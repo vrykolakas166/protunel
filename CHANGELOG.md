@@ -22,6 +22,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 - The Windows installer (.exe) has a new Options page: install the network service, and pick the OpenVPN and FortiGate plugins, which protunel downloads when it first starts. The .msi installs the network service for everyone on the computer.
 - Process capture has been removed; the new switch replaces it.
 - When protunel's local port is in use, the main window says so and offers Retry, and keeps the port you chose.
+- On Hyprland, the lines protunel gives you to paste follow the config you have: hyprland.lua or hyprland.conf.
 
 ### Fixes
 

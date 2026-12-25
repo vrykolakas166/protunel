@@ -27,7 +27,7 @@
     },
     "add": {
       "title": "Add an SSH tunnel",
-      "body": "Choose Add tunnel and enter the SSH host, port and username. On the first connection protunel shows the server’s key fingerprint: compare it with one you trust before accepting."
+      "body": "Choose New › New SSH tunnel and enter the SSH host, port and username. On the first connection protunel shows the server’s key fingerprint: compare it with one you trust before accepting."
     },
     "add-auth": {
       "title": "Choose how to sign in",
@@ -59,7 +59,7 @@
     },
     "settings": {
       "title": "Find settings by subject",
-      "body": "Settings has General (mode, startup, language), Tunnels (keepalive and reconnect), Terminal (suggestions and notifications), Backup and About. The button next to it picks a theme."
+      "body": "Settings has General (mode, startup, language), Network (always direct, the address for programs, recent connections), Tunnels (keepalive and reconnect), Terminal (suggestions and notifications), Backup and About. The button next to it picks a theme."
     },
     "settings-config": {
       "title": "Export and import a configuration",

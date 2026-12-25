@@ -22,6 +22,7 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 - Trình cài đặt Windows (.exe) có thêm trang Options: cài dịch vụ mạng và chọn plugin OpenVPN, FortiGate; protunel tải các plugin này ở lần mở đầu tiên. Bản .msi cài dịch vụ mạng cho mọi người dùng trên máy.
 - Đã bỏ tính năng "Ứng dụng qua router"; công tắc mới thay thế tính năng này.
 - Khi cổng cục bộ của protunel đang bị chiếm, cửa sổ chính báo rõ, có nút Thử lại và giữ nguyên cổng bạn đã chọn.
+- Trên Hyprland, các dòng protunel đưa ra để dán khớp với tệp cấu hình bạn đang dùng: hyprland.lua hoặc hyprland.conf.
 
 ### Sửa lỗi
 

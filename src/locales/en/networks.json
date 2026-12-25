@@ -99,12 +99,12 @@
     "pacFirefox": "Firefox: Settings → Network Settings → <code>Automatic proxy configuration URL</code>, paste the URL, and tick <code>Proxy DNS when using SOCKS v5</code>.",
     "pacChromium": "Chromium, Chrome, Edge, Brave — add to the launch command or its .desktop file:",
     "pacNote": "While protunel runs, browsers reach your internal networks. Once it is closed they connect directly, so nothing needs switching back. In Firefox, set network.proxy.failover_timeout to 10 in about:config so internal sites work again right after protunel restarts.",
-    "hyprlandHeading": "Every app you launch (add to ~/.config/hypr/hyprland.conf):",
+    "hyprlandHeading": "Every app you launch (add to {{file}}):",
     "sessionHeading": "Every app started from your shell (add to ~/.profile or your shell rc):",
     "sessionNote": "Takes effect after logging back in. Covers curl, git and most CLI tools, plus Chromium, Chrome and Electron apps outside GNOME/KDE. Apps that ignore <code>all_proxy</code> keep connecting directly.",
     "chromiumHeading": "Or just Chromium / Chrome — add to the launch command or its .desktop file:",
     "firefoxHeading": "Firefox",
     "firefoxSteps": "Settings → Network Settings → Manual proxy configuration: SOCKS Host <code>127.0.0.1</code>, port <code>{{port}}</code>, SOCKS v5, and tick <code>Proxy DNS when using SOCKS v5</code>.",
-    "failClosed": "Apps pointed at the SOCKS port directly (the lines below) lose the network while protunel is closed. Turn on start-with-system in Settings to keep it running."
+    "failClosed": "Apps pointed at the SOCKS port directly (every way above except the PAC URL) lose the network while protunel is closed. Turn on start-with-system in Settings to keep it running."
   }
 }

@@ -490,7 +490,10 @@ pub fn adopt(data_dir: &Path, db: &Db, store: &crate::settings::RouterStore) -> 
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         back_up(data_dir, db, &format!("{}-{stamp}", env!("CARGO_PKG_VERSION")))?;
     }
-    take_over(data_dir, db, rules, &config, true)?;
+    // The bypass list only ever worked with the system proxy, on Windows. Older
+    // versions saved the proxy as on here too, or it came with an import.
+    let written_for = RouterConfig { set_system_proxy: cfg!(windows) && config.set_system_proxy, ..config.clone() };
+    take_over(data_dir, db, rules, &written_for, true)?;
     store.update(config.on_networks())?;
     for old in ["capture.json", "capture_tracking.json"] {
         let _ = std::fs::remove_file(data_dir.join(old));
@@ -829,7 +832,8 @@ mod tests {
         assert_eq!(db.list_router_rules().unwrap().len(), 2, "the old rules stay for going back");
         let report: Conversion = serde_json::from_slice(&std::fs::read(dir.join(REPORT_FILE)).unwrap()).unwrap();
         assert_eq!((report.dropped.len(), report.default_dropped), (1, Some(Outcome::Block)));
-        assert_eq!(report.bypass_dropped, ["10.*"]);
+        // The list never did anything where there is no system proxy.
+        assert_eq!(report.bypass_dropped, if cfg!(windows) { vec!["10.*"] } else { vec![] });
         let backup = std::fs::read_dir(dir.join("backups")).unwrap().next().unwrap().unwrap().path();
         assert!(backup.join("protunel.db").exists() && backup.join("router.json").exists());
         assert!(!dir.join("capture.json").exists());

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { hyprlandLines, type HyprlandLines } from "../hyprland";
 import { getPlatformStatus } from "../platform";
 import { CopyLine } from "./CopyLine";
 
@@ -20,17 +21,16 @@ interface Props {
  */
 export function LinuxProxyHelp({ port }: Props) {
   const { t } = useTranslation("networks");
-  const [desktop, setDesktop] = useState("");
+  const [hyprland, setHyprland] = useState<HyprlandLines | null>(null);
 
   useEffect(() => {
     getPlatformStatus()
-      .then((s) => setDesktop(s.desktop))
-      .catch(() => setDesktop(""));
+      .then((s) => setHyprland(hyprlandLines(s)))
+      .catch(() => setHyprland(null));
   }, []);
 
   const proxy = `socks5h://127.0.0.1:${port}`;
   const pacUrl = `http://127.0.0.1:${port}/protunel.pac`;
-  const hyprland = desktop.includes("hyprland");
   const code = <code className="font-mono text-text" />;
 
   return (
@@ -50,12 +50,12 @@ export function LinuxProxyHelp({ port }: Props) {
 
         <section className="space-y-1">
           <p className="text-text">
-            {hyprland ? t("linuxProxy.hyprlandHeading") : t("linuxProxy.sessionHeading")}
+            {hyprland ? t("linuxProxy.hyprlandHeading", { file: hyprland.file }) : t("linuxProxy.sessionHeading")}
           </p>
           {hyprland ? (
             <>
-              <CopyLine text={`env = all_proxy,${proxy}`} />
-              <CopyLine text="env = no_proxy,localhost,127.0.0.1,::1" />
+              <CopyLine text={hyprland.env("all_proxy", proxy)} />
+              <CopyLine text={hyprland.env("no_proxy", "localhost,127.0.0.1,::1")} />
             </>
           ) : (
             <>

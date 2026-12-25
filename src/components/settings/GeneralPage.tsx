@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import type { HyprlandLaunch } from "../../hyprland";
 import type { UiMode } from "../../types";
 import { CopyLine } from "../CopyLine";
 import { Group, Row, Switch, type PageProps } from "./parts";
@@ -10,7 +11,7 @@ export function GeneralPage({
   hyprlandLaunch,
 }: PageProps & {
   /** Set only on Hyprland, which ignores XDG autostart entries. */
-  hyprlandLaunch: string | null;
+  hyprlandLaunch: HyprlandLaunch | null;
 }) {
   const { t } = useTranslation("settingsPanel");
   const simple = settings.uiMode === "simple";
@@ -58,8 +59,8 @@ export function GeneralPage({
         >
           {settings.autostartEnabled && hyprlandLaunch && (
             <div className="mt-2 space-y-1 text-[11px] text-muted">
-              <p>{t("hyprlandAutostart")}</p>
-              <CopyLine text={`exec-once = ${hyprlandLaunch} --autostart`} />
+              <p>{t("hyprlandAutostart", { file: hyprlandLaunch.file })}</p>
+              <CopyLine text={hyprlandLaunch.line} />
             </div>
           )}
         </Row>

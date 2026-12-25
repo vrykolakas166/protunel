@@ -192,9 +192,9 @@ The AppImage updates itself from inside the app. It bundles its own WebKit, whic
 
 - Vault: needs a running Secret Service (`gnome-keyring`, or KeePassXC with Secret Service on). The app checks at startup and shows the fix if it is missing.
 - Tray: StatusNotifierItem. Works on KDE, XFCE and waybar's `tray` module. GNOME needs the AppIndicator extension. Left-click toggles the window.
-- Proxy for other apps: there is no system-wide proxy setting to write, so Settings › Network provides ready-to-paste lines instead. These are `env` lines for `hyprland.conf` (or `export` for a shell profile), a Chromium flag, and Firefox steps, all filled in with the router port.
+- Proxy for other apps: there is no system-wide proxy setting to write, so Settings › Network provides ready-to-paste lines instead. These are `env` lines for Hyprland's config (`hyprland.lua` or `hyprland.conf`, or `export` for a shell profile), a Chromium flag, and Firefox steps, all filled in with the router port.
 - Browsers: point them at `http://127.0.0.1:1090/protunel.pac` (the router port, which answers this one URL itself). While protunel runs they reach your internal networks; once it is closed they connect directly, so nothing needs switching back. Firefox takes it under Network Settings, Chromium-based browsers via `--proxy-pac-url`. They do not accept a `file://` PAC.
-- Hyprland: ignores XDG autostart. Settings shows the `exec-once` line when start-at-login is on. On the NVIDIA driver the app disables WebKit's DMA-BUF renderer itself, which otherwise draws a blank window.
+- Hyprland: ignores XDG autostart. Settings shows the line to add to its config when start-at-login is on. On the NVIDIA driver the app disables WebKit's DMA-BUF renderer itself, which otherwise draws a blank window.
 - Laggy window on Wayland: if the log shows `Disabled hardware acceleration because GTK failed to initialize GL: No available configurations for the given pixel format`, GTK3 found no usable EGL config, so WebKit draws everything on the CPU. Running through XWayland restores acceleration. Use `exec-once = env GDK_BACKEND=x11 protunel` in `hyprland.conf`, or copy protunel's `.desktop` file to `~/.local/share/applications/` and set `Exec=env GDK_BACKEND=x11 protunel`.
 - The switch is Windows-only for now. On Linux, programs use the address shown in the main window.
 

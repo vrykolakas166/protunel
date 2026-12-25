@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { hyprlandLines, type HyprlandLines } from "../hyprland";
 import { getPlatformStatus, isWindows } from "../platform";
 import type { PlatformStatus, Tunnel } from "../types";
 import { CopyLine } from "./CopyLine";
@@ -30,16 +31,16 @@ function writeDismissed(value: string) {
 
 /** Fix commands per problem. The agent fix uses gcr's socket-activated agent,
  * which ships with gnome-keyring, so one install covers both problems.
- * Hyprland also needs the variables exported from `hyprland.conf`, since no
+ * Hyprland also needs the variables exported from its own config, since no
  * desktop session does it for the apps it launches. */
-function fixLines(problem: Problem, status: PlatformStatus, hyprland: boolean): string[] {
+function fixLines(problem: Problem, status: PlatformStatus, hyprland: HyprlandLines | null): string[] {
   if (problem === "vault") {
     const lines = status.installCommand ? [`${status.installCommand} gnome-keyring`] : [];
-    if (hyprland) lines.push("exec-once = gnome-keyring-daemon --start --components=secrets");
+    if (hyprland) lines.push(hyprland.start("gnome-keyring-daemon --start --components=secrets"));
     return lines;
   }
   const lines = ["systemctl --user enable --now gcr-ssh-agent.socket"];
-  if (hyprland) lines.push("env = SSH_AUTH_SOCK,$XDG_RUNTIME_DIR/gcr/ssh");
+  if (hyprland) lines.push(hyprland.env("SSH_AUTH_SOCK", "$XDG_RUNTIME_DIR/gcr/ssh"));
   return lines;
 }
 
@@ -72,7 +73,7 @@ export function SetupNotice({ tunnels }: Props) {
   const key = problems.join(",");
   if (problems.length === 0 || dismissed === key) return null;
 
-  const hyprland = status.desktop.includes("hyprland");
+  const hyprland = hyprlandLines(status);
 
   return (
     <div data-tour="linux-setup" className="space-y-2 border-b border-border bg-coral/10 px-4 py-2 text-xs text-text">
@@ -96,7 +97,7 @@ export function SetupNotice({ tunnels }: Props) {
           ))}
         </div>
       ))}
-      {hyprland && <p className="text-muted">{t("setup.hyprlandNote")}</p>}
+      {hyprland && <p className="text-muted">{t("setup.hyprlandNote", { starts: hyprland.starts, file: hyprland.file })}</p>}
     </div>
   );
 }

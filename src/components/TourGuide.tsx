@@ -22,8 +22,8 @@ const stepDefinitions: (TourStep & { panel?: TourPanel; platform?: "windows" | "
   // Networks first (in the form above), then the switch, then checking.
   { id: "access", chapter: "networks", target: "access", platform: "windows" },
   { id: "access-linux", chapter: "networks", target: "access", platform: "linux" },
-  { id: "network-direct", chapter: "networks", target: "settings-direct", panel: "settings:network" },
   { id: "network-pac", chapter: "networks", target: "router-pac", panel: "settings:network", platform: "linux" },
+  { id: "network-direct", chapter: "networks", target: "settings-direct", panel: "settings:network" },
   { id: "network-recent", chapter: "networks", target: "settings-recent", panel: "settings:network" },
   { id: "terminal", chapter: "terminal", target: "terminal", keys: ["Ctrl+T"] },
   { id: "settings", chapter: "settings", target: "settings" },

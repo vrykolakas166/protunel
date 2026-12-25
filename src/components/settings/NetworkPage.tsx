@@ -63,19 +63,22 @@ export function NetworkPage({ tunnels, onError }: { tunnels: Tunnel[]; onError: 
   /** The switch brings the VPNs up by itself. */
   const on = isWindows && (config.setSystemProxy || !!config.tun);
 
+  const directGroup = (
+    <Group title={t("direct.title")} tour="settings-direct">
+      <div className="space-y-2 px-3.5 py-3">
+        <NetworksField draft={direct} label={t("direct.label")} hint={t("direct.hint")} disabled={busy} />
+        <div className="flex justify-end">
+          <button type="button" className={primaryButton} disabled={busy} onClick={() => void saveDirect()}>
+            {saved ? t("saved") : tc("save")}
+          </button>
+        </div>
+      </div>
+    </Group>
+  );
+
   return (
     <>
-      <Group title={t("direct.title")} tour="settings-direct">
-        <div className="space-y-2 px-3.5 py-3">
-          <NetworksField draft={direct} label={t("direct.label")} hint={t("direct.hint")} disabled={busy} />
-          <div className="flex justify-end">
-            <button type="button" className={primaryButton} disabled={busy} onClick={() => void saveDirect()}>
-              {saved ? t("saved") : tc("save")}
-            </button>
-          </div>
-        </div>
-      </Group>
-
+      {isWindows && directGroup}
       <Group title={t("address.title")}>
         <Row title={t("address.socks")} description={t("address.hint")}>
           <div className="mt-2">
@@ -118,6 +121,8 @@ export function NetworkPage({ tunnels, onError }: { tunnels: Tunnel[]; onError: 
         )}
       </Group>
       {!isWindows && <LinuxProxyHelp port={config.port} />}
+      {/* On Linux "Set up programs" leads here: the address comes first. */}
+      {!isWindows && directGroup}
 
       <RecentConnections tunnels={tunnels} vpns={vpns} />
     </>
@@ -160,7 +165,7 @@ function RecentConnections({ tunnels, vpns }: { tunnels: Tunnel[]; vpns: VpnConn
               <span className="min-w-0 flex-1 break-all font-mono text-text">
                 {d.host}:{d.port}
               </span>
-              <span className={d.outcome === "ok" ? "text-muted" : "break-all text-coral"}>
+              <span className={d.outcome === "ok" ? "text-muted" : "basis-full pl-[4.5rem] break-words text-coral"}>
                 {via(d)}
                 {d.outcome !== "ok" && ` · ${d.outcome}`}
               </span>

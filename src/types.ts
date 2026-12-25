@@ -397,6 +397,8 @@ export interface TerminalExit {
 export interface PlatformStatus {
   /** `XDG_CURRENT_DESKTOP`, lower-cased ("hyprland", "kde", …); empty on Windows. */
   desktop: string;
+  /** Hyprland is configured by `hyprland.lua`, not `hyprland.conf`. */
+  hyprlandLua: boolean;
   vaultAvailable: boolean;
   sshAgentAvailable: boolean;
   /** e.g. "sudo pacman -S --needed"; empty when the distro is unknown. */

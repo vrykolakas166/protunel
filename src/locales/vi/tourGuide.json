@@ -27,7 +27,7 @@
     },
     "add": {
       "title": "Thêm tunnel SSH",
-      "body": "Chọn Thêm tunnel rồi nhập máy chủ SSH, cổng và tên người dùng. Lần kết nối đầu, protunel hiện vân tay khóa máy chủ: so với vân tay bạn tin cậy rồi mới chấp nhận."
+      "body": "Chọn Mới › Tunnel SSH mới rồi nhập máy chủ SSH, cổng và tên người dùng. Lần kết nối đầu, protunel hiện vân tay khóa máy chủ: so với vân tay bạn tin cậy rồi mới chấp nhận."
     },
     "add-auth": {
       "title": "Chọn cách đăng nhập",
@@ -59,7 +59,7 @@
     },
     "settings": {
       "title": "Tìm cài đặt theo chủ đề",
-      "body": "Cài đặt gồm Chung (chế độ, khởi động, ngôn ngữ), Tunnel (keepalive và kết nối lại), Terminal (gợi ý và thông báo), Sao lưu và Giới thiệu. Nút bên cạnh dùng để chọn chủ đề."
+      "body": "Cài đặt gồm Chung (chế độ, khởi động, ngôn ngữ), Mạng (luôn đi thẳng, địa chỉ cho ứng dụng, kết nối gần đây), Tunnel (keepalive và kết nối lại), Terminal (gợi ý và thông báo), Sao lưu và Giới thiệu. Nút bên cạnh dùng để chọn chủ đề."
     },
     "settings-config": {
       "title": "Xuất và nhập cấu hình",

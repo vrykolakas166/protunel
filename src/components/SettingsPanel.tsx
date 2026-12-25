@@ -4,6 +4,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { getSettings, updateSettings } from "../api";
 import { settingsPatch } from "../settingsPatch";
+import { hyprlandLines, type HyprlandLaunch } from "../hyprland";
 import type { Settings, Tunnel, UpdateSnapshot } from "../types";
 import { Modal } from "./Modal";
 import { getPlatformStatus, isWindows } from "../platform";
@@ -84,7 +85,7 @@ export function SettingsPanel({
   /** The last manual check found nothing (a background one stays quiet). */
   const [upToDate, setUpToDate] = useState(false);
   /** Set only on Hyprland, which ignores XDG autostart entries. */
-  const [hyprlandLaunch, setHyprlandLaunch] = useState<string | null>(null);
+  const [hyprlandLaunch, setHyprlandLaunch] = useState<HyprlandLaunch | null>(null);
   /** An export or import is mid-way: a stray backdrop click must not lose it. */
   const [inBackupFlow, setInBackupFlow] = useState(false);
   const onBackupFlow = useCallback((inFlow: boolean) => setInBackupFlow(inFlow), []);
@@ -95,7 +96,8 @@ export function SettingsPanel({
     if (isWindows) return;
     getPlatformStatus()
       .then((s) => {
-        setHyprlandLaunch(s.desktop.includes("hyprland") ? s.launchCommand : null);
+        const lines = hyprlandLines(s);
+        setHyprlandLaunch(lines && { file: lines.file, line: lines.start(`${s.launchCommand} --autostart`) });
       })
       .catch(() => {});
   }, []);

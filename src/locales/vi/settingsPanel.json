@@ -31,7 +31,7 @@
     "light": "Sáng"
   },
   "themeNoMatch": "Không có chủ đề phù hợp.",
-  "hyprlandAutostart": "Hyprland bỏ qua mục autostart mà tuỳ chọn này ghi ra. Hãy thêm dòng sau vào ~/.config/hypr/hyprland.conf:",
+  "hyprlandAutostart": "Hyprland bỏ qua mục autostart mà tuỳ chọn này ghi ra. Hãy thêm dòng sau vào {{file}}:",
   "updatedByPackageManager": "Cập nhật qua trình quản lý gói của hệ thống.",
   "preferences": {
     "title": "Giao diện",
