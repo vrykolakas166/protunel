@@ -16,15 +16,38 @@ use uuid::Uuid;
 use crate::db::Db;
 use crate::router::rules::RuleAction;
 use crate::router::RouterState;
+use crate::settings::RouterConfig;
 use crate::AppState;
 
 /// Whether the Internal network switch reads on, independent of VPN-only use.
 pub fn is_on(app: &AppHandle) -> bool {
     app.try_state::<AppState>()
         .is_some_and(|state| {
-            let config = state.router.config();
-            config.enabled && config.tunnels_allowed
+            network_on(&state.router.config())
         })
+}
+
+fn network_on(config: &RouterConfig) -> bool {
+    config.enabled && config.tunnels_allowed
+}
+
+/// What the Internal network switch saves.
+fn network_switched(config: &mut RouterConfig, on: bool, any_manual_vpn: bool) {
+    config.enabled = on || any_manual_vpn;
+    config.tunnels_allowed = on;
+    if on {
+        // Simple mode has no other way to point a browser at the router.
+        config.set_system_proxy = true;
+    }
+}
+
+/// What a VPN switch saves, once the VPN's own row is written. Also what a
+/// launch in Simple mode puts right after a split write.
+fn vpn_switched(config: &mut RouterConfig, any_manual_vpn: bool) {
+    config.enabled = network_on(config) || any_manual_vpn;
+    if config.enabled {
+        config.set_system_proxy = true;
+    }
 }
 
 fn any_manual_vpn(db: &Db) -> bool {
@@ -92,12 +115,7 @@ pub async fn set(app: &AppHandle, on: bool) -> Result<(), String> {
     let state = app.state::<AppState>();
     let mut config = state.router.config();
     let previous = config.clone();
-    config.enabled = on || any_manual_vpn(&state.db);
-    config.tunnels_allowed = on;
-    if on {
-        // Simple mode has no other way to point a browser at the router.
-        config.set_system_proxy = true;
-    }
+    network_switched(&mut config, on, any_manual_vpn(&state.db));
     state.router.store.update(config.clone())?;
 
     if config.enabled {
@@ -134,10 +152,7 @@ pub async fn set_vpn(app: &AppHandle, id: Uuid, on: bool) -> Result<(), String> 
     state.db.set_vpn_manual_on(id, on).map_err(|e| e.to_string())?;
     let mut config = state.router.config();
     let previous = config.clone();
-    config.enabled = is_on(app) || any_manual_vpn(&state.db);
-    if config.enabled {
-        config.set_system_proxy = true;
-    }
+    vpn_switched(&mut config, any_manual_vpn(&state.db));
     if let Err(e) = state.router.store.update(config.clone()) {
         let _ = state.db.set_vpn_manual_on(id, vpn.manual_on);
         return Err(e);
@@ -179,12 +194,9 @@ pub fn reconcile_on_launch(app: &AppHandle) {
     if !is_simple(app) { return; }
     let state = app.state::<AppState>();
     let config = state.router.config();
-    let should_run = (config.enabled && config.tunnels_allowed) || any_manual_vpn(&state.db);
-    if config.enabled != should_run {
-        state.router.store.modify_or_log(|c| {
-            c.enabled = should_run;
-            if should_run { c.set_system_proxy = true; }
-        });
+    let manual = any_manual_vpn(&state.db);
+    if config.enabled != (network_on(&config) || manual) {
+        state.router.store.modify_or_log(|c| vpn_switched(c, manual));
     }
 }
 
@@ -192,4 +204,61 @@ pub fn reconcile_on_launch(app: &AppHandle) {
 pub fn is_simple(app: &AppHandle) -> bool {
     app.try_state::<AppState>()
         .is_some_and(|state| state.settings.get().ui_mode.as_deref() == Some("simple"))
+}
+
+/// Simple mode's states, pinned: the people using it cannot repair a router
+/// that comes up wrong, so a change here has to be deliberate.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// (enabled, tunnels_allowed, set_system_proxy)
+    fn config(state: (bool, bool, bool)) -> RouterConfig {
+        RouterConfig {
+            enabled: state.0,
+            tunnels_allowed: state.1,
+            set_system_proxy: state.2,
+            ..RouterConfig::default()
+        }
+    }
+
+    fn state(c: &RouterConfig) -> (bool, bool, bool) {
+        (c.enabled, c.tunnels_allowed, c.set_system_proxy)
+    }
+
+    #[test]
+    fn internal_network_switch() {
+        for start in [(false, true, false), (false, false, true), (true, false, true), (true, true, true)] {
+            for vpn_left_on in [false, true] {
+                let mut c = config(start);
+                network_switched(&mut c, true, vpn_left_on);
+                assert_eq!(state(&c), (true, true, true), "on from {start:?}");
+                assert!(network_on(&c));
+
+                let mut c = config(start);
+                network_switched(&mut c, false, vpn_left_on);
+                // Off keeps the router only for a VPN, and never turns the
+                // saved proxy choice off.
+                assert_eq!(state(&c), (vpn_left_on, false, start.2), "off from {start:?}");
+                assert!(!network_on(&c));
+            }
+        }
+    }
+
+    #[test]
+    fn vpn_switch_never_changes_internal_network() {
+        // Internal network off: the router follows the VPNs.
+        let mut c = config((false, false, false));
+        vpn_switched(&mut c, true);
+        assert_eq!(state(&c), (true, false, true));
+        vpn_switched(&mut c, false);
+        assert_eq!(state(&c), (false, false, true));
+
+        // Internal network on: it stays on whatever the VPNs do.
+        for vpn_left_on in [true, false] {
+            let mut c = config((true, true, true));
+            vpn_switched(&mut c, vpn_left_on);
+            assert_eq!(state(&c), (true, true, true));
+        }
+    }
 }
