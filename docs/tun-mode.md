@@ -100,8 +100,9 @@ ahead of Wi-Fi's 30, so the helper should set a high one, and it should turn IPv
 off on the card. Still untested on Windows: an account without administrator rights, sleep and wake,
 changing Wi-Fi, a machine that never had Wintun, and antivirus.
 
-Not tested on Linux: the engine against the real router, throughput, `pkexec`
-passing the socket through, a polkit prompt on Hyprland, and other distributions.
+Not tested on Linux: `pkexec` passing the socket through, a polkit prompt on
+Hyprland, and other distributions. The engine and names were tried later, see
+"Names, later".
 
 ## 1. The router always runs
 
@@ -397,7 +398,42 @@ was itself `bastion.localtest.me`:
 
 Not tried: a name that only a VPN's DNS knows, a computer with administrator rules.
 
-Linux has not been tried. Until both work the system proxy and PAC stay.
+**Tried on Linux** (2026-12-25, Arch, kernel 7.3). Everything ran in private network,
+mount and user namespaces: a made-up LAN with a name server, an SSH server with an
+internal site behind it, the real protunel (debug build) as an ordinary user, and
+stand-in scripts for the helper. Nothing was built into protunel, and the network of
+the machine itself was never used.
+
+| Question | Result |
+|---|---|
+| Does the engine work with the real router? | Yes, with no rights at all: it is only handed the card's descriptor |
+| Speed through one SSH connection | 2.8 Gbit/s through the card, 3.0 with SOCKS alone (`ssh -D`). With the debug build of the router 0.5 both ways, so the engine is not what limits it |
+| Many connections | 300 requests, 100 at a time, all answered |
+| Can protunel go around the card without rights? | Yes, `SO_BINDTODEVICE`, but not with a strict `rp_filter`: at 1 the answers are dropped, at 0 or 2 they arrive. The kernel uses the higher of `all` and the link's own value |
+| Names with systemd-resolved | Work: `~domain` and the server 198.18.0.2 on the card, no default route. Other names never reached the card |
+| An SSH server inside such a domain | Needs an exception: its own, longer `~name` on the usual link |
+| Names without systemd-resolved | Work with an nftables rule that sends DNS (UDP 53) to a small forwarder, which passes on only the listed domains to 198.18.0.2. `resolv.conf` is not touched, and programs that read it themselves work too |
+| What if the engine is killed? | Card, routes and the settings in systemd-resolved are gone at once |
+| What if the forwarder or its helper is killed? | The kernel drops the rule (`flags owner`, checked within 20 ms), other names go on working |
+| What if only the owner of the card is killed? | The card **stays** while the engine holds the descriptor, so the engine has to end with the helper |
+
+What this means for the design:
+
+- One helper holds all of it (card, forwarder, nftables table), and it must take the
+  engine down with it. Then nothing needs cleaning up after a crash.
+- With systemd-resolved in use, take that way; otherwise nftables. A program that asks
+  a LAN server directly, past systemd-resolved, does not get internal names.
+- An ordinary table instead of an owned one would leave the machine without DNS after
+  a crash. If the kernel has no owned tables, leave names off.
+- The forwarder's own questions must skip the rule (a mark, which needs rights), and
+  the rule needs `route_localnet`, or a forwarder on an address that is not loopback.
+- The page has to say so when `rp_filter` comes out as 1.
+
+Not tried: a prompt from `pkexec`, NetworkManager changing networks, sleep and wake,
+Docker or a firewall with rules of its own, name servers over IPv6 or TCP, a browser
+with DNS over HTTPS, other distributions, a real VPN.
+
+Until this is built on Linux the PAC address stays there.
 
 ## 7. Simple mode: research first
 

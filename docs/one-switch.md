@@ -122,7 +122,9 @@ stay in the vault, so migration never deletes vault entries.
 4. The new screens. Done on Windows. On Linux the main window shows the address
    instead of a switch until step 5. Tried on Arch with Hyprland (2026-12-25), with a
    made-up 0.14.6 configuration and SSH servers in containers; no real VPN.
-5. Linux: TUN and DNS on a real machine, then drop the proxy there.
+5. Linux: TUN and DNS on a real machine, then drop the proxy there. Tried in a
+   private network namespace (2026-12-25, `tun-mode.md`, "Names, later"); not yet on
+   the machine's own network, and nothing is built.
 6. Update tests from 0.10, 0.13 and 0.14.6 on clean machines. Release 1.0.
 
 ## Decisions needed
