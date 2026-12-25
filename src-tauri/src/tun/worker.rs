@@ -57,7 +57,13 @@ pub async fn run(app: AppHandle) {
     let mut shown = (Plan::default(), Names::default());
     let mut failures = 0;
     let mut next_try: Option<Instant> = Some(Instant::now());
+    let mut router_down = false;
     loop {
+        // Its status woke us: what stood in the way is gone.
+        if router_down && app.state::<AppState>().router.running_port().is_some() {
+            router_down = false;
+            (failures, next_try) = (0, Some(Instant::now()));
+        }
         let on = wanted(&app);
         if !on {
             close(&app, &mut session, &mut spare);
@@ -67,6 +73,7 @@ pub async fn run(app: AppHandle) {
         } else if let Err((problem, message)) = step(&app, &mut session, &mut spare, &mut servers, &mut shown, next_try).await {
             let lasted = session.as_ref().is_some_and(|s| s.since.elapsed() > STABLE);
             close(&app, &mut session, &mut spare);
+            router_down = matches!(problem, Problem::RouterDown);
             if lasted {
                 failures = 0;
             }
