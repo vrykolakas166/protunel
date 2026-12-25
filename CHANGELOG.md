@@ -10,12 +10,12 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ### Highlights
 
-- All apps (Windows): a new switch in the Router panel that lets any app, such as DBeaver or a terminal, reach the networks in your IP CIDR rules through your tunnels and VPNs, with no setup in the app. The first time you turn it on, protunel installs a network service, which needs administrator permission once. Supports TCP over IPv4.
+- All apps (Windows): a new switch in the Router panel that lets any app, such as DBeaver or a terminal, reach the networks and host names in your rules (IP CIDR, *.corp.example) through your tunnels and VPNs, with no setup in the app. The first time you turn it on, protunel installs a network service, which needs administrator permission once. Supports TCP over IPv4.
 
 ### Improvements
 
 - The Windows installer (.exe) has a new Options page: install the network service for All apps, and pick the OpenVPN and FortiGate plugins, which protunel downloads when it first starts. The .msi installs the network service for everyone on the computer.
-- Process capture has been removed; All apps replaces it. Use All apps for IP CIDR rules, and System proxy for host name rules.
+- Process capture has been removed; All apps replaces it. Use All apps for IP CIDR and host name rules, and System proxy for regex and port rules.
 - The router now runs whenever protunel does, so there is no switch to forget. On Windows, "System proxy" is its own switch at the top of the Router panel and in the tray menu. If your router was off, the system proxy stays off after this update.
 - VPNs that rules use connect when the system proxy is on or when something needs them. A new option in Router › Settings connects them as soon as protunel starts.
 - When the router's port is in use, the Router panel says so and offers Retry, and keeps the port you chose.

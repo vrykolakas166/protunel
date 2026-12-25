@@ -56,6 +56,7 @@ export function AllAppsRow({ checked, busy, rules, onChange }: Props) {
     }
   };
 
+  const covered = [...tun.networks, ...tun.names];
   const failed = checked && tun.phase === "error";
   const helperProblem = failed && (tun.problem === "helperMissing" || tun.problem === "helperOutdated");
   const skipped = (s: TunSkipped) =>
@@ -77,7 +78,7 @@ export function AllAppsRow({ checked, busy, rules, onChange }: Props) {
               onClick={() => setOpen(!open)}
               className="font-medium text-accent hover:underline"
             >
-              {t("allApps.networks", { count: tun.networks.length })}
+              {t("allApps.networks", { count: covered.length })}
             </button>
           </p>
         </div>
@@ -86,10 +87,10 @@ export function AllAppsRow({ checked, busy, rules, onChange }: Props) {
 
       {open && (
         <div className="mt-2 space-y-1.5 rounded-md border border-border bg-bg/60 p-2.5 text-[11px] text-muted">
-          {tun.networks.length === 0 ? (
+          {covered.length === 0 ? (
             <p>{t("allApps.none")}</p>
           ) : (
-            <p className="break-words font-mono text-text">{tun.networks.join("  ")}</p>
+            <p className="break-words font-mono text-text">{covered.join("  ")}</p>
           )}
           {tun.skipped.map((s) => (
             <p key={s.network} className="text-amber">
@@ -98,6 +99,10 @@ export function AllAppsRow({ checked, busy, rules, onChange }: Props) {
           ))}
           <p>{t("allApps.limits")}</p>
         </div>
+      )}
+
+      {checked && tun.phase === "on" && tun.message && (
+        <p className="mt-2 text-xs text-amber">{t("allApps.namesFailed", { message: tun.message })}</p>
       )}
 
       {asking && !tun.helperInstalled && (

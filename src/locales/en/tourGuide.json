@@ -87,7 +87,7 @@
     },
     "router-all-apps": {
       "title": "Include apps that ignore the proxy",
-      "body": "Turn on All apps for DBeaver, terminals and other apps that do not use the Windows proxy. They reach the networks in your IP CIDR rules with no setup in the app."
+      "body": "Turn on All apps for DBeaver, terminals and other apps that do not use the Windows proxy. They reach the networks and host names in your rules with no setup in the app."
     },
     "terminal": {
       "title": "Open the SSH terminal",

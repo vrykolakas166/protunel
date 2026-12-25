@@ -10,12 +10,12 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ### Nổi bật
 
-- Tất cả ứng dụng (Windows): công tắc mới trong bảng Router, cho phép mọi ứng dụng như DBeaver hoặc terminal truy cập các mạng trong quy tắc IP CIDR qua tunnel và VPN mà không cần cấu hình trong ứng dụng. Ở lần bật đầu tiên, protunel cài một dịch vụ mạng và cần quyền quản trị một lần. Hỗ trợ TCP qua IPv4.
+- Tất cả ứng dụng (Windows): công tắc mới trong bảng Router, cho phép mọi ứng dụng như DBeaver hoặc terminal truy cập các mạng và tên máy chủ trong quy tắc (IP CIDR, *.corp.example) qua tunnel và VPN mà không cần cấu hình trong ứng dụng. Ở lần bật đầu tiên, protunel cài một dịch vụ mạng và cần quyền quản trị một lần. Hỗ trợ TCP qua IPv4.
 
 ### Cải thiện
 
 - Trình cài đặt Windows (.exe) có thêm trang Options: cài dịch vụ mạng cho Tất cả ứng dụng và chọn plugin OpenVPN, FortiGate; protunel tải các plugin này ở lần mở đầu tiên. Bản .msi cài dịch vụ mạng cho mọi người dùng trên máy.
-- Đã bỏ tính năng "Ứng dụng qua router"; Tất cả ứng dụng thay thế tính năng này. Dùng Tất cả ứng dụng cho quy tắc IP CIDR và Proxy hệ thống cho quy tắc theo tên máy chủ.
+- Đã bỏ tính năng "Ứng dụng qua router"; Tất cả ứng dụng thay thế tính năng này. Dùng Tất cả ứng dụng cho quy tắc IP CIDR và tên máy chủ, Proxy hệ thống cho quy tắc regex và quy tắc theo cổng.
 - Router giờ luôn chạy cùng protunel, không còn công tắc để quên bật. Trên Windows, "Proxy hệ thống" là một công tắc riêng ở đầu bảng Router và trong menu khay. Nếu trước đây bạn tắt router, proxy hệ thống vẫn tắt sau khi cập nhật.
 - VPN mà quy tắc dùng sẽ kết nối khi proxy hệ thống đang bật hoặc khi có ứng dụng cần tới. Tùy chọn mới trong Router › Cài đặt cho phép kết nối chúng ngay khi mở protunel.
 - Khi cổng của router đang bị chiếm, bảng Router báo rõ, có nút Thử lại và giữ nguyên cổng bạn đã chọn.

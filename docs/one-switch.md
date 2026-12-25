@@ -117,7 +117,7 @@ stay in the vault, so migration never deletes vault entries.
 2. Data model, matcher and migration, with old against new comparison tests. Done
    (`networks.rs`), not wired up: conversion must run together with the screen that
    reports it. Simple mode still reads the old rules.
-3. DNS in the Windows service, clearing its own stale policy rules at start.
+3. DNS in the Windows service. Done (tun-mode.md), fed by today's host rules.
 4. The new screens. On Linux the switch uses today's means until step 5.
 5. Linux: TUN and DNS on a real machine, then drop the proxy there.
 6. Update tests from 0.10, 0.13 and 0.14.6 on clean machines. Release 1.0.

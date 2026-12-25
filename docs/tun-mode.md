@@ -368,6 +368,35 @@ effect in them on that machine, probably because it has browser policy keys.
 `nslookup` ignores policy rules, so it is no way to check. Policy rules match
 domains and their subdomains only, not regular expressions.
 
+**Built for Windows** (2026-12-25, protocol 2). Host rules `*.x` and plain names
+that lead to a tunnel or VPN become policy rules. The service writes them
+(`helper/names.rs`) and always adds the routes to the name server 198.18.0.2 and
+the placeholders 198.19.0.0/16.
+
+- The rules live in volatile registry keys with fixed ids: a restart of the machine
+  clears them, and nothing of another program is touched.
+- A killed service is started again by Windows, once, clears them and stops.
+- The VPN servers, and SSH servers dialled from this machine, are exceptions (a policy
+  rule without a server), or a domain would hold the way in to itself. A Direct rule
+  above a wider one is an exception too. If a name still comes back as a
+  placeholder, `connect_direct` refuses it instead of looping.
+- Rules with a port, regular expressions and other wildcards are left out.
+- With policy rules set by an administrator, Windows ignores these. The page says so;
+  addresses go on working.
+
+Tried with the real app, a stand-in SSH server and `*.localtest.me`, whose SSH server
+was itself `bastion.localtest.me`:
+
+| Question | Result |
+|---|---|
+| Do names reach the SSH server as names? | Yes: a host, a deeper one, the bare domain, and 40 at once |
+| Does the server's own name stay out? | Yes, it kept its real address |
+| What if the service is killed? | Rules gone after 0.5 s; everything worked again after 3.2 s |
+| What if protunel is killed? | Card and rules gone within 1 s |
+| Anything left? | No: routes, DNS servers and Tailscale's two rules as before |
+
+Not tried: a name that only a VPN's DNS knows, a computer with administrator rules.
+
 Linux has not been tried. Until both work the system proxy and PAC stay.
 
 ## 7. Simple mode: research first

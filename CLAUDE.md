@@ -286,7 +286,7 @@ compiled snapshot and the live listener stay in step with the database.
 
 Windows, Full mode, `RouterConfig.tun`. A Wintun card `protunel0` takes the
 networks of enabled IP rules that go to a tunnel or VPN, plus ready VPNs' own
-networks, and an engine turns that traffic into SOCKS connections to the router.
+networks and the names of plain host rules, and an engine turns that traffic into SOCKS connections to the router.
 Three processes: protunel (user) plans and supervises (`tun/worker.rs`, one
 task); the helper (`protunel-network-service`, a LocalSystem service in
 `Program Files\protunel\network`) owns the card and its routes; the engine (`hev-socks5-tunnel` with
@@ -301,6 +301,11 @@ task); the helper (`protunel-network-service`, a LocalSystem service in
   never plain `TcpStream::connect`: a routed address would come back to the
   router and loop. VPN servers (plugins dial them) and DNS servers (UDP) are cut
   out of the routes (`plan.rs` `keep_out`).
+- Names (`tun::names`, `helper/names.rs`): Windows policy rules send them to the
+  engine's `mapdns`, which answers with a placeholder (198.19/16) and passes the name
+  to the router. Whatever protunel or a plugin dials by name itself must be in
+  `except`, or its lookup leads back to the router. The registry keys are volatile
+  and cleared before the card goes, at service start and at uninstall.
 - `router::emit_status`, `apply_change` and a VPN's network report call
   `tun::refresh`; the worker also looks at the machine's networks every 5 s.
 - UAC is asked only from the panel (`install_tun_helper`), never by a retry. An

@@ -1,5 +1,5 @@
-//! protunel's network helper: owns the card `protunel0` and its routes, and
-//! nothing else. It runs as a Windows service with full rights, so it takes no
+//! protunel's network helper: owns the card `protunel0`, its routes and the
+//! names that lead to it, and nothing else. It runs as a Windows service with full rights, so it takes no
 //! paths, reads no config, runs no program and never looks inside a packet.
 //!
 //!   protunel-network-service install     from an elevated prompt, asked for by protunel
@@ -10,6 +10,8 @@
 mod card;
 #[cfg(windows)]
 mod install;
+#[cfg(windows)]
+mod names;
 #[cfg(windows)]
 mod session;
 #[cfg(windows)]

@@ -2,19 +2,26 @@
 //!
 //! protunel sends `hello`, then `open`; the helper answers `opening` with the
 //! name of the pipe the engine must connect to, and `up` when the card works.
-//! `routes` replaces the whole list. When protunel hangs up, for any reason,
+//! `routes` replaces the whole list, and so does `names`. When protunel hangs up, for any reason,
 //! the helper removes the card and stops.
+
+use std::net::Ipv4Addr;
 
 use serde::{Deserialize, Serialize};
 
 /// Raised when an older helper would misunderstand this protunel.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 pub const MAX_LINE: usize = 64 * 1024;
 
 pub const SERVICE: &str = "ProtunelNetwork";
 pub const CONTROL_PIPE: &str = r"\\.\pipe\ProtunelNetwork";
 pub const CARD: &str = "protunel0";
-pub const CARD_ADDRESS: std::net::Ipv4Addr = std::net::Ipv4Addr::new(198, 18, 0, 1);
+pub const CARD_ADDRESS: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 1);
+/// The engine answers lookups here with an address from `PLACEHOLDERS`, and hands
+/// the name on when somebody connects to it. The helper routes both to the card.
+pub const NAME_SERVER: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 2);
+/// Its first address and prefix. For benchmarks (RFC 2544), so never a real network.
+pub const PLACEHOLDERS: (Ipv4Addr, u8) = (Ipv4Addr::new(198, 19, 0, 0), 16);
 pub const MTU: usize = 1500;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,6 +30,8 @@ pub enum Request {
     Hello { protocol: u32 },
     Open { routes: Vec<String> },
     Routes { routes: Vec<String> },
+    /// Patterns as in [`crate::names`]. `except` stay with the usual name servers.
+    Names { names: Vec<String>, except: Vec<String> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +42,7 @@ pub enum Reply {
     Up,
     /// The new list is in place.
     Routed,
+    Named,
     /// The engine hung up and the card is gone. `open` may be sent again.
     Down { message: String },
     /// The last request failed. After `open`, the card is gone.
@@ -121,10 +131,12 @@ mod tests {
         assert!(lines.pop::<Request>().is_err());
     }
 
-    /// The longest list allowed fits in one message.
+    /// The longest lists allowed fit in one message.
     #[test]
     fn a_full_list_fits() {
         let routes = vec!["255.255.255.255/32".to_string(); crate::net::MAX_ROUTES];
         assert!(encode(&Request::Open { routes }).len() < MAX_LINE);
+        let names = vec![format!(".{}", "a".repeat(253)); crate::names::MAX_NAMES];
+        assert!(encode(&Request::Names { names, except: vec![] }).len() < MAX_LINE);
     }
 }

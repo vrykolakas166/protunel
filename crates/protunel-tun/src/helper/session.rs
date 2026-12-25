@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use protunel_tun::net;
+use protunel_tun::{names, net};
 use protunel_tun::proto::{encode, Lines, Reply, Request, MTU, PROTOCOL};
 use protunel_tun::win::pipe::{only_user, Pipe};
 use protunel_tun::{frame, win};
@@ -64,6 +64,10 @@ pub fn serve(control: &Pipe) {
                 Request::Routes { routes } => net::parse_all(&routes).and_then(|nets| {
                     let card = current.lock().unwrap().clone().ok_or("the card is not open")?;
                     card.set_routes(&nets).map(|()| Reply::Routed)
+                }),
+                Request::Names { names, except } => names::parse_all(&names, &except).and_then(|(names, except)| {
+                    let card = current.lock().unwrap().clone().ok_or("the card is not open")?;
+                    card.set_names(&names, &except).map(|()| Reply::Named)
                 }),
             };
             say(control, &result.unwrap_or_else(|message| Reply::Error { message }));

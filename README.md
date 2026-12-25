@@ -44,7 +44,7 @@ Get the latest build from the [Releases page](https://github.com/vrykolakas166/p
 ### Proxy router
 
 - One local SOCKS5 port. Ordered rules pick a tunnel per destination instead of per app.
-- All apps (Windows): a virtual network card sends the networks in your IP rules through the router for every program, with no setup in the program.
+- All apps (Windows): a virtual network card sends the networks and host names in your rules through the router for every program, with no setup in the program.
 
 ### Terminal
 
@@ -224,11 +224,11 @@ The router is the one place that resolves locally. IP and CIDR rules need an add
 
 ### All apps (Windows)
 
-For programs that do not use the Windows proxy, such as DBeaver or a terminal. Turning it on creates a network card, `protunel0`, and routes the networks of your IP CIDR rules that lead to a tunnel or VPN into it. The router then applies the rules as usual. Other traffic is not touched, and the card and its routes go away when the switch is turned off or protunel closes.
+For programs that do not use the Windows proxy, such as DBeaver or a terminal. Turning it on creates a network card, `protunel0`, and routes the networks of your IP CIDR rules that lead to a tunnel or VPN into it. Host rules such as `*.corp.example` work too: Windows is told to look those names up through protunel, also when only the VPN's or server's own DNS knows them. The router then applies the rules as usual. Other traffic is not touched, and the card and its routes go away when the switch is turned off or protunel closes.
 
 The first time, it installs a Windows service, "protunel Network Service", which needs administrator permission once. The service runs only while All apps is on.
 
-Limits: TCP over IPv4 only (no UDP or ping), and host name rules do not apply, so keep "System proxy" on as well if you use them. Networks this computer is already attached to are skipped.
+Limits: TCP over IPv4 only (no UDP or ping), and regex and port rules do not apply, so keep "System proxy" on as well if you use them. A browser set to always use its own secure DNS cannot find internal names unless you add an exception there. Networks this computer is already attached to are skipped.
 
 ## SSH terminal
 

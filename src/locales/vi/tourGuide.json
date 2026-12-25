@@ -87,7 +87,7 @@
     },
     "router-all-apps": {
       "title": "Hỗ trợ cả ứng dụng không dùng proxy",
-      "body": "Bật Tất cả ứng dụng cho DBeaver, terminal và các ứng dụng không dùng proxy của Windows. Chúng truy cập được các mạng trong quy tắc IP CIDR mà không cần cấu hình gì."
+      "body": "Bật Tất cả ứng dụng cho DBeaver, terminal và các ứng dụng không dùng proxy của Windows. Chúng truy cập được các mạng và tên máy chủ trong quy tắc mà không cần cấu hình gì."
     },
     "terminal": {
       "title": "Mở terminal SSH",

@@ -16,8 +16,10 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Mutex, RwLock};
 
 use ipnet::IpNet;
+use protunel_tun::names::{holds, parse as parse_name, MAX_NAMES};
 use protunel_tun::net::Net;
 use protunel_tun::plan::{Attached, Plan, Skipped, Why};
+use protunel_tun::proto::PLACEHOLDERS;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::net::TcpStream;
@@ -25,7 +27,8 @@ use tokio::sync::Notify;
 
 use crate::db::VpnConnection;
 use crate::events::TUN_STATUS_EVENT;
-use crate::router::rules::{CompiledRule, Matcher, RuleAction};
+use crate::networks::Network;
+use crate::router::rules::{CompiledRule, Matcher, RuleAction, RuleKind};
 use crate::AppState;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -68,6 +71,8 @@ pub struct TunSnapshot {
     pub status: Status,
     /// What goes, or would go, through the card.
     pub networks: Vec<String>,
+    /// The names that do, as rules write them.
+    pub names: Vec<String>,
     pub skipped: Vec<Skipped>,
 }
 
@@ -159,6 +164,81 @@ fn plan(app: &AppHandle, attached: &[Attached], keep_out: &[Ipv4Addr]) -> Plan {
     plan
 }
 
+/// Names whose lookups go to the card, and those that must not. Both as
+/// `protunel_tun::names` patterns.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Names {
+    domains: Vec<String>,
+    except: Vec<String>,
+    skipped: Vec<Skipped>,
+}
+
+/// The pattern for a host rule that is a plain name or `*.name`.
+fn name_pattern(rule: &CompiledRule) -> Option<String> {
+    let text = rule.rule.pattern.trim();
+    if rule.rule.kind != RuleKind::HostWildcard {
+        return None;
+    }
+    let Ok(Network::Domain(name)) = text.parse::<Network>() else { return None };
+    let pattern = if text.starts_with("*.") { format!(".{name}") } else { name };
+    parse_name(&pattern).ok()
+}
+
+/// Names from the rules that lead to a tunnel or a VPN. A rule with a port is
+/// left out: a lookup has no port. `vpn_servers` and `ssh_servers` are dialled
+/// from this machine, by plugins and by protunel, so a domain that holds one
+/// must not send its own way in through itself.
+fn names(rules: &[CompiledRule], vpn_servers: &BTreeSet<String>, ssh_servers: &BTreeSet<String>) -> Names {
+    let on = || rules.iter().filter(|r| r.rule.enabled && r.rule.port.is_none());
+    // What the router would decide for a host by its name.
+    let action = |host: &str| {
+        on().find(|r| match &r.matcher {
+            Matcher::Host(re) => re.is_match(host),
+            Matcher::All => true,
+            Matcher::Cidr(_) => false,
+        })
+        .map(|r| r.rule.action)
+    };
+    let mut out = Names::default();
+    for rule in on().filter(|r| matches!(r.rule.action, RuleAction::Vpn | RuleAction::Tunnel)) {
+        if let Some(pattern) = name_pattern(rule).filter(|p| !out.domains.contains(p)) {
+            out.domains.push(pattern);
+        }
+    }
+    let direct = on()
+        .filter(|r| r.rule.action == RuleAction::Direct)
+        .filter_map(name_pattern)
+        .filter(|p| action(p.trim_start_matches('.')) == Some(RuleAction::Direct));
+    // One reached through a VPN is dialled there by name, without a lookup here.
+    let ssh = ssh_servers.iter().filter(|h| action(h) != Some(RuleAction::Vpn)).cloned();
+    let except: BTreeSet<String> = vpn_servers
+        .iter()
+        .cloned()
+        .chain(ssh)
+        .map(|h| h.trim_end_matches('.').to_ascii_lowercase())
+        .filter(|h| parse_name(h).is_ok())
+        .chain(direct)
+        .filter(|p| out.domains.iter().any(|d| holds(d, p.trim_start_matches('.'))))
+        .collect();
+    out.except = except.into_iter().take(MAX_NAMES / 2).collect();
+    for name in out.domains.split_off(out.domains.len().min(MAX_NAMES - out.except.len())) {
+        out.skipped.push(Skipped { network: shown_name(&name), why: Why::TooMany });
+    }
+    out
+}
+
+fn shown_name(pattern: &str) -> String {
+    if pattern.starts_with('.') { format!("*{pattern}") } else { pattern.to_string() }
+}
+
+fn current_names(app: &AppHandle) -> Names {
+    let state = app.state::<AppState>();
+    let vpn_servers = state.db.list_vpns().unwrap_or_default().iter().flat_map(|v| server_hosts(&v.config)).collect();
+    // One behind a jump host is looked up there.
+    let ssh_servers = state.db.list().unwrap_or_default().into_iter().filter(|t| t.jump_tunnel_id.is_none()).map(|t| t.host).collect();
+    names(&state.router.rules(), &vpn_servers, &ssh_servers)
+}
+
 /// Server names and addresses in a VPN's settings. A plugin's settings are its
 /// own business, so this goes by the names they all use ("gateway", "host").
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -208,6 +288,11 @@ pub async fn connect_direct(app: &AppHandle, host: &str, port: u16) -> std::io::
     };
     let mut last = None;
     for address in tokio::net::lookup_host((host, port)).await? {
+        if matches!(address.ip(), IpAddr::V4(ip) if Net::new(PLACEHOLDERS.0, PLACEHOLDERS.1).contains(ip)) {
+            // The answer of our own name server: connecting would come back here.
+            last = Some(std::io::Error::other(format!("{host} is only known through a tunnel or a VPN")));
+            continue;
+        }
         let connected = match address.ip() {
             IpAddr::V4(ip) if tun.is_routed(ip) => connect_around(ip, port).await,
             _ => TcpStream::connect(address).await,
@@ -246,12 +331,14 @@ pub async fn tun_snapshot(app: AppHandle) -> Result<TunSnapshot, String> {
     #[cfg(not(windows))]
     let (installed, attached) = (false, Vec::new());
     let plan = plan(&app, &attached, &[]);
+    let names = current_names(&app);
     Ok(TunSnapshot {
         supported: cfg!(windows),
         helper_installed: installed,
         status,
         networks: plan.networks.iter().map(Net::to_string).collect(),
-        skipped: plan.skipped,
+        names: names.domains.iter().map(|n| shown_name(n)).collect(),
+        skipped: plan.skipped.into_iter().chain(names.skipped).collect(),
     })
 }
 
@@ -332,6 +419,55 @@ mod tests {
         let v4: Vec<String> = v4.iter().map(Net::to_string).collect();
         assert_eq!(v4, ["10.1.0.0/16", "10.2.0.0/16", "172.18.2.0/24"]);
         assert_eq!(v6, [Skipped { network: "fd00::/8".into(), why: Why::Ipv6 }]);
+    }
+
+    fn host_rule(position: i64, pattern: &str, action: RuleAction) -> RouterRule {
+        RouterRule { position, port: None, ..rule(RuleKind::HostWildcard, pattern, action, true) }
+    }
+
+    fn set(hosts: &[&str]) -> BTreeSet<String> {
+        hosts.iter().map(|h| h.to_string()).collect()
+    }
+
+    #[test]
+    fn names_come_from_plain_host_rules() {
+        let (rules, _) = compile_all(vec![
+            host_rule(0, "*.Corp.example", RuleAction::Vpn),
+            host_rule(1, "git.other.example", RuleAction::Tunnel),
+            host_rule(2, "db-*.corp", RuleAction::Vpn),
+            host_rule(3, "*.ads.example", RuleAction::Block),
+            host_rule(4, "10.1.2.3", RuleAction::Vpn),
+            rule(RuleKind::HostWildcard, "*.port.example", RuleAction::Vpn, true),
+            RouterRule { enabled: false, ..host_rule(5, "*.off.example", RuleAction::Vpn) },
+            RouterRule { kind: RuleKind::HostRegex, ..host_rule(6, "corp", RuleAction::Vpn) },
+        ]);
+        let found = names(&rules, &set(&[]), &set(&[]));
+        assert_eq!(found, Names { domains: vec![".corp.example".into(), "git.other.example".into()], ..Names::default() });
+    }
+
+    #[test]
+    fn the_way_in_never_leads_through_itself() {
+        let (rules, _) = compile_all(vec![
+            host_rule(0, "*.public.corp.example", RuleAction::Direct),
+            host_rule(1, "*.corp.example", RuleAction::Vpn),
+            host_rule(2, "*.lab.example", RuleAction::Tunnel),
+            host_rule(3, "*.late.corp.example", RuleAction::Direct),
+        ]);
+        let found = names(
+            &rules,
+            &set(&["VPN.corp.example", "vpn.elsewhere.example", "10.0.0.1"]),
+            &set(&["bastion.lab.example", "inner.corp.example"]),
+        );
+        // inner.corp.example is reached through the VPN, and the last rule never applies.
+        assert_eq!(found.except, [".public.corp.example", "bastion.lab.example", "vpn.corp.example"]);
+    }
+
+    #[test]
+    fn too_many_names_are_reported() {
+        let (rules, _) = compile_all((0..=MAX_NAMES as i64).map(|i| host_rule(i, &format!("*.n{i}.example"), RuleAction::Vpn)).collect());
+        let found = names(&rules, &set(&[]), &set(&[]));
+        assert_eq!(found.domains.len(), MAX_NAMES);
+        assert_eq!(found.skipped, [Skipped { network: format!("*.n{MAX_NAMES}.example"), why: Why::TooMany }]);
     }
 
     #[test]

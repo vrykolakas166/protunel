@@ -8,14 +8,14 @@ use std::time::{Duration, Instant};
 
 use protunel_tun::net::Net;
 use protunel_tun::plan::Plan;
-use protunel_tun::proto::{Reply, Request, CARD_ADDRESS, MTU};
+use protunel_tun::proto::{Reply, Request, CARD_ADDRESS, MTU, NAME_SERVER, PLACEHOLDERS};
 use protunel_tun::win::client::{self, Client, Failure};
 use protunel_tun::win::machine;
 use tauri::{AppHandle, Manager};
 use tokio::process::Child;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
-use super::{announce, plan, server_hosts, set_status, wanted, Phase, Problem, Status, Tun};
+use super::{announce, current_names, plan, server_hosts, set_status, wanted, Names, Phase, Problem, Status, Tun};
 use crate::vpn::process::{scrub, win::Job, win::SPAWN_LOCK, TempDir};
 use crate::AppState;
 
@@ -44,6 +44,8 @@ struct Session {
     _folder: TempDir,
     port: u16,
     routes: Vec<Net>,
+    /// As last asked for, also when the helper refused.
+    names: Names,
     since: Instant,
 }
 
@@ -51,7 +53,7 @@ pub async fn run(app: AppHandle) {
     let tun = app.state::<Tun>();
     let mut session: Option<Session> = None;
     let mut servers = Servers::default();
-    let mut shown = Plan::default();
+    let mut shown = (Plan::default(), Names::default());
     let mut failures = 0;
     let mut next_try: Option<Instant> = Some(Instant::now());
     loop {
@@ -113,7 +115,7 @@ async fn step(
     app: &AppHandle,
     session: &mut Option<Session>,
     servers: &mut Servers,
-    shown: &mut Plan,
+    shown: &mut (Plan, Names),
     next_try: Option<Instant>,
 ) -> Result<(), Fault> {
     let state = app.state::<AppState>();
@@ -136,8 +138,9 @@ async fn step(
     let mut keep_out = machine.dns;
     keep_out.extend(servers.addresses(app).await);
     let plan = plan(app, &machine.attached, &keep_out);
-    if (&plan.networks, &plan.skipped) != (&shown.networks, &shown.skipped) {
-        *shown = plan.clone();
+    let names = current_names(app);
+    if (&plan.networks, &plan.skipped, &names) != (&shown.0.networks, &shown.0.skipped, &shown.1) {
+        *shown = (plan.clone(), names.clone());
         announce(app);
     }
 
@@ -148,17 +151,28 @@ async fn step(
                 // Both lists count as routed until the helper has answered.
                 app.state::<Tun>().routed.write().unwrap().extend(&plan.routes);
                 s.set_routes(&plan.routes).await?;
-                *app.state::<Tun>().routed.write().unwrap() = plan.routes;
+                *app.state::<Tun>().routed.write().unwrap() = with_placeholders(&plan.routes);
             }
         }
         None => {
             set_status(app, Status { phase: Phase::Starting, ..Status::default() });
-            *app.state::<Tun>().routed.write().unwrap() = plan.routes.clone();
+            *app.state::<Tun>().routed.write().unwrap() = with_placeholders(&plan.routes);
             *session = Some(open(app, port, plan.routes).await?);
             set_status(app, Status { phase: Phase::On, ..Status::default() });
         }
     }
+    if let Some(s) = session.as_mut().filter(|s| s.names != names) {
+        // Addresses work without names, so a refusal is told and not fatal.
+        let message = s.set_names(names).await?;
+        set_status(app, Status { phase: Phase::On, problem: None, message });
+    }
     Ok(())
+}
+
+/// The helper routes these to the card too. Never empty, so `connect_direct`
+/// always looks closely while the card is up.
+fn with_placeholders(routes: &[Net]) -> Vec<Net> {
+    routes.iter().copied().chain([Net::new(PLACEHOLDERS.0, PLACEHOLDERS.1)]).collect()
 }
 
 async fn open(app: &AppHandle, port: u16, routes: Vec<Net>) -> Result<Session, Fault> {
@@ -200,7 +214,7 @@ async fn open(app: &AppHandle, port: u16, routes: Vec<Net>) -> Result<Session, F
     if let Some(handle) = engine.raw_handle() {
         job.assign(handle).map_err(other)?;
     }
-    let mut session = Session { client, replies, engine, _job: job, _folder: folder, port, routes, since: Instant::now() };
+    let mut session = Session { client, replies, engine, _job: job, _folder: folder, port, routes, names: Names::default(), since: Instant::now() };
     match answer(&mut session.replies).await? {
         Reply::Up => Ok(session),
         reply => Err(unexpected(reply)),
@@ -216,9 +230,12 @@ fn engine_config(pipe: &str, port: u16) -> Result<String, Fault> {
     if !pipe.chars().all(|c| c.is_ascii_alphanumeric() || r"\.-".contains(c)) {
         return Err(other("the network service named a strange pipe"));
     }
+    let (placeholders, prefix) = PLACEHOLDERS;
+    let netmask = Ipv4Addr::from(u32::MAX << (32 - prefix));
     Ok(format!(
         "tunnel:\n  name: '{pipe}'\n  mtu: {MTU}\n  ipv4: {CARD_ADDRESS}\n\
          socks5:\n  address: 127.0.0.1\n  port: {port}\n  udp: tcp\n\
+         mapdns:\n  address: {NAME_SERVER}\n  port: 53\n  network: {placeholders}\n  netmask: {netmask}\n  cache-size: 10000\n\
          misc:\n  log-level: error\n"
     ))
 }
@@ -260,6 +277,21 @@ impl Session {
             Reply::Routed => {
                 self.routes = routes.to_vec();
                 Ok(())
+            }
+            reply => Err(unexpected(reply)),
+        }
+    }
+
+    /// Why the helper refused, if it did.
+    async fn set_names(&mut self, names: Names) -> Result<Option<String>, Fault> {
+        let request = Request::Names { names: names.domains.clone(), except: names.except.clone() };
+        self.client.send(&request).map_err(other)?;
+        self.names = names;
+        match answer(&mut self.replies).await? {
+            Reply::Named => Ok(None),
+            Reply::Error { message } => {
+                log::warn!("all apps: names: {message}");
+                Ok(Some(message))
             }
             reply => Err(unexpected(reply)),
         }

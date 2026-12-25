@@ -46,6 +46,9 @@ unsafe extern "system" fn service_main(_argc: u32, _argv: *mut PWSTR) {
         SetServiceStatus(handle, &status);
     };
     report(SERVICE_START_PENDING, NO_ERROR);
+    // Names left by a service that was killed. Windows starts it again for this
+    // (`install::register`).
+    crate::names::clear();
     let code = match Pipe::create(CONTROL_PIPE, LOGGED_IN_USERS, 64 * 1024) {
         Ok(pipe) => {
             let pipe = CONTROL.get_or_init(|| pipe);

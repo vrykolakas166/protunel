@@ -175,6 +175,7 @@ export interface TunSnapshot {
   problem: TunProblem | null;
   message: string | null;
   networks: string[];
+  names: string[];
   skipped: TunSkipped[];
 }
 

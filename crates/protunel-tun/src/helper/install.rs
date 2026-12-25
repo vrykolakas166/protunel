@@ -98,7 +98,7 @@ fn register(manager: &ScHandle, exe: &Path) -> Result<(), (u32, String)> {
     // Quoted, or Windows would try C:\Program.exe first.
     let command = wide(&format!("\"{}\"", exe.display()));
     let (name, title) = (wide(SERVICE), wide(TITLE));
-    let access = SERVICE_CHANGE_CONFIG | windows_sys::Win32::Storage::FileSystem::WRITE_DAC;
+    let access = SERVICE_CHANGE_CONFIG | SERVICE_START | windows_sys::Win32::Storage::FileSystem::WRITE_DAC;
     let service = match open(access).map_err(|e| (exit::SERVICE, format!("opening the service: {e}")))? {
         Some(service) => {
             let ok = unsafe {
@@ -134,6 +134,23 @@ fn register(manager: &ScHandle, exe: &Path) -> Result<(), (u32, String)> {
     let mut about = wide(ABOUT);
     let about = SERVICE_DESCRIPTIONW { lpDescription: about.as_mut_ptr() };
     unsafe { ChangeServiceConfig2W(service.0, SERVICE_CONFIG_DESCRIPTION, (&raw const about).cast()) };
+
+    // Killed, it leaves its name rules behind; started again, it clears them and
+    // stops by itself. Once: a second failure within the hour is left alone.
+    let mut actions = [
+        SC_ACTION { Type: SC_ACTION_RESTART, Delay: 500 },
+        SC_ACTION { Type: SC_ACTION_NONE, Delay: 0 },
+    ];
+    let failure = SERVICE_FAILURE_ACTIONSW {
+        dwResetPeriod: 3600,
+        lpRebootMsg: std::ptr::null_mut(),
+        lpCommand: std::ptr::null_mut(),
+        cActions: actions.len() as u32,
+        lpsaActions: actions.as_mut_ptr(),
+    };
+    if unsafe { ChangeServiceConfig2W(service.0, SERVICE_CONFIG_FAILURE_ACTIONS, (&raw const failure).cast()) } == 0 {
+        return Err((exit::SERVICE, last("setting what happens when the service fails")));
+    }
 
     let mut descriptor: *mut c_void = std::ptr::null_mut();
     unsafe {
@@ -178,6 +195,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 /// package does that next (`installer/network-service.wxs`).
 pub fn uninstall() -> Result<(), String> {
     stop()?;
+    crate::names::clear();
     if let Some(service) = open(DELETE).map_err(|e| format!("opening the service: {e}"))? {
         if unsafe { DeleteService(service.0) } == 0 {
             return Err(last("removing the service"));

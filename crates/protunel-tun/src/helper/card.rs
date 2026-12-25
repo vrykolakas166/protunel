@@ -8,7 +8,7 @@ use std::net::Ipv4Addr;
 use std::sync::Mutex;
 
 use protunel_tun::net::Net;
-use protunel_tun::proto::{CARD, CARD_ADDRESS, MTU};
+use protunel_tun::proto::{CARD, CARD_ADDRESS, MTU, NAME_SERVER, PLACEHOLDERS};
 use protunel_tun::win::wide;
 use windows_sys::core::{GUID, PCWSTR};
 use windows_sys::Win32::Foundation::*;
@@ -102,6 +102,8 @@ unsafe impl Sync for Card {}
 
 impl Drop for Card {
     fn drop(&mut self) {
+        // Before the card: lookups must not go where nobody answers.
+        crate::names::clear();
         unsafe {
             if !self.session.is_null() {
                 (self.wintun.end_session)(self.session);
@@ -112,7 +114,8 @@ impl Drop for Card {
 }
 
 impl Card {
-    /// The card with its address, working, and no routes yet.
+    /// The card with its address, working, and only the routes to its name
+    /// server and placeholders.
     pub fn open() -> Result<Self, String> {
         let wintun = Wintun::load()?;
         let adapter = unsafe { (wintun.create_adapter)(wide(CARD).as_ptr(), wide("protunel").as_ptr(), &CARD_GUID) };
@@ -123,6 +126,9 @@ impl Card {
         unsafe { (wintun.get_luid)(adapter, &mut luid) };
         let mut card = Self { wintun, adapter, session: std::ptr::null_mut(), luid, routes: Mutex::default() };
         card.configure()?;
+        for net in [Net::host(NAME_SERVER), Net::new(PLACEHOLDERS.0, PLACEHOLDERS.1)] {
+            check(&format!("adding the route {net}"), unsafe { CreateIpForwardEntry2(&card.route(&net)) })?;
+        }
         card.session = unsafe { (card.wintun.start_session)(card.adapter, RING) };
         if card.session.is_null() {
             return Err(last("starting the network card"));
@@ -177,6 +183,11 @@ impl Card {
             current.remove(net);
         }
         Ok(())
+    }
+
+    /// Makes these the whole list of names that lead to the card.
+    pub fn set_names(&self, names: &[String], except: &[String]) -> Result<(), String> {
+        crate::names::set(names, except)
     }
 
     fn route(&self, net: &Net) -> MIB_IPFORWARD_ROW2 {
