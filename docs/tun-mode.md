@@ -340,7 +340,24 @@ part is asking it only about the domains in the rules:
 - **Linux** can do it per card with systemd-resolved, but that is not always
   running (it is not on the owner's machine).
 
-Until this exists the system proxy and PAC stay.
+**Tried on Windows** (2026-12-25, spike card, a stand-in SOCKS server, one policy
+rule for `.pt-test.example` naming the engine's `mapdns` address):
+
+| Question | Result |
+|---|---|
+| Do names reach the router? | Yes, as names, from curl, Python, Chrome and Edge, including the bare domain and deeper subdomains |
+| How long does a lookup take? | 3 to 7 ms. Other names still went to the usual DNS servers, in 8 to 10 ms |
+| When does it start working? | Right away; adding the rule took 0.2 s |
+| Do other rules survive? | Yes. Tailscale keeps two policy rules of its own; they were the same afterwards |
+| What if the service is killed? | The rule stays. Names under it fail after about 12 s, all others work. Removing the rule clears it, so the service must do that when it starts |
+
+Not settled: a browser set to its own encrypted DNS. The setting never took
+effect in Chrome or Edge on that machine, probably because it has browser policy
+keys, so those runs say nothing about it. Firefox was not installed. `nslookup`
+ignores policy rules, so it is no way to check. Policy rules match domains and
+their subdomains only, not regular expressions.
+
+Linux has not been tried. Until both work the system proxy and PAC stay.
 
 ## 7. Simple mode: research first
 
