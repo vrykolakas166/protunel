@@ -30,7 +30,7 @@ The router stays as the engine behind the switch. Its panel goes.
 
 | Today | 1.0 |
 |---|---|
-| System proxy, PAC, bypass list | Removed on a platform once TUN and DNS are proven there |
+| System proxy, PAC, bypass list | No switch of their own. The one switch uses them where the network service is not installed, and on Linux until its trials |
 | Router panel, rule order, regex, port conditions, block | Removed; networks belong to connections |
 | SOCKS port per tunnel | Removed; one shared SOCKS5 address in Settings |
 | Port forwards | Kept: the TUN cannot reach a server's own `127.0.0.1` |
@@ -100,10 +100,23 @@ note on how to undo that setting.
 **Going back**: Settings offers to restore a backup. Passwords are not in it; they
 stay in the vault, so migration never deletes vault entries.
 
+## Installers
+
+- `.exe`: an Options page before the files are copied (`installer/hooks.nsh`). The
+  network service is ticked; the plugins, OpenVPN and FortiGate, are not. The
+  chosen plugin ids go to `setup-plugins.txt` in the data folder, and protunel
+  installs them at its next launch through the library, with the usual signature
+  checks. Silent installs and updates show and do nothing of this.
+- `.msi`: always installs the service, for everyone on the machine. It has no
+  plugin choice: plugins belong to a user, the package to the machine.
+- A plugin added to the library later needs a line in `hooks.nsh`.
+
 ## Work plan
 
 1. Uninstall and leftover files. Left to do: vault entries and "Remove all data".
-2. Data model, matcher and migration, with old against new comparison tests.
+2. Data model, matcher and migration, with old against new comparison tests. Done
+   (`networks.rs`), not wired up: conversion must run together with the screen that
+   reports it. Simple mode still reads the old rules.
 3. DNS in the Windows service, clearing its own stale policy rules at start.
 4. The new screens. On Linux the switch uses today's means until step 5.
 5. Linux: TUN and DNS on a real machine, then drop the proxy there.
@@ -112,6 +125,6 @@ stay in the vault, so migration never deletes vault entries.
 ## Decisions needed
 
 1. Settled: rules that cannot be converted are dropped at 1.0.
-2. Machines that cannot install the service: say so and show the SOCKS5 address
-   (proposed), or keep the system proxy as a fallback.
+2. Settled: without the service the switch uses the system proxy, for browsers and
+   apps that follow it, and offers "Open to all apps", which installs the service.
 3. Settled: no separate patch. The proxy problem it was for does not happen.

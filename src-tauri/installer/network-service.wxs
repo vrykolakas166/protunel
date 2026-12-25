@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Removing protunel also removes its network service (All apps), which protunel
-     installs itself, outside this package. Not during an update.
+<!-- The package installs protunel's network service (All apps) for everyone on the
+     machine, since it has the rights for it anyway, and removes it with protunel.
+     An update replaces the service. The service copies itself to
+     protunel\network, which is where Windows runs it from.
 
      These run with full rights, so every path is under Program Files or System32,
      where only administrators can write. Never use INSTALLDIR here: the package
@@ -8,13 +10,31 @@
      runs. -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Fragment>
-    <!-- Empty: naming it in tauri.windows.conf.json is what links this file in. -->
-    <ComponentGroup Id="NetworkService" />
+    <!-- A folder of its own under Program Files, not INSTALLDIR (above). -->
+    <DirectoryRef Id="ProgramFiles64Folder">
+      <Directory Id="NetworkServiceParent" Name="protunel">
+        <Directory Id="NetworkServiceSetup" Name="network-setup" />
+      </Directory>
+    </DirectoryRef>
+
+    <!-- Named in tauri.windows.conf.json, which is also what links this file in.
+         Sources are relative to target/release/wix/x64, where light runs. -->
+    <ComponentGroup Id="NetworkService" Directory="NetworkServiceSetup">
+      <Component Id="NetworkServiceExe" Guid="*" Win64="yes">
+        <File Id="NetworkServiceExe" Source="..\..\resources\protunel-network-service.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="NetworkServiceDll" Guid="*" Win64="yes">
+        <File Id="NetworkServiceDll" Source="..\..\resources\wintun.dll" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
 
     <Property Id="NETWORKSERVICE" Secure="yes">
       <RegistrySearch Id="NetworkServiceSearch" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\ProtunelNetwork" Name="ImagePath" Type="raw" Win64="yes" />
     </Property>
 
+    <!-- Failing here must not undo the whole install: protunel offers it again. -->
+    <CustomAction Id="InstallNetworkService" Directory="ProgramFiles64Folder" Execute="deferred" Impersonate="no" Return="ignore"
+                  ExeCommand="&quot;[ProgramFiles64Folder]protunel\network-setup\protunel-network-service.exe&quot; install" />
     <CustomAction Id="RemoveNetworkService" Directory="ProgramFiles64Folder" Execute="deferred" Impersonate="no" Return="ignore"
                   ExeCommand="&quot;[ProgramFiles64Folder]protunel\network\protunel-network-service.exe&quot; uninstall" />
     <!-- The program above cannot delete itself. rmdir leaves a folder that is not empty. -->
@@ -22,6 +42,7 @@
                   ExeCommand="&quot;[System64Folder]cmd.exe&quot; /d /c &quot;del /f /q &quot;[ProgramFiles64Folder]protunel\network\protunel-network-service.exe&quot; &amp; rmdir &quot;[ProgramFiles64Folder]protunel\network&quot; &amp; rmdir &quot;[ProgramFiles64Folder]protunel&quot;&quot;" />
 
     <InstallExecuteSequence>
+      <Custom Action="InstallNetworkService" After="InstallFiles">NOT (REMOVE="ALL")</Custom>
       <Custom Action="RemoveNetworkService" Before="RemoveFiles">NETWORKSERVICE AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
       <Custom Action="RemoveNetworkFolder" After="RemoveNetworkService">NETWORKSERVICE AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
     </InstallExecuteSequence>

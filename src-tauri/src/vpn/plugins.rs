@@ -187,6 +187,46 @@ pub async fn run_install_job(app: AppHandle, id: String) -> Result<String, Strin
     }
 }
 
+/// The plugins ticked in the installer (`installer/hooks.nsh`), one id a line.
+const CHOSEN_FILE: &str = "setup-plugins.txt";
+
+/// Installs what the installer was asked for, through the library like any other
+/// install. What fails, offline for example, is tried again at the next launch.
+pub fn install_chosen(app: &AppHandle, data_dir: &Path) {
+    let file = data_dir.join(CHOSEN_FILE);
+    let Ok(text) = std::fs::read_to_string(&file) else { return };
+    let present = installed(&app.state::<crate::AppState>().plugins_dir);
+    let mut left: Vec<String> = chosen_ids(&text).into_iter().filter(|id| !present.contains_key(id)).collect();
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        for id in left.clone() {
+            match run_install_job(app.clone(), id.clone()).await {
+                Ok(_) => left.retain(|l| *l != id),
+                Err(e) => log::warn!("plugin {id} chosen in the installer: {e}"),
+            }
+        }
+        let done = if left.is_empty() {
+            std::fs::remove_file(&file)
+        } else {
+            crate::settings::write_atomic(&file, left.join("\n").as_bytes())
+        };
+        if let Err(e) = done {
+            log::warn!("{CHOSEN_FILE}: {e}");
+        }
+    });
+}
+
+fn chosen_ids(text: &str) -> Vec<String> {
+    let mut ids: Vec<String> = text
+        .lines()
+        .map(str::trim)
+        .filter(|id| !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+        .map(String::from)
+        .collect();
+    ids.dedup();
+    ids
+}
+
 pub type PluginBookStore = JsonStore<PluginBook>;
 
 impl PinStore for PluginBook {
@@ -539,6 +579,11 @@ pub async fn parse_profile(plugin: &Installed, profile: &Path, book: &PluginBook
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn installer_choices_are_read_line_by_line() {
+        assert_eq!(chosen_ids("openvpn\r\nfortinet\r\n\r\n../x\r\n"), ["openvpn", "fortinet"]);
+    }
 
     #[test]
     fn install_requests_for_the_same_id_join_one_job() {

@@ -119,6 +119,7 @@ pub fn run() {
             // recovery would restore over our own fresh settings.
             router::system_proxy::recover(app.handle());
 
+            vpn::plugins::install_chosen(app.handle(), &data_dir);
             updates::start(app.handle());
             updates::connect_on_launch(app.handle());
 

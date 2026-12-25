@@ -309,9 +309,16 @@ task); the helper (`protunel-network-service`, a LocalSystem service in
 - `scripts/build-tun.mjs` stages helper, engine, `wintun.dll` (both downloads
   pinned by SHA-256) and licences; it needs clang, llvm-ar and make (`LLVM_BIN`).
   `build.rs` seeds empty stand-ins so `cargo check` works without them.
+- The `.exe` has an Options page (service, plugins) added by redefining Modern UI's
+  `MUI_PAGE_INSTFILES` in `installer/hooks.nsh`; chosen plugins are installed by
+  `plugins::install_chosen` at the next launch. The `.msi` always installs the service.
 - Uninstalling removes the service, updating keeps it: `installer/hooks.nsh`
   (`.exe`), `installer/network-service.wxs` (`.msi`). The `.msi` steps run as
   LocalSystem: never let them use `INSTALLDIR`, which comes from the user's registry.
+
+**Networks** (`networks.rs`, `docs/one-switch.md`): the 1.0 model, where each
+connection lists its networks and the narrowest wins, plus the conversion from
+router rules. Not wired up yet; the router still uses `rules.rs`.
 
 **DNS**: neither `ssh/socks.rs` nor the router calls `resolve_dns()`. Hostnames go
 to the SSH server unresolved, which is what makes internal-only names work.

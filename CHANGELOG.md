@@ -14,6 +14,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ### Improvements
 
+- The Windows installer (.exe) has a new Options page: install the network service for All apps, and pick the OpenVPN and FortiGate plugins, which protunel downloads when it first starts. The .msi installs the network service for everyone on the computer.
 - Process capture has been removed; All apps replaces it. Use All apps for IP CIDR rules, and System proxy for host name rules.
 - The router now runs whenever protunel does, so there is no switch to forget. On Windows, "System proxy" is its own switch at the top of the Router panel and in the tray menu. If your router was off, the system proxy stays off after this update.
 - VPNs that rules use connect when the system proxy is on or when something needs them. A new option in Router › Settings connects them as soon as protunel starts.
