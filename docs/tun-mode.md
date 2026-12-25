@@ -2,7 +2,8 @@
 
 Status: proposal, 2026-12-25, revised the same day: Windows first, since nearly
 all users are on Windows.
-Step 1 (the always-on router, Full mode) is implemented; the rest is not.
+Step 1 (the always-on router, Full mode) is implemented. The first part of step 2
+(the Windows spike) is done; the rest is not.
 
 ## Problem
 
@@ -53,9 +54,25 @@ release source and a stand-in SOCKS server:
 | Can protunel's own connections avoid the card? | Yes. A socket bound to the LAN card with `SO_BINDTODEVICE` did not enter the TUN, although a TUN route matched. No privilege needed |
 | Can names reach the router, not only addresses? | Yes, with the engine's `mapdns`: a lookup got a placeholder address, and connecting to it reached the SOCKS server as `app.noibo1` |
 
-**Nothing has been tested on Windows yet**, so step 2 of the work plan is a
-Windows spike. Read from the engine's source and docs, not tried: it builds with
-MSVC and clang, uses the Wintun driver, and must run as Administrator.
+**On Windows, without a card so far** (2026-12-25, Windows 11, first part of the
+spike in step 2). The engine 2.21.0 was built with clang for MSVC with one file
+replaced, so that packets come from a named pipe instead of Wintun. protunel's
+own userspace stack stood in for the card, and a small server for the router, all
+on loopback:
+
+| Question | Result |
+|---|---|
+| Can the engine run without administrator rights over a pipe? | Yes. 509 KB, at most 20 MB of memory |
+| Do addresses and data arrive intact? | Yes, with 200 connections at once and after a half close |
+| Speed at MTU 1500 | 5 to 6 Gbit/s down and over 6 up on one connection, close to what the test itself can do. One full core at that speed, 0.03% when idle |
+| Added round trip | About 65 µs |
+| Is anything left when the other side is killed? | No. The engine exits within 40 ms |
+
+So the patched engine looks good enough, and a Rust rewrite is not needed unless
+the second part says otherwise. **Still untested on Windows**, because it needs
+Administrator and changes routes: Wintun itself, speed through Windows' own
+network stack, an ordinary user opening a pipe made by an elevated process,
+`IP_UNICAST_IF`, and what is left after the helper is killed.
 
 Not tested on Linux: the engine against the real router, throughput, `pkexec`
 passing the socket through, a polkit prompt on Hyprland, and other distributions.
@@ -133,6 +150,9 @@ Left out:
 - **A network equal to, or inside, one this machine is attached to.** It would
   cut off the local network. The panel names it as skipped. A wider rule such as
   `10.0.0.0/8` is fine: the kernel prefers the narrower local route.
+  Hyper-V's Default Switch takes a random `172.x.x.x/20` that can change at each
+  start of Windows, so a VPN network can be skipped one day and not the next. The
+  message has to say which card is in the way.
 - **The address of a VPN server** that falls inside a routed network. The VPN
   plugin is a separate process whose connection would loop, so the network is
   split around that address.
