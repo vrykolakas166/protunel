@@ -21,9 +21,11 @@ import type {
   PlatformStatus,
   PortForward,
   PortForwardInput,
+  NetworkRoute,
+  NetworkState,
+  NetworkTaken,
   RouterConfig,
   RouterRule,
-  RouterRuleInput,
   RouterSnapshot,
   TunSnapshot,
   RoutingDecision,
@@ -136,16 +138,20 @@ export const retryTun = () => invoke<void>("retry_tun");
 
 export const listRouterRules = () => invoke<RouterRule[]>("list_router_rules");
 
-export const addRouterRule = (input: RouterRuleInput) =>
-  invoke<RouterRule>("add_router_rule", { input });
+/** Full mode's one switch (Windows). */
+export const setNetworkSwitch = (on: boolean) => invoke<RouterConfig>("set_network_switch", { on });
 
-export const updateRouterRule = (id: string, input: RouterRuleInput) =>
-  invoke<RouterRule>("update_router_rule", { id, input });
+export const networkState = () => invoke<NetworkState>("network_state");
 
-export const deleteRouterRule = (id: string) => invoke<void>("delete_router_rule", { id });
+/** Which of these belong to another connection; rejects what is not a network. */
+export const checkNetworks = (route: NetworkRoute | null, networks: string[]) =>
+  invoke<NetworkTaken[]>("check_networks", { route, networks });
 
-export const reorderRouterRules = (ids: string[]) =>
-  invoke<void>("reorder_router_rules", { ids });
+/** The whole list of one connection; takes networks from others. */
+export const setNetworks = (route: NetworkRoute, networks: string[]) =>
+  invoke<void>("set_networks", { route, networks });
+
+export const dismissConversion = () => invoke<void>("dismiss_conversion");
 
 export const listRouterDecisions = () => invoke<RoutingDecision[]>("list_router_decisions");
 

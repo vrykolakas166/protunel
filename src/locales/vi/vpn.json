@@ -16,10 +16,10 @@
   "renameTitle": "Đổi tên VPN",
   "nameLabel": "Tên",
   "deleteTitle": "Xóa VPN?",
-  "deleteMessage": "Xóa “{{name}}” cùng các khóa đã lưu? Các quy tắc router gửi lưu lượng qua VPN này sẽ bị tắt.",
+  "deleteMessage": "Xóa “{{name}}” cùng khóa đã lưu và các mạng của VPN này?",
   "imported": "Đã nhập “{{name}}”.",
-  "importedRules_one": "Đã nhập “{{name}}” và thêm {{count}} quy tắc router cho mạng của nó.",
-  "importedRules_other": "Đã nhập “{{name}}” và thêm {{count}} quy tắc router cho các mạng của nó.",
+  "importedRules_one": "Đã nhập “{{name}}” với {{count}} mạng.",
+  "importedRules_other": "Đã nhập “{{name}}” với {{count}} mạng.",
   "add": {
     "title": "Thêm VPN",
     "intro": "Chọn plugin VPN để nhập hồ sơ hoặc điền thông tin kết nối.",
@@ -75,7 +75,10 @@
     "dns": "Máy chủ DNS (không bắt buộc)",
     "dnsHelp": "Dùng cho tên nội bộ. Để trống: dùng DNS mà máy chủ VPN gửi. Nếu không có, việc tra cứu tên qua VPN này sẽ thất bại.",
     "cancel": "Hủy",
-    "save": "Lưu"
+    "save": "Lưu",
+    "networks": "Các mạng mà VPN này dẫn tới",
+    "networksHelp": "Mỗi dòng một dải địa chỉ hoặc tên miền (gồm cả tên miền con).",
+    "saveAndMove": "Lưu và chuyển"
   },
   "prompt": {
     "title": "Đăng nhập {{name}}",

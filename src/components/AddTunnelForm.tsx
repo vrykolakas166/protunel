@@ -6,6 +6,7 @@ import { allocatePorts, parseHostRange, rangeName, usedLocalPorts } from "../hos
 import { hostKeyId } from "../hooks/useHostKeyMismatches";
 import type { AuthMethod, KnownHostEntry, Tunnel, TunnelInput } from "../types";
 import { Modal } from "./Modal";
+import { NetworksField, useNetworksDraft } from "./NetworksField";
 
 type AuthKind = AuthMethod["kind"];
 type FormMode = "add" | "edit" | "clone";
@@ -15,9 +16,8 @@ interface Props {
   initial?: Tunnel | null;
   suggestedPort?: number;
   tunnels: Tunnel[];
-  /** SOCKS toggle for a brand-new tunnel. Off by default: the Router reaches tunnels without it. */
-  defaultSocksEnabled?: boolean;
-  onSubmit: (input: TunnelInput, secret?: string) => Promise<void>;
+  /** `networks`: what the tunnel leads to, checked already. */
+  onSubmit: (input: TunnelInput, secret: string | undefined, networks: string[]) => Promise<void>;
   /**
    * Enables address ranges in the host field (10.1.1.1-10.1.1.10): one tunnel
    * per address, all sharing the typed secret. Left out where a range makes no
@@ -41,7 +41,6 @@ export function AddTunnelForm({
   initial,
   suggestedPort,
   tunnels,
-  defaultSocksEnabled = false,
   onSubmit,
   onSubmitMany,
   onHostKeyForgotten,
@@ -67,7 +66,8 @@ export function AddTunnelForm({
     (mode === "clone" ? suggestedPort : initial?.localSocksPort) ?? suggestedPort ?? 1080,
   );
   const [autoConnect, setAutoConnect] = useState(mode === "edit" ? (initial?.autoConnect ?? false) : false);
-  const [socksEnabled, setSocksEnabled] = useState(initial?.socksEnabled ?? defaultSocksEnabled);
+  const [socksEnabled, setSocksEnabled] = useState(initial?.socksEnabled ?? false);
+  const networks = useNetworksDraft(mode === "edit" && initial ? { kind: "tunnel", id: initial.id } : null);
   const [jumpTunnelId, setJumpTunnelId] = useState(initial?.jumpTunnelId ?? "");
   const [group, setGroup] = useState(initial?.group ?? "");
   const existingGroups = useMemo(() => groupNames(tunnels), [tunnels]);
@@ -149,7 +149,8 @@ export function AddTunnelForm({
           secret || undefined,
         );
       } else {
-        await onSubmit(base, secret || undefined);
+        const list = await networks.commit();
+        if (list) await onSubmit(base, secret || undefined, list);
       }
     } catch (err) {
       setError(String(err));
@@ -334,7 +335,11 @@ export function AddTunnelForm({
           {t("connectOnStartup")}
         </label>
 
-        <div data-tour="add-socks">
+        {/* A range makes many tunnels, and a network has one owner. */}
+        {range.kind !== "range" && <NetworksField draft={networks} label={t("networks")} hint={t("networksHint")} />}
+
+        {/* Only for tunnels that have one from before networks replaced it. */}
+        {initial?.socksEnabled && <div>
           <label className="flex items-center gap-2 text-sm text-text">
             <input
               type="checkbox"
@@ -344,7 +349,7 @@ export function AddTunnelForm({
             {t("enableSocks")}
           </label>
           <p className="mt-0.5 pl-6 text-xs text-muted">{t("enableSocksHint")}</p>
-        </div>
+        </div>}
 
         {socksEnabled && (
           <div>
@@ -401,7 +406,9 @@ export function AddTunnelForm({
             disabled={busy || range.kind === "error" || rangeShortOfPorts}
             className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-accent-hover disabled:opacity-50"
           >
-            {mode === "edit"
+            {networks.conflicts.length > 0
+              ? t("saveAndMove")
+              : mode === "edit"
               ? tc("save")
               : range.kind === "range"
                 ? t("addMany", { count: range.hosts.length })

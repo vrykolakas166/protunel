@@ -1,10 +1,9 @@
 import { useCallback } from "react";
 import { isWindows } from "../platform";
 import { GuidedTour, type TourStep } from "./GuidedTour";
-import type { RouterTab } from "./RouterPanel";
 import type { SettingsPage } from "./SettingsPanel";
 
-export type TourPanel = "add" | `router:${RouterTab}` | "preferences" | `settings:${SettingsPage}`;
+export type TourPanel = "add" | "preferences" | `settings:${SettingsPage}`;
 
 // First run: get to a working tunnel fast. Theme, language and startup are
 // one line in "settings", not cards of their own.
@@ -15,20 +14,17 @@ const stepDefinitions: (TourStep & { panel?: TourPanel; platform?: "windows" | "
   { id: "add-auth", chapter: "tunnels", target: "add-auth", panel: "add" },
   { id: "add-jump", chapter: "tunnels", target: "add-jump", panel: "add" },
   { id: "add-group", chapter: "tunnels", target: "add-group", panel: "add" },
-  { id: "add-socks", chapter: "tunnels", target: "add-socks", panel: "add" },
+  { id: "add-networks", chapter: "tunnels", target: "add-networks", panel: "add" },
   // Centred on a fresh install: there is no row to point at yet.
   { id: "forwards", chapter: "tunnels", target: "tunnel-forwards", center: true },
   { id: "bulk", chapter: "tunnels", target: "bulk", keys: ["Ctrl+F"] },
   { id: "footer", chapter: "tunnels", target: "main-footer" },
-  // Rules first, then point the app at it, then read the log.
-  { id: "router", chapter: "router", target: "router" },
-  { id: "router-rules", chapter: "router", target: "router-rules", panel: "router:rules" },
-  { id: "router-settings", chapter: "router", target: "router-settings", panel: "router:settings" },
-  { id: "router-enable", chapter: "router", target: "router-enable", panel: "router:rules" },
-  { id: "router-log", chapter: "router", target: "router-log", panel: "router:log" },
-  { id: "router-proxy", chapter: "router", target: "router-proxy", panel: "router:settings", platform: "windows" },
-  { id: "router-pac", chapter: "router", target: "router-pac", panel: "router:settings", platform: "linux" },
-  { id: "router-all-apps", chapter: "router", target: "router-all-apps", panel: "router:rules", platform: "windows" },
+  // Networks first (in the form above), then the switch, then checking.
+  { id: "access", chapter: "networks", target: "access", platform: "windows" },
+  { id: "access-linux", chapter: "networks", target: "access", platform: "linux" },
+  { id: "network-direct", chapter: "networks", target: "settings-direct", panel: "settings:network" },
+  { id: "network-pac", chapter: "networks", target: "router-pac", panel: "settings:network", platform: "linux" },
+  { id: "network-recent", chapter: "networks", target: "settings-recent", panel: "settings:network" },
   { id: "terminal", chapter: "terminal", target: "terminal", keys: ["Ctrl+T"] },
   { id: "settings", chapter: "settings", target: "settings" },
   { id: "settings-config", chapter: "settings", target: "settings-config", panel: "settings:backup" },

@@ -101,6 +101,14 @@ pub fn start(app: &AppHandle) {
     let _ = app;
 }
 
+/// The network service is on this machine.
+pub fn service_installed() -> bool {
+    #[cfg(windows)]
+    return protunel_tun::win::service::installed();
+    #[cfg(not(windows))]
+    false
+}
+
 /// Looks again at the switch, the rules, the VPNs and the router.
 pub fn refresh(app: &AppHandle) {
     if let Some(tun) = app.try_state::<Tun>() {

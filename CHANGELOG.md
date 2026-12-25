@@ -10,15 +10,18 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ### Highlights
 
-- All apps (Windows): a new switch in the Router panel that lets any app, such as DBeaver or a terminal, reach the networks and host names in your rules (IP CIDR, *.corp.example) through your tunnels and VPNs, with no setup in the app. The first time you turn it on, protunel installs a network service, which needs administrator permission once. Supports TCP over IPv4.
+- One switch, "Internal network access", replaces the Router panel in Full mode. Each SSH or VPN connection now lists the networks it leads to: address ranges and domains, which include their subdomains. The narrowest network wins, so there is no rule order to keep.
+- On Windows the switch opens those networks to every program, such as DBeaver or a terminal, with no setup in the program (TCP over IPv4). This needs the protunel network service, installed once with administrator permission. Without it, browsers and programs that use the Windows proxy still work, and protunel offers to open the networks to all programs.
 
 ### Improvements
 
-- The Windows installer (.exe) has a new Options page: install the network service for All apps, and pick the OpenVPN and FortiGate plugins, which protunel downloads when it first starts. The .msi installs the network service for everyone on the computer.
-- Process capture has been removed; All apps replaces it. Use All apps for IP CIDR and host name rules, and System proxy for regex and port rules.
-- The router now runs whenever protunel does, so there is no switch to forget. On Windows, "System proxy" is its own switch at the top of the Router panel and in the tray menu. If your router was off, the system proxy stays off after this update.
-- VPNs that rules use connect when the system proxy is on or when something needs them. A new option in Router › Settings connects them as soon as protunel starts.
-- When the router's port is in use, the Router panel says so and offers Retry, and keeps the port you chose.
+- Router rules are moved to your connections the first time this version starts. protunel shows once what could not be moved: regular expressions, wildcards inside a name, rules for one port, blocking, turned-off rules and a default route through a connection. A copy of the old configuration is kept in the backups folder.
+- Settings has a new Network page: networks that always go direct, the SOCKS5 address for programs with their own proxy setting, and recent connections with the way they took.
+- Saving a network that already belongs to another connection asks before moving it.
+- The tunnel form no longer offers a SOCKS5 port per tunnel. Tunnels that have one keep it until you turn it off.
+- The Windows installer (.exe) has a new Options page: install the network service, and pick the OpenVPN and FortiGate plugins, which protunel downloads when it first starts. The .msi installs the network service for everyone on the computer.
+- Process capture has been removed; the new switch replaces it.
+- When protunel's local port is in use, the main window says so and offers Retry, and keeps the port you chose.
 
 ## [0.14.6] - 2026-12-21
 

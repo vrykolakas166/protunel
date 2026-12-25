@@ -36,8 +36,8 @@
     "simpleTagline": "Open internal sites with one switch",
     "simpleDetail": "Your administrator sets up the servers and sends you a config file. You turn the internal network on and browse; nothing else to configure.",
     "fullTitle": "Full",
-    "fullTagline": "Tunnels, routing rules, SSH terminal",
-    "fullDetail": "Create and edit tunnels, port forwards and router rules, open SSH terminals, route single apps.",
+    "fullTagline": "Connections, internal networks, SSH terminal",
+    "fullDetail": "Create and edit SSH and VPN connections, choose the networks they lead to, forward ports, open SSH terminals.",
     "roles": {
       "qa": "QA",
       "tester": "Tester",

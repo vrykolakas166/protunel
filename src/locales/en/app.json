@@ -1,7 +1,4 @@
 {
-  "routerListening": "Router listening on 127.0.0.1:{{port}}",
-  "routerTooltip": "Rule-based proxy router",
-  "router": "Router",
   "terminal": "Terminal",
   "terminalTooltip": "Open the SSH terminal in a new window (Ctrl+T opens it and hides this one)",
   "settings": "Settings",

@@ -95,7 +95,7 @@ impl RouterState {
     /// compiles are dropped from the active set and reported, rather than taking
     /// the whole router down.
     pub fn reload_rules(&self, db: &Db) -> Result<Vec<String>, String> {
-        let rules = db.list_router_rules().map_err(|e| e.to_string())?;
+        let rules = crate::networks::rules_in_use(db, &self.config()).map_err(|e| e.to_string())?;
         let (compiled, errors) = rules::compile_all(rules);
         *self.compiled.write().unwrap() = Arc::new(compiled);
         *self.compile_errors.write().unwrap() = errors.clone();

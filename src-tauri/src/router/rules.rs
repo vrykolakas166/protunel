@@ -89,27 +89,6 @@ pub struct RouterRule {
     pub target_vpn_id: Option<Uuid>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RouterRuleInput {
-    #[serde(default = "default_true")]
-    pub enabled: bool,
-    pub kind: RuleKind,
-    #[serde(default)]
-    pub pattern: String,
-    #[serde(default)]
-    pub port: Option<u16>,
-    pub action: RuleAction,
-    #[serde(default)]
-    pub target_tunnel_id: Option<Uuid>,
-    #[serde(default)]
-    pub target_vpn_id: Option<Uuid>,
-}
-
-fn default_true() -> bool {
-    true
-}
-
 /// A rule with its pattern already turned into something matchable. Compiling on
 /// every connection would mean re-parsing a regex per request, so the router
 /// keeps a compiled snapshot and rebuilds it whenever the rule list changes.
@@ -171,35 +150,6 @@ pub struct MatchOutcome {
     pub action: RuleAction,
     pub target_tunnel_id: Option<Uuid>,
     pub target_vpn_id: Option<Uuid>,
-}
-
-/// Rejects a pattern the matcher could never use, so a typo surfaces in the rule
-/// editor instead of silently failing every connection later.
-pub fn validate(input: &RouterRuleInput) -> Result<(), String> {
-    match input.kind {
-        RuleKind::All => {}
-        RuleKind::HostWildcard => {
-            if input.pattern.trim().is_empty() {
-                return Err("wildcard pattern is empty".to_string());
-            }
-        }
-        RuleKind::HostRegex => {
-            Regex::new(&host_regex_source(&input.pattern))
-                .map_err(|e| format!("invalid regex: {e}"))?;
-        }
-        RuleKind::IpCidr => {
-            IpNet::from_str(input.pattern.trim())
-                .map_err(|e| format!("invalid CIDR: {e}"))?;
-        }
-    }
-
-    if input.action == RuleAction::Tunnel && input.target_tunnel_id.is_none() {
-        return Err("a rule routing to a tunnel must name one".to_string());
-    }
-    if input.action == RuleAction::Vpn && input.target_vpn_id.is_none() {
-        return Err("a rule routing to a VPN must name one".to_string());
-    }
-    Ok(())
 }
 
 pub fn compile(rule: RouterRule) -> Result<CompiledRule, String> {
@@ -525,50 +475,6 @@ mod tests {
             |_, _| async { Some("192.0.2.7".parse().unwrap()) },
             |_, _| async { panic!("VPN DNS must not run for non-VPN CIDR") }).await;
         assert_eq!(outcome.action, RuleAction::Block);
-    }
-
-    #[test]
-    fn validation_rejects_bad_patterns_and_targetless_tunnel_rules() {
-        let bad_regex = RouterRuleInput {
-            enabled: true,
-            kind: RuleKind::HostRegex,
-            pattern: "(unclosed".into(),
-            port: None,
-            action: RuleAction::Direct,
-            target_tunnel_id: None,
-            target_vpn_id: None,
-        };
-        assert!(validate(&bad_regex).is_err());
-
-        let bad_cidr = RouterRuleInput {
-            kind: RuleKind::IpCidr,
-            pattern: "10.0.0.0/99".into(),
-            ..bad_regex.clone()
-        };
-        assert!(validate(&bad_cidr).is_err());
-
-        let targetless = RouterRuleInput {
-            kind: RuleKind::All,
-            pattern: String::new(),
-            action: RuleAction::Tunnel,
-            ..bad_regex.clone()
-        };
-        assert!(validate(&targetless).is_err());
-
-        let vpnless = RouterRuleInput {
-            kind: RuleKind::All,
-            pattern: String::new(),
-            action: RuleAction::Vpn,
-            ..bad_regex.clone()
-        };
-        assert!(validate(&vpnless).is_err());
-
-        let ok = RouterRuleInput {
-            kind: RuleKind::HostWildcard,
-            pattern: "*.example.com".into(),
-            ..bad_regex
-        };
-        assert!(validate(&ok).is_ok());
     }
 
     #[test]

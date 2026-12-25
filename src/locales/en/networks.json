@@ -1,0 +1,110 @@
+{
+  "access": {
+    "title": "Internal network access",
+    "off": "Off. Programs connect as usual.",
+    "starting": "Starting…",
+    "onCard": "Open to every program on this computer.",
+    "onProxy": "Open to browsers and programs that use the Windows proxy.",
+    "linux": "Programs reach these networks through {{address}}.",
+    "none": "No networks yet. Edit a connection and list the networks it leads to.",
+    "count_one": "{{count}} network",
+    "count_other": "{{count}} networks",
+    "limits": "TCP over IPv4. UDP and ping are not supported. A browser set to always use its own secure DNS cannot find internal names; add an exception for them there.",
+    "openAllHint": "Other programs, such as DBeaver or a terminal, need the protunel network service. Installing it needs administrator permission once.",
+    "openAll": "Open to all programs",
+    "install": "Install service",
+    "installing": "Installing…",
+    "namesFailed": "Domains cannot be used by every program: {{message}}",
+    "setUp": "Set up programs",
+    "changePort": "Change port"
+  },
+  "taken": {
+    "item": "{{network}} belongs to “{{owner}}”.",
+    "hint": "A network leads through one connection. Save again to move it here."
+  },
+  "direct": {
+    "title": "Always direct",
+    "label": "Networks that never go through a tunnel or VPN",
+    "hint": "One per line: an address range or a domain. A narrower network on a connection still wins."
+  },
+  "address": {
+    "title": "Address for programs",
+    "socks": "SOCKS5 address",
+    "hint": "For command-line tools and programs with their own proxy setting. Internal networks go through their connection, everything else goes direct.",
+    "port": "Port"
+  },
+  "vpnsOnStart": {
+    "title": "Connect VPNs when protunel starts",
+    "hint": "When off, a VPN connects on first use, which takes a few seconds."
+  },
+  "recent": {
+    "title": "Recent connections",
+    "empty": "Nothing yet. Connections made through protunel show up here with the way they took.",
+    "more": "Show more"
+  },
+  "action": {
+    "direct": "Direct",
+    "block": "Blocked"
+  },
+  "deleted": "(deleted connection)",
+  "saved": "Saved",
+  "retry": "Retry",
+  "conversion": {
+    "title": "Router rules are now networks",
+    "moved_one": "{{count}} network was moved to its connection or to Always direct.",
+    "moved_other": "{{count}} networks were moved to their connections or to Always direct.",
+    "where": "Edit a connection to change its networks. The narrowest network wins, so there is no order any more. A copy of the old configuration is in the backups folder of protunel's data folder.",
+    "lostTitle_one": "{{count}} setting no longer applies",
+    "lostTitle_other": "{{count}} settings no longer apply",
+    "lostHint": "These have no equivalent. Add the networks you still need to a connection.",
+    "reason": {
+      "disabled": "The rule was turned off.",
+      "regex": "Regular expressions are no longer supported.",
+      "wildcard": "Wildcards inside a name are no longer supported. Use the whole domain.",
+      "port": "Rules for a single port are no longer supported.",
+      "block": "Blocking is no longer supported.",
+      "everything": "Sending all traffic through a connection is no longer supported.",
+      "noTarget": "Its connection was deleted.",
+      "taken": "An earlier rule already sent this network elsewhere.",
+      "invalid": "This is not a valid network.",
+      "bypass": "This entry of the proxy bypass list is not a domain or an address range."
+    },
+    "default": "Everything else: {{action}}",
+    "defaultHint": "What belongs to no connection now goes direct.",
+    "changesTitle": "Taking another way now",
+    "changesHint": "The order of the old rules decided these; now the narrowest network does.",
+    "change": "Before: {{before}}. Now: {{after}}.",
+    "domainsTitle": "VPNs that may need their domains",
+    "domainsHint": "These VPNs only have address ranges. If you open internal sites by name, add their domain to the VPN's networks.",
+    "done": "Got it",
+    "failed": "The router rules could not be moved to connections, so the old ones stay in use: {{message}}"
+  },
+  "problem": {
+    "helperMissing": "The network service is not installed.",
+    "helperOutdated": "The network service does not match this version of protunel.",
+    "busy": "Another protunel session on this computer is using the network service.",
+    "routerDown": "protunel cannot use its local port: {{message}}",
+    "other": "Access stopped: {{message}}"
+  },
+  "skipped": {
+    "attached": "skipped: this computer is already on this network through {{card}}",
+    "tooWide": "skipped: the network is too large (/8 is the largest supported)",
+    "reserved": "skipped: reserved address range",
+    "tooMany": "skipped: network limit reached",
+    "ipv6": "skipped: IPv6 is not supported"
+  },
+  "linuxProxy": {
+    "title": "Set up programs on Linux",
+    "pacHeading": "Browsers (recommended) — automatic proxy configuration URL:",
+    "pacFirefox": "Firefox: Settings → Network Settings → <code>Automatic proxy configuration URL</code>, paste the URL, and tick <code>Proxy DNS when using SOCKS v5</code>.",
+    "pacChromium": "Chromium, Chrome, Edge, Brave — add to the launch command or its .desktop file:",
+    "pacNote": "While protunel runs, browsers reach your internal networks. Once it is closed they connect directly, so nothing needs switching back. In Firefox, set network.proxy.failover_timeout to 10 in about:config so internal sites work again right after protunel restarts.",
+    "hyprlandHeading": "Every app you launch (add to ~/.config/hypr/hyprland.conf):",
+    "sessionHeading": "Every app started from your shell (add to ~/.profile or your shell rc):",
+    "sessionNote": "Takes effect after logging back in. Covers curl, git and most CLI tools, plus Chromium, Chrome and Electron apps outside GNOME/KDE. Apps that ignore <code>all_proxy</code> keep connecting directly.",
+    "chromiumHeading": "Or just Chromium / Chrome — add to the launch command or its .desktop file:",
+    "firefoxHeading": "Firefox",
+    "firefoxSteps": "Settings → Network Settings → Manual proxy configuration: SOCKS Host <code>127.0.0.1</code>, port <code>{{port}}</code>, SOCKS v5, and tick <code>Proxy DNS when using SOCKS v5</code>.",
+    "failClosed": "Apps pointed at the SOCKS port directly (the lines below) lose the network while protunel is closed. Turn on start-with-system in Settings to keep it running."
+  }
+}

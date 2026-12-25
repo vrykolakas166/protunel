@@ -67,7 +67,7 @@
     },
     "backup": {
       "title": "Backup",
-      "description": "Move tunnels, rules and settings to another machine, or keep a copy."
+      "description": "Move tunnels, networks and settings to another machine, or keep a copy."
     },
     "about": {
       "title": "About",
@@ -76,6 +76,10 @@
     "devtools": {
       "title": "Developer tools",
       "description": "Fake update states and tunnel failures for testing."
+    },
+    "network": {
+      "title": "Network",
+      "description": "What always goes direct, the address for programs, and recent connections."
     }
   },
   "runAtStartup": "Run at startup",
@@ -112,7 +116,7 @@
   "terminalFocusEnlargePercent": "Enlarge by",
   "terminalFocusEnlargePercentHint": "How much larger the focused pane gets, in percent (10–100).",
   "knownHostsTitle": "Known hosts",
-  "tagline": "SSH tunnels, SOCKS routing and terminals in one tray app.",
+  "tagline": "SSH, VPN and internal networks in one tray app.",
   "updatesTitle": "protunel updates",
   "lastChecked": "Last checked {{when}}",
   "neverChecked": "Not checked yet",
@@ -134,7 +138,7 @@
     "simple": "Simple",
     "full": "Full",
     "simpleHint": "One Internal network switch; tunnels can't be changed in this mode.",
-    "fullHint": "Everything: tunnels, router rules, terminal."
+    "fullHint": "Everything: connections and their networks, terminal, files."
   },
   "terminalSuggestions": "Command suggestions",
   "terminalSuggestionsHint": "Remembers the commands you run on each host to suggest as you type: the rest of a command you have run before (→ takes it, Ctrl+→ one word), the commands you usually start with, and a fix after common errors (Alt+Enter puts it at the prompt; nothing runs by itself). Kept on this computer only, never exported. Lines starting with a space or looking like a password are skipped.",

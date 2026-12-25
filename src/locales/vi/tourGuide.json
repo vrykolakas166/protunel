@@ -2,12 +2,12 @@
   "chapters": {
     "basics": "Cơ bản",
     "tunnels": "Tunnel",
-    "router": "Router",
     "terminal": "Terminal",
     "settings": "Cài đặt và sao lưu",
     "sessions": "Máy chủ và phiên",
     "panes": "Khung và bố cục",
-    "keyboard": "Lệnh và phím tắt"
+    "keyboard": "Lệnh và phím tắt",
+    "networks": "Mạng nội bộ"
   },
   "stepProgress": "{{current}} / {{total}}",
   "skipChapter": "Bỏ qua chương",
@@ -41,10 +41,6 @@
       "title": "Xếp máy chủ vào nhóm",
       "body": "Gõ tên nhóm, hoặc chọn nhóm có sẵn, để máy chủ nằm trong một mục có tên, ở đây và trong cây máy chủ của terminal. Bấm tiêu đề mục để thu gọn; Ctrl+click để thu gọn hoặc mở tất cả nhóm."
     },
-    "add-socks": {
-      "title": "Thiết lập proxy cục bộ",
-      "body": "Bật SOCKS5 rồi cho ứng dụng dùng cổng cục bộ hiện ở đây. Máy chủ chỉ dùng để mở shell SSH thì để SOCKS5 tắt."
-    },
     "forwards": {
       "title": "Chuyển tiếp một cổng",
       "body": "Mở Forward trên một tunnel đã lưu rồi thêm một port forward. Đích là địa chỉ nhìn từ máy chủ SSH (ví dụ db.internal:5432); ứng dụng của bạn kết nối tới 127.0.0.1 ở cổng cục bộ. Có thể thêm port forward trước khi kết nối hoặc khi đang kết nối."
@@ -56,38 +52,6 @@
     "footer": {
       "title": "Thanh trạng thái",
       "body": "Thanh dưới cùng hiện lưu lượng của mọi tunnel đang kết nối và phiên bản, hoặc bản cập nhật khi có."
-    },
-    "router": {
-      "title": "Định tuyến qua một proxy cục bộ",
-      "body": "Router là thêm một địa chỉ SOCKS5 cục bộ, tách khỏi SOCKS5 riêng của từng tunnel. Với mỗi kết nối, quy tắc chọn một tunnel, Trực tiếp hoặc Chặn."
-    },
-    "router-rules": {
-      "title": "Viết quy tắc",
-      "body": "Thêm wildcard tên miền, regex hoặc dải IP rồi chọn tunnel, Trực tiếp hoặc Chặn. Quy tắc bật đầu tiên khớp sẽ được dùng, nên đưa quy tắc cụ thể lên trên."
-    },
-    "router-settings": {
-      "title": "Đặt tuyến mặc định",
-      "body": "Ở tab Cài đặt, chọn kết nối đi đâu khi không quy tắc nào khớp, và cổng của router."
-    },
-    "router-enable": {
-      "title": "Trỏ ứng dụng vào router",
-      "body": "Router luôn chạy cùng protunel. Sao chép địa chỉ SOCKS5 của router vào ứng dụng hoặc trình duyệt. Tunnel mà quy tắc cần sẽ tự kết nối khi có lưu lượng."
-    },
-    "router-log": {
-      "title": "Xem kết nối đã đi đường nào",
-      "body": "Sau khi dùng ứng dụng, mở Nhật ký để xem với từng đích, quy tắc nào đã khớp và kết nối đi đâu."
-    },
-    "router-proxy": {
-      "title": "Dùng proxy hệ thống Windows",
-      "body": "Bật mục này để trình duyệt và các ứng dụng dùng thiết lập proxy của Windows đi qua router. Địa chỉ trong danh sách bỏ qua bên dưới sẽ kết nối thẳng."
-    },
-    "router-pac": {
-      "title": "Sao chép URL PAC cho trình duyệt",
-      "body": "Mở phần hướng dẫn proxy cho Linux rồi sao chép URL PAC vào cài đặt proxy tự động của trình duyệt. Phần này cũng chỉ cách đặt SOCKS5 cho từng ứng dụng."
-    },
-    "router-all-apps": {
-      "title": "Hỗ trợ cả ứng dụng không dùng proxy",
-      "body": "Bật Tất cả ứng dụng cho DBeaver, terminal và các ứng dụng không dùng proxy của Windows. Chúng truy cập được các mạng và tên máy chủ trong quy tắc mà không cần cấu hình gì."
     },
     "terminal": {
       "title": "Mở terminal SSH",
@@ -168,6 +132,30 @@
     "term-shortcuts": {
       "title": "Ghi nhớ phím tắt",
       "body": "Dùng các phím bên dưới để tìm máy chủ, sao chép và dán; màn hình terminal trống liệt kê thêm. F1 thuộc về shell, nên xem lại hướng dẫn từ màn hình trống hoặc ở Cài đặt › Giới thiệu trong cửa sổ chính."
+    },
+    "add-networks": {
+      "title": "Khai báo tunnel dẫn tới đâu",
+      "body": "Nhập các dải địa chỉ và tên miền phía sau máy chủ này, mỗi dòng một mục. Tên miền gồm cả tên miền con. Để trống nếu máy chủ chỉ dùng cho terminal và tệp."
+    },
+    "access": {
+      "title": "Mở các mạng nội bộ",
+      "body": "Một công tắc mở mạng của tất cả kết nối cho các ứng dụng trên máy này. Kết nối nào cần dùng sẽ tự bật."
+    },
+    "access-linux": {
+      "title": "Truy cập các mạng nội bộ",
+      "body": "protunel phục vụ mạng của tất cả kết nối ở địa chỉ này. Trỏ trình duyệt hoặc ứng dụng vào đây; kết nối nào cần dùng sẽ tự bật."
+    },
+    "network-direct": {
+      "title": "Giữ một số mạng đi thẳng",
+      "body": "Các mạng ở đây không bao giờ đi qua tunnel hoặc VPN, trừ khi một kết nối khai báo mạng hẹp hơn."
+    },
+    "network-pac": {
+      "title": "Thiết lập trình duyệt",
+      "body": "Mở phần hướng dẫn cho Linux rồi sao chép URL PAC vào cài đặt proxy tự động của trình duyệt. Phần này cũng hướng dẫn thiết lập ứng dụng khác."
+    },
+    "network-recent": {
+      "title": "Xem kết nối đã đi đường nào",
+      "body": "Sau khi mở một trang nội bộ, xem ở đây từng đích và kết nối mà nó đi qua."
     }
   }
 }

@@ -113,14 +113,39 @@ export interface RouterRule {
   targetVpnId: string | null;
 }
 
-export interface RouterRuleInput {
-  enabled: boolean;
-  kind: RuleKind;
-  pattern: string;
-  port: number | null;
-  action: RuleAction;
-  targetTunnelId: string | null;
-  targetVpnId: string | null;
+/** Where a network's connections go. */
+export type NetworkRoute = { kind: "tunnel"; id: string } | { kind: "vpn"; id: string } | { kind: "direct" };
+
+export interface NetworkEntry {
+  /** "10.20.0.0/16", or a domain with everything under it. */
+  network: string;
+  route: NetworkRoute;
+}
+
+/** A network another connection already has. */
+export type NetworkTaken = NetworkEntry;
+
+export type OldOutcome = "block" | { route: NetworkRoute };
+
+export type DropReason =
+  | "disabled" | "regex" | "wildcard" | "port" | "block" | "everything" | "noTarget" | "taken" | "invalid";
+
+/** What became of the ordered rules from before 1.0 (`networks.rs`). */
+export interface NetworkConversion {
+  entries: NetworkEntry[];
+  dropped: { rule: RouterRule; reason: DropReason }[];
+  changes: { host: string; before: OldOutcome; after: NetworkRoute }[];
+  defaultDropped: OldOutcome | null;
+  bypassDropped: string[];
+  needsDomains: string[];
+}
+
+export interface NetworkState {
+  entries: NetworkEntry[];
+  /** Until the person has read it. */
+  report: NetworkConversion | null;
+  /** Why the old rules could not be converted; they stay in use. */
+  error: string | null;
 }
 
 export interface RouterConfig {
@@ -138,6 +163,8 @@ export interface RouterConfig {
   connectVpnsOnStart: boolean;
   /** Set by the backend; see `RouterConfig::for_mode`. */
   alwaysOn: boolean;
+  /** Set by the backend: networks are in use, not the old rules. */
+  networks?: boolean;
 }
 
 export interface RouterSnapshot {

@@ -606,57 +606,6 @@ impl Db {
         Ok(())
     }
 
-    /// Position is deliberately not updated here — reordering goes through
-    /// [`Db::reorder_router_rules`] so editing a rule can't shuffle the list.
-    pub fn update_router_rule(&self, r: &RouterRule) -> rusqlite::Result<()> {
-        let conn = self.conn.lock().unwrap();
-        conn.execute(
-            "UPDATE router_rules SET enabled=?2, kind=?3, pattern=?4, port=?5, action=?6, target_tunnel_id=?7, target_vpn_id=?8
-             WHERE id=?1",
-            params![
-                r.id.to_string(),
-                r.enabled,
-                r.kind.as_str(),
-                r.pattern,
-                r.port,
-                r.action.as_str(),
-                r.target_tunnel_id.map(|id| id.to_string()),
-                r.target_vpn_id.map(|id| id.to_string()),
-            ],
-        )?;
-        Ok(())
-    }
-
-    pub fn delete_router_rule(&self, id: Uuid) -> rusqlite::Result<()> {
-        let conn = self.conn.lock().unwrap();
-        conn.execute("DELETE FROM router_rules WHERE id = ?1", params![id.to_string()])?;
-        Ok(())
-    }
-
-    pub fn get_router_rule(&self, id: Uuid) -> rusqlite::Result<Option<RouterRule>> {
-        let conn = self.conn.lock().unwrap();
-        conn.query_row(
-            &format!("SELECT {RULE_COLUMNS} FROM router_rules WHERE id = ?1"),
-            params![id.to_string()],
-            row_to_rule,
-        )
-        .optional()
-    }
-
-    /// Rewrites the evaluation order from an explicit id list, in one transaction
-    /// so a failure part-way can't leave two rules fighting over one position.
-    pub fn reorder_router_rules(&self, ids: &[Uuid]) -> rusqlite::Result<()> {
-        let mut conn = self.conn.lock().unwrap();
-        let tx = conn.transaction()?;
-        for (position, id) in ids.iter().enumerate() {
-            tx.execute(
-                "UPDATE router_rules SET position = ?2 WHERE id = ?1",
-                params![id.to_string(), position as i64],
-            )?;
-        }
-        tx.commit()
-    }
-
     /// Swaps the whole rule list for a new one, in a transaction. Import
     /// replaces rather than merges: position *is* the meaning of a rule list, so
     /// interleaving two of them produces an order nobody chose.
@@ -859,7 +808,6 @@ impl Db {
     }
 
     /// What each connection leads to, in the order it was added.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn list_networks(&self) -> rusqlite::Result<Vec<Entry>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare("SELECT network, kind, target_id FROM networks ORDER BY rowid")?;
@@ -885,7 +833,6 @@ impl Db {
 
     /// Swaps the whole list, or leaves it as it was: a network named twice is an
     /// error, since only one connection can have it.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn replace_networks(&self, entries: &[Entry]) -> rusqlite::Result<()> {
         let mut conn = self.conn.lock().unwrap();
         let tx = conn.transaction()?;
@@ -905,7 +852,6 @@ impl Db {
     }
 
     /// A whole, consistent copy, also while the database is in use.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn copy_to(&self, path: &Path) -> rusqlite::Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute("VACUUM INTO ?1", params![path.to_string_lossy()])?;

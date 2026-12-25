@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 use zeroize::Zeroize;
@@ -206,12 +206,12 @@ fn build_bundle(
         app_version: app.package_info().version.to_string(),
         tunnels,
         router_config: if sections.router {
-            state.router.config()
+            state.router.config().portable()
         } else {
             RouterConfig::default()
         },
         router_rules: if sections.router {
-            exportable_rules(state.db.list_router_rules().map_err(|e| e.to_string())?, &plugins)
+            exportable_rules(crate::networks::rules_in_use(&state.db, &state.router.config()).map_err(|e| e.to_string())?, &plugins)
         } else {
             Vec::new()
         },
@@ -445,9 +445,7 @@ pub async fn preview_import(
         exported_at: bundle.exported_at,
         tunnels,
         router_rule_count: bundle.router_rules.len(),
-        current_router_rule_count: state
-            .db
-            .list_router_rules()
+        current_router_rule_count: crate::networks::rules_in_use(&state.db, &state.router.config())
             .map(|r| r.len())
             .unwrap_or(0),
         known_host_count: bundle.known_hosts.len(),
@@ -638,14 +636,23 @@ pub async fn apply_import(
     if sections.router {
         let rules = remap_rules(&bundle.router_rules, &id_map);
         result.rules_replaced = rules.len();
-        state
-            .db
-            .replace_router_rules(&rules)
-            .map_err(|e| e.to_string())?;
-        // All apps stays as it is here: turning it on may need a helper that
-        // only the person at this machine can allow.
-        let tun = state.router.config().tun;
-        state.router.store.update(crate::settings::RouterConfig { tun, ..bundle.router_config.clone() })?;
+        let current = state.router.config();
+        // Not the exporter's flag: it says what this machine's lists hold. `tun`
+        // likewise, and `fit_router_config` settles how the switch works here.
+        let mut config = crate::settings::RouterConfig {
+            networks: current.networks,
+            tun: current.tun,
+            ..bundle.router_config.clone()
+        };
+        if current.networks {
+            let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+            crate::networks::take_over(&dir, &state.db, rules, &bundle.router_config, false)?;
+            config = config.on_networks();
+        } else {
+            state.db.replace_router_rules(&rules).map_err(|e| e.to_string())?;
+        }
+        state.router.store.update(config)?;
+        crate::networks::changed(&app);
         crate::access::fit_router_config(&app);
         // A busy port is the router's status to show, not a failed import: the
         // rest of the file still has to go in.

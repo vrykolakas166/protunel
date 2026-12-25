@@ -10,6 +10,7 @@ import { getPlatformStatus, isWindows } from "../platform";
 import { SettingsIcon } from "./settings/icons";
 import { NumberControl, type NumberDraft } from "./settings/parts";
 import { GeneralPage } from "./settings/GeneralPage";
+import { NetworkPage } from "./settings/NetworkPage";
 import { TunnelsPage } from "./settings/TunnelsPage";
 import { TerminalPage } from "./settings/TerminalPage";
 import { BackupPage } from "./settings/BackupPage";
@@ -20,9 +21,9 @@ import { AboutPage } from "./settings/AboutPage";
 export { Group, Row, Switch } from "./settings/parts";
 export { SettingsIcon };
 
-export type SettingsPage = "general" | "tunnels" | "terminal" | "plugins" | "backup" | "about" | "devtools";
+export type SettingsPage = "general" | "network" | "tunnels" | "terminal" | "plugins" | "backup" | "about" | "devtools";
 
-const PAGES: SettingsPage[] = ["general", "tunnels", "terminal", "plugins", "backup", "about"];
+const PAGES: SettingsPage[] = ["general", "network", "tunnels", "terminal", "plugins", "backup", "about"];
 /** Simple mode has no tunnels to tune and no terminal. */
 const SIMPLE_PAGES: SettingsPage[] = ["general", "backup", "about"];
 
@@ -49,7 +50,7 @@ interface Props {
 }
 
 /**
- * Settings, one page per subject (General, Tunnels, Terminal, Backup, About)
+ * Settings, one page per subject (General, Network, Tunnels, Terminal, Backup, About)
  * picked from a side list — the layout of Windows Terminal or Docker Desktop.
  * New options go on the page of the thing they change, so no page turns into
  * a grab bag. Theme and language are not here: they have their own header
@@ -155,6 +156,8 @@ export function SettingsPanel({
     switch (shownPage) {
       case "general":
         return <GeneralPage {...common} hyprlandLaunch={hyprlandLaunch} />;
+      case "network":
+        return <NetworkPage tunnels={tunnels} onError={setError} />;
       case "tunnels":
         return <TunnelsPage {...common} numberControl={numberControl} />;
       case "terminal":

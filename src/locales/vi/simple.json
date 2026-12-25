@@ -36,8 +36,8 @@
     "simpleTagline": "Vào trang nội bộ chỉ với một công tắc",
     "simpleDetail": "Quản trị viên thiết lập sẵn máy chủ và gửi bạn tệp cấu hình. Bạn chỉ cần bật mạng nội bộ rồi mở trình duyệt, không phải cấu hình gì thêm.",
     "fullTitle": "Đầy đủ",
-    "fullTagline": "Tunnel, quy tắc định tuyến, terminal SSH",
-    "fullDetail": "Tạo và sửa tunnel, port forward, quy tắc router; mở terminal SSH; định tuyến riêng từng ứng dụng.",
+    "fullTagline": "Kết nối, mạng nội bộ, terminal SSH",
+    "fullDetail": "Tạo và sửa kết nối SSH, VPN, chọn các mạng chúng dẫn tới, chuyển tiếp cổng, mở terminal SSH.",
     "roles": {
       "qa": "QA",
       "tester": "Tester",

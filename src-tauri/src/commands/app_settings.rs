@@ -51,7 +51,7 @@ pub fn sync_autostart(app: &AppHandle, enabled: bool) -> Result<(), String> {
 
 #[tauri::command]
 pub fn update_settings(app: AppHandle, state: State<AppState>, patch: Map<String, Value>) -> Result<Settings, String> {
-    let was_simple = crate::access::is_simple(&app);
+    let before = state.settings.get().ui_mode;
     let settings = state.settings.apply_patch(patch, |settings| {
         sync_autostart(&app, settings.autostart_enabled)
     })?;
@@ -63,7 +63,8 @@ pub fn update_settings(app: AppHandle, state: State<AppState>, patch: Map<String
     state
         .router
         .set_tunnels_allowed(config.tunnels_allowed || !crate::access::is_simple(&app));
-    if was_simple != crate::access::is_simple(&app) {
+    // Also the first choice of Full mode, which converts the old rules.
+    if before != settings.ui_mode {
         let app = app.clone();
         tauri::async_runtime::spawn(async move { crate::access::mode_changed(&app).await });
     }

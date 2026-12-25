@@ -10,15 +10,18 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ### Nổi bật
 
-- Tất cả ứng dụng (Windows): công tắc mới trong bảng Router, cho phép mọi ứng dụng như DBeaver hoặc terminal truy cập các mạng và tên máy chủ trong quy tắc (IP CIDR, *.corp.example) qua tunnel và VPN mà không cần cấu hình trong ứng dụng. Ở lần bật đầu tiên, protunel cài một dịch vụ mạng và cần quyền quản trị một lần. Hỗ trợ TCP qua IPv4.
+- Một công tắc "Truy cập mạng nội bộ" thay cho bảng Router ở chế độ Đầy đủ. Mỗi kết nối SSH hoặc VPN giờ khai báo các mạng mà nó dẫn tới: dải địa chỉ và tên miền (gồm cả tên miền con). Mạng hẹp nhất được ưu tiên nên không còn phải sắp thứ tự quy tắc.
+- Trên Windows, công tắc này mở các mạng đó cho mọi ứng dụng như DBeaver hoặc terminal mà không cần cấu hình trong ứng dụng (TCP qua IPv4). Tính năng này cần dịch vụ mạng của protunel, cài một lần với quyền quản trị. Khi chưa có dịch vụ, trình duyệt và ứng dụng dùng proxy của Windows vẫn dùng được, và protunel sẽ đề nghị mở cho mọi ứng dụng.
 
 ### Cải thiện
 
-- Trình cài đặt Windows (.exe) có thêm trang Options: cài dịch vụ mạng cho Tất cả ứng dụng và chọn plugin OpenVPN, FortiGate; protunel tải các plugin này ở lần mở đầu tiên. Bản .msi cài dịch vụ mạng cho mọi người dùng trên máy.
-- Đã bỏ tính năng "Ứng dụng qua router"; Tất cả ứng dụng thay thế tính năng này. Dùng Tất cả ứng dụng cho quy tắc IP CIDR và tên máy chủ, Proxy hệ thống cho quy tắc regex và quy tắc theo cổng.
-- Router giờ luôn chạy cùng protunel, không còn công tắc để quên bật. Trên Windows, "Proxy hệ thống" là một công tắc riêng ở đầu bảng Router và trong menu khay. Nếu trước đây bạn tắt router, proxy hệ thống vẫn tắt sau khi cập nhật.
-- VPN mà quy tắc dùng sẽ kết nối khi proxy hệ thống đang bật hoặc khi có ứng dụng cần tới. Tùy chọn mới trong Router › Cài đặt cho phép kết nối chúng ngay khi mở protunel.
-- Khi cổng của router đang bị chiếm, bảng Router báo rõ, có nút Thử lại và giữ nguyên cổng bạn đã chọn.
+- Quy tắc router được chuyển vào các kết nối ở lần mở đầu tiên của phiên bản này. protunel liệt kê một lần những gì không chuyển được: regex, wildcard ở giữa tên, quy tắc cho một cổng riêng, chặn kết nối, quy tắc đang tắt và tuyến mặc định đi qua một kết nối. Bản sao cấu hình cũ được giữ trong thư mục backups.
+- Cài đặt có thêm trang Mạng: các mạng luôn đi thẳng, địa chỉ SOCKS5 cho ứng dụng có thiết lập proxy riêng, và các kết nối gần đây kèm đường đi của chúng.
+- Khi lưu một mạng đang thuộc kết nối khác, protunel hỏi trước khi chuyển.
+- Form tunnel không còn tùy chọn cổng SOCKS5 riêng cho từng tunnel. Tunnel đang có cổng riêng vẫn giữ cho tới khi bạn tắt.
+- Trình cài đặt Windows (.exe) có thêm trang Options: cài dịch vụ mạng và chọn plugin OpenVPN, FortiGate; protunel tải các plugin này ở lần mở đầu tiên. Bản .msi cài dịch vụ mạng cho mọi người dùng trên máy.
+- Đã bỏ tính năng "Ứng dụng qua router"; công tắc mới thay thế tính năng này.
+- Khi cổng cục bộ của protunel đang bị chiếm, cửa sổ chính báo rõ, có nút Thử lại và giữ nguyên cổng bạn đã chọn.
 
 ## [0.14.6] - 2026-12-21
 

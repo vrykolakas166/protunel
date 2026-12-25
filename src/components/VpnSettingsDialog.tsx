@@ -3,9 +3,10 @@
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { getVpnForm, importVpnProfile, saveVpnForm } from "../api";
+import { getVpnForm, importVpnProfile, saveVpnForm, setNetworks } from "../api";
 import type { VpnConnection, VpnForm } from "../types";
 import { Modal } from "./Modal";
+import { NetworksField, useNetworksDraft } from "./NetworksField";
 import { VpnConfigFields } from "./VpnConfigFields";
 import { ghostButton, inputClass, primaryButton } from "./config/parts";
 
@@ -13,14 +14,18 @@ interface Props {
   vpn: VpnConnection;
   onClose: () => void;
   onError: (text: string) => void;
+  /** Simple mode does not show networks: an administrator set them up. */
+  showNetworks?: boolean;
 }
 
-export function VpnSettingsDialog({ vpn, onClose, onError }: Props) {
+export function VpnSettingsDialog({ vpn, onClose, onError, showNetworks = true }: Props) {
   const { t } = useTranslation("vpn");
   const [form, setForm] = useState<VpnForm | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [cleared, setCleared] = useState<string[]>([]);
+  const route = { kind: "vpn", id: vpn.id } as const;
+  const networks = useNetworksDraft(route);
   const [dns, setDns] = useState("");
   const [busy, setBusy] = useState(false);
   const [imported, setImported] = useState(false);
@@ -38,8 +43,11 @@ export function VpnSettingsDialog({ vpn, onClose, onError }: Props) {
   const save = async () => {
     setBusy(true);
     try {
+      const list = showNetworks ? await networks.commit() : null;
+      if (showNetworks && !list) return;
       const servers = dns.split(/[\s,]+/).filter(Boolean);
       await saveVpnForm(vpn.id, values, secrets, cleared, servers);
+      if (list) await setNetworks(route, list);
       onClose();
     } catch (e) {
       onError(String(e));
@@ -50,7 +58,10 @@ export function VpnSettingsDialog({ vpn, onClose, onError }: Props) {
 
   const importProfile = async () => {
     try {
-      if (await importVpnProfile(vpn.id)) setImported(true);
+      if (await importVpnProfile(vpn.id)) {
+        setImported(true);
+        networks.reload();
+      }
     } catch (e) {
       onError(String(e));
     }
@@ -82,6 +93,7 @@ export function VpnSettingsDialog({ vpn, onClose, onError }: Props) {
           <VpnConfigFields fields={form.fields} values={values} onValues={setValues}
             secrets={secrets} onSecrets={setSecrets} secretsSet={form.secretsSet}
             cleared={cleared} onCleared={setCleared} />
+          {showNetworks && <NetworksField draft={networks} label={t("settings.networks")} hint={t("settings.networksHelp")} disabled={busy} />}
           <label className="flex flex-col gap-1 text-xs text-muted">
             {t("settings.dns")}
             <input
@@ -97,7 +109,7 @@ export function VpnSettingsDialog({ vpn, onClose, onError }: Props) {
               {t("settings.cancel")}
             </button>
             <button type="submit" className={primaryButton} disabled={busy}>
-              {t("settings.save")}
+              {networks.conflicts.length > 0 ? t("settings.saveAndMove") : t("settings.save")}
             </button>
           </div>
         </form>

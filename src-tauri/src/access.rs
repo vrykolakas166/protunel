@@ -59,7 +59,7 @@ fn routed_tunnels(db: &Db, router: &RouterState) -> Vec<Uuid> {
     let config = router.config();
     let mut ids: Vec<Uuid> = Vec::new();
     let mut seen = HashSet::new();
-    let rules = db.list_router_rules().unwrap_or_default();
+    let rules = crate::networks::rules_in_use(db, &config).unwrap_or_default();
     let from_rules = rules
         .iter()
         .filter(|rule| rule.enabled && rule.action == RuleAction::Tunnel)
@@ -87,7 +87,7 @@ pub fn connect_routed_vpns(app: &AppHandle) {
     let mut seen = HashSet::new();
     // One still waiting for the person's profile stays off until they add it.
     let ready: HashSet<_> = state.db.list_vpns().unwrap_or_default().into_iter().filter(|v| v.ready).map(|v| v.id).collect();
-    for rule in state.db.list_router_rules().unwrap_or_default() {
+    for rule in crate::networks::rules_in_use(&state.db, &state.router.config()).unwrap_or_default() {
         if let (true, RuleAction::Vpn, Some(id)) = (rule.enabled, rule.action, rule.target_vpn_id) {
             if ready.contains(&id) && seen.insert(id) {
                 crate::vpn::connect(app, &state.vpns, id);
@@ -209,6 +209,15 @@ pub fn fit_router_config(app: &AppHandle) {
     let fitted = config.clone().for_mode(is_simple(app), cfg!(windows));
     if fitted != config {
         state.router.store.update_or_log(fitted);
+    }
+    crate::networks::adopt_in(app);
+    // The service may have come or gone since the switch was last set.
+    let config = state.router.config();
+    if cfg!(windows) && !is_simple(app) && config.networks {
+        let fitted = config.clone().with_switch(config.switched_on(), crate::tun::service_installed());
+        if fitted != config {
+            state.router.store.update_or_log(fitted);
+        }
     }
 }
 

@@ -229,7 +229,7 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImp
           </ul>
         )}
       </section>
-      {editingVpn && <VpnSettingsDialog vpn={editingVpn} onClose={() => setEditingVpn(null)} onError={onError} />}
+      {editingVpn && <VpnSettingsDialog showNetworks={false} vpn={editingVpn} onClose={() => setEditingVpn(null)} onError={onError} />}
       {renamingVpn && <PromptDialog title={tv("renameTitle")} label={tv("nameLabel")} initial={renamingVpn.name} confirmLabel={tc("save")}
         onConfirm={(name) => { const v = renamingVpn; setRenamingVpn(null); void renameVpn(v.id, name, v.group).catch((e) => onError(String(e))); }}
         onCancel={() => setRenamingVpn(null)} />}

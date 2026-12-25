@@ -34,7 +34,7 @@
     "hide": "Ẩn mật khẩu"
   },
   "enableSocks": "Bật proxy SOCKS5 cục bộ",
-  "enableSocksHint": "Chỉ cần khi trỏ thẳng một ứng dụng vào tunnel này. Router không cần.",
+  "enableSocksHint": "Có từ trước khi khai báo mạng: một cổng riêng cho ứng dụng trỏ thẳng vào tunnel này. Sau khi tắt sẽ không bật lại được.",
   "localSocksPort": "Cổng SOCKS cục bộ",
   "connectVia": "Kết nối qua",
   "directConnection": "Kết nối trực tiếp",
@@ -54,5 +54,8 @@
     "forgetHint": "Lần kết nối sau sẽ hỏi bạn xác nhận lại khóa của máy chủ.",
     "forgotten": "Đã quên — lần kết nối sau sẽ hỏi bạn xác nhận khóa của máy chủ."
   },
-  "runningNotice": "Tunnel này đang chạy. Lưu thay đổi về máy chủ, đăng nhập, máy trung gian (jump) hoặc cổng SOCKS sẽ kết nối lại ngay: terminal trên nó sẽ đóng (bấm Enter trong terminal để mở lại), tunnel jump qua nó sẽ tự kết nối lại. Đổi tên thì không kết nối lại."
+  "runningNotice": "Tunnel này đang chạy. Lưu thay đổi về máy chủ, đăng nhập, máy trung gian (jump) hoặc cổng SOCKS sẽ kết nối lại ngay: terminal trên nó sẽ đóng (bấm Enter trong terminal để mở lại), tunnel jump qua nó sẽ tự kết nối lại. Đổi tên thì không kết nối lại.",
+  "networks": "Các mạng mà tunnel này dẫn tới",
+  "networksHint": "Mỗi dòng một dải địa chỉ hoặc tên miền (gồm cả tên miền con). Để trống nếu máy chủ chỉ dùng cho terminal và tệp.",
+  "saveAndMove": "Lưu và chuyển"
 }

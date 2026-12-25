@@ -270,12 +270,12 @@ connection instead of per application.
   that is the only clean-shutdown hook, since tray Exit calls `app.exit(0)`.
 
 In Full mode the listener runs whenever the app does (`access::router_should_run`);
-the only switch is the Windows system proxy. `RouterConfig.enabled` is Simple
-mode's saved state (Full mode mirrors the system proxy into it on Windows).
+the switch only decides what is pointed at it. `RouterConfig.enabled` is Simple
+mode's saved state (Full mode mirrors its switch into it on Windows).
 `RouterConfig::for_mode` migrates configs from before that and converts on a mode
 switch or import: call `access::fit_router_config` after replacing the config or
 the mode. A start that fails in Full mode is a `router-status` error with the
-reason kept in `RouterSnapshot.error`, the panel offers Retry, and the saved
+reason kept in `RouterSnapshot.error`, the main window offers Retry, and the saved
 config is not touched. Routed VPNs come up at launch or when the proxy is turned
 on (`wants_routed_vpns`), otherwise on demand.
 
@@ -285,8 +285,8 @@ compiled snapshot and the live listener stay in step with the database.
 ### All apps (`src-tauri/src/tun/`, `crates/protunel-tun`, `docs/tun-mode.md`)
 
 Windows, Full mode, `RouterConfig.tun`. A Wintun card `protunel0` takes the
-networks of enabled IP rules that go to a tunnel or VPN, plus ready VPNs' own
-networks and the names of plain host rules, and an engine turns that traffic into SOCKS connections to the router.
+networks that lead to a tunnel or VPN, plus ready VPNs' own networks and the
+listed domains, and an engine turns that traffic into SOCKS connections to the router.
 Three processes: protunel (user) plans and supervises (`tun/worker.rs`, one
 task); the helper (`protunel-network-service`, a LocalSystem service in
 `Program Files\protunel\network`) owns the card and its routes; the engine (`hev-socks5-tunnel` with
@@ -308,7 +308,7 @@ task); the helper (`protunel-network-service`, a LocalSystem service in
   and cleared before the card goes, at service start and at uninstall.
 - `router::emit_status`, `apply_change` and a VPN's network report call
   `tun::refresh`; the worker also looks at the machine's networks every 5 s.
-- UAC is asked only from the panel (`install_tun_helper`), never by a retry. An
+- UAC is asked only from the main window (`install_tun_helper`), never by a retry. An
   import keeps this machine's `tun`. Page state: `tun_snapshot`, re-read on
   `tun-status`.
 - `scripts/build-tun.mjs` stages helper, engine, `wintun.dll` (both downloads
@@ -321,9 +321,22 @@ task); the helper (`protunel-network-service`, a LocalSystem service in
   (`.exe`), `installer/network-service.wxs` (`.msi`). The `.msi` steps run as
   LocalSystem: never let them use `INSTALLDIR`, which comes from the user's registry.
 
-**Networks** (`networks.rs`, `docs/one-switch.md`): the 1.0 model, where each
-connection lists its networks and the narrowest wins, plus the conversion from
-router rules. Not wired up yet; the router still uses `rules.rs`.
+**Networks** (`networks.rs`, `docs/one-switch.md`): each connection lists its
+networks (ranges, domains with their subdomains) and the narrowest wins.
+`RouterConfig.networks` says this install uses them; an install only ever used in
+Simple mode keeps its `router_rules`. Always read rules through
+`networks::rules_in_use`: with networks it writes them as ordered rules
+(`as_rules`, narrowest first), so the matcher, All apps, Simple mode and exports
+know nothing of networks. Convert only through `take_over` / `adopt` (backup in
+`backups/`, then one report, `ConversionDialog`, until dismissed); the old rows stay
+in the database. `networks-changed` tells the pages.
+**The switch** (`set_network_switch`, tray, `AccessBar.tsx`): Full mode, Windows.
+`RouterConfig::with_switch` turns on exactly one of `tun` (network service
+installed) and `set_system_proxy`; never set those two anywhere else.
+`fit_router_config` settles it again at launch, on a mode switch and after an import.
+Forms save networks after the connection itself (`set_networks`), checked before
+(`check_networks`): a network owned elsewhere moves only on the second submit
+(`NetworksField.tsx`).
 
 **DNS**: neither `ssh/socks.rs` nor the router calls `resolve_dns()`. Hostnames go
 to the SSH server unresolved, which is what makes internal-only names work.
@@ -754,7 +767,7 @@ VPN/direct/block rules still work. VPNs have separate saved on/off switches and
 reconnect at launch. The tunnel list is read-only and filtered
 by `simpleMode.ts` `routedTunnels`; errors are classified (`classifyError`) into
 "ask your administrator" wording, raw text only in the tooltip, and the top message bar
-stays quiet. Hidden: terminal, router panel, add/edit, tour, known
+stays quiet. Hidden: terminal, networks, add/edit, tour, known
 hosts, the Tunnels/Terminal settings pages. The tray shows an "Internal network"
 check item and one per VPN instead of per-tunnel ones (`update_settings` rebuilds it).
 An administrator hands out a config exported with "Open in Simple mode" (`ConfigBundle::ui_mode`,
@@ -784,6 +797,8 @@ not TS — that keeps file contents off the IPC boundary and out of
   unsealed — the whole point is that the vault is the only plaintext store.
 - `apply_import` decrypts **before** writing anything, so a bad passphrase can't
   leave tunnels imported without credentials.
+- Networks are exported as the rules they stand for and converted back on import, so
+  old files work and the format is unchanged; an import never sets `networks` or `tun`.
 - Tunnel ids can change on import (name conflicts imported as copies), so every
   id goes through `id_map` and router rule targets are rewritten through it.
   Forwards always get fresh ids or a copy collides with the original's primary key.
@@ -853,7 +868,7 @@ Names are declared in `events.rs` (never a string literal at the `emit` call)
 and consumed by the hooks in `src/hooks/`:
 `tunnel-status`, `tunnel-stats` (1 Hz per connected tunnel), and `host-key-pending`
 in `useTunnelEvents.ts`; `router-status` and `router-stats` (1 Hz while running) in
-`useRouterEvents.ts`. The routing decision log is *polled* by `RouterPanel`, not
+`useRouterEvents.ts`. The routing decision log is *polled* by Settings › Network, not
 evented — it grows once per proxied connection, which is far too chatty for an event.
 
 ### Tray and window
@@ -878,8 +893,8 @@ tested): Open terminal; running tunnels (≤10, then "…and N more" which shows
 the window); Recent (≤5 not running, from `settings.tray_recent`, moved to
 the front by `remember_recent` on every Connected); "All tunnels" as one
 submenu per group (sorted, ungrouped last, "name (running/total)"; a group
-over 30 goes alphabetical in "A–F" chunks); System proxy check item, Windows only
-(`commands::set_system_proxy`, same path as the panel switch); Disconnect
+over 30 goes alphabetical in "A–F" chunks); "Internal network" check item, Windows only
+(`commands::set_network_switch`, same path as the main window's switch); Disconnect
 all. A tunnel may appear twice (running and in its group): same id, both work.
 On Linux the on/off items (tunnels, Internal network) are plain
 items with a "✓ " label (`tray::check_item`), never `CheckMenuItem`: muda
@@ -940,11 +955,11 @@ the feature stops applying.
   in `MessageBar`.
 - `src/App.tsx` owns tunnel list, settings, and dialog state; child components are
   presentational and call back up. The big panels that replace each other
-  (add/edit form, Router, theme drawer, Settings + page) are one
+  (add/edit form, theme drawer, Settings + page) are one
   `panel` state — the tour opens exactly one; confirmations and prompts stack
   on top as their own state. Search lives in `useTunnelSearch`, restart-to-update
   in `useRestartToUpdate`.
-- `SettingsPanel` is one page per subject (General, Tunnels, Terminal, Backup,
+- `SettingsPanel` is one page per subject (General, Network, Tunnels, Terminal, Backup,
   About; bodies in `src/components/settings/*Page.tsx`, shared `Group`/`Row`/
   `Switch`/`NumberControl` in `settings/parts.tsx`) with a side list, drawn in a `bare` `Modal` (own frame and close
   button); settings are `Group`/`Row` cards with a `Switch` on the right. Put a
@@ -971,8 +986,7 @@ the feature stops applying.
 - The main-window `TourGuide` runs in Full mode after the mode chooser and
   What's new; F1 or Settings › About replays it (no toolbar button: it is
   used once). `App.showTourPanel` opens the one
-  preview panel for a step (`settings:<page>` or `router:<tab>` selects the page
-  or tab). The shared `GuidedTour` groups steps into chapters, waits briefly for
+  preview panel for a step (`settings:<page>` selects the page). The shared `GuidedTour` groups steps into chapters, waits briefly for
   each `data-tour` target to mount, and skips unavailable targets. The terminal
   window's empty state or Settings › About replays `TerminalTour`, offered
   once via localStorage (shared by both windows: About clears the flag, and

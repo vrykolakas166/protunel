@@ -204,9 +204,44 @@ pub struct RouterConfig {
     /// in files from before that, and in Simple mode; see `for_mode`.
     #[serde(default)]
     pub always_on: bool,
+    /// The router runs on networks that belong to connections (`networks`), not
+    /// on the ordered rules from before 1.0. Set once Full mode converted them.
+    #[serde(default)]
+    pub networks: bool,
 }
 
 impl RouterConfig {
+    /// Full mode's one switch: internal networks are open to programs.
+    pub fn switched_on(&self) -> bool {
+        self.tun || self.set_system_proxy
+    }
+
+    /// Sets the one switch on Windows. With the network service every program
+    /// goes through the card; without it, those that follow the system proxy.
+    /// Never both.
+    pub fn with_switch(self, on: bool, service: bool) -> Self {
+        Self { tun: on && service, set_system_proxy: on && !service, enabled: on, ..self }
+    }
+
+    /// After the rules became networks: what no list says goes direct, and the
+    /// bypass list became "always direct".
+    pub fn on_networks(self) -> Self {
+        Self {
+            networks: true,
+            default_action: RuleAction::Direct,
+            default_tunnel_id: None,
+            bypass_list: Self::default().bypass_list,
+            ..self
+        }
+    }
+
+    /// For a file that another machine reads: the switch as every version and
+    /// mode knows it. The card is this machine's own.
+    pub fn portable(self) -> Self {
+        let on = self.switched_on();
+        Self { set_system_proxy: on, tun: false, ..self }
+    }
+
     /// Fits the config to the mode it is about to be used in.
     ///
     /// Before the router always ran, `enabled` was the one switch over both
@@ -216,11 +251,17 @@ impl RouterConfig {
     /// proxy keeps connecting its VPNs at launch.
     pub fn for_mode(mut self, simple: bool, has_system_proxy: bool) -> Self {
         if simple {
+            // Simple mode opens the networks through the system proxy only.
+            if self.always_on && self.tun {
+                self.enabled = true;
+                self.set_system_proxy = true;
+            }
             self.always_on = false;
         } else if !self.always_on {
             self.always_on = true;
             if !self.enabled {
                 self.set_system_proxy = false;
+                self.tun = false;
             } else if !(has_system_proxy && self.set_system_proxy) {
                 self.connect_vpns_on_start = true;
             }
@@ -249,6 +290,7 @@ impl Default for RouterConfig {
             resolve_for_ip_rules: true,
             connect_vpns_on_start: false,
             always_on: true,
+            networks: false,
         }
     }
 }
@@ -689,6 +731,29 @@ mod router_mode_tests {
         c.enabled = true;
         c.set_system_proxy = true;
         assert!(c.for_mode(false, true).set_system_proxy);
+    }
+
+    #[test]
+    fn one_switch_never_uses_both_ways() {
+        for (on, service) in [(false, false), (false, true), (true, false), (true, true)] {
+            for before in [RouterConfig::default(), RouterConfig { tun: true, set_system_proxy: true, ..RouterConfig::default() }] {
+                let c = before.with_switch(on, service);
+                assert_eq!((c.switched_on(), c.enabled, c.tun, c.set_system_proxy), (on, on, on && service, on && !service));
+            }
+        }
+    }
+
+    #[test]
+    fn the_switch_follows_into_simple_mode_and_back() {
+        let on = RouterConfig::default().with_switch(true, true);
+        let mut c = on.clone().for_mode(true, true);
+        // Simple mode reads these two.
+        assert!(c.enabled && c.set_system_proxy);
+        assert!(c.clone().for_mode(false, true).switched_on());
+        c.enabled = false;
+        assert!(!c.for_mode(false, true).switched_on());
+        let file = on.portable();
+        assert!(file.set_system_proxy && file.enabled && !file.tun);
     }
 
     #[test]

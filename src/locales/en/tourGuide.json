@@ -2,12 +2,12 @@
   "chapters": {
     "basics": "Basics",
     "tunnels": "Tunnels",
-    "router": "Router",
     "terminal": "Terminal",
     "settings": "Settings & backup",
     "sessions": "Hosts & sessions",
     "panes": "Panes & layout",
-    "keyboard": "Commands & shortcuts"
+    "keyboard": "Commands & shortcuts",
+    "networks": "Internal networks"
   },
   "stepProgress": "{{current}} of {{total}}",
   "skipChapter": "Skip chapter",
@@ -41,10 +41,6 @@
       "title": "Organize hosts in groups",
       "body": "Type a group, or pick an existing one, to file this host in a named section, here and in the terminal’s host tree. Click a section heading to collapse it; Ctrl+click collapses or expands every group."
     },
-    "add-socks": {
-      "title": "Set up a local proxy",
-      "body": "Enable SOCKS5 and point an application at the local port shown here. For a host you only use for SSH shells, leave SOCKS5 off."
-    },
     "forwards": {
       "title": "Forward a port",
       "body": "Open Forwards on a saved tunnel and add one. The destination is as the SSH server sees it (for example db.internal:5432); your app then connects to 127.0.0.1 on the local port. Forwards can be added before connecting or while connected."
@@ -56,38 +52,6 @@
     "footer": {
       "title": "The status bar",
       "body": "The bar at the bottom shows live traffic of all connected tunnels and your version, or an update when one is waiting."
-    },
-    "router": {
-      "title": "Route through one local proxy",
-      "body": "The Router is one more local SOCKS5 address, separate from each tunnel’s own. For every connection, rules choose a tunnel, Direct or Block."
-    },
-    "router-rules": {
-      "title": "Write rules",
-      "body": "Add a hostname wildcard, regex or IP range and choose a tunnel, Direct or Block. The first enabled match wins, so move specific rules up."
-    },
-    "router-settings": {
-      "title": "Set the default route",
-      "body": "On Settings, choose where connections go when no rule matches, and the router’s port."
-    },
-    "router-enable": {
-      "title": "Point your app at the router",
-      "body": "The router runs whenever protunel does. Copy its SOCKS5 address into your app or browser. A tunnel a rule needs is connected on demand."
-    },
-    "router-log": {
-      "title": "Check which route was used",
-      "body": "After using your app, open Log to see, for each destination, the rule that matched and where the connection went."
-    },
-    "router-proxy": {
-      "title": "Use the Windows system proxy",
-      "body": "Turn this on to send browsers and other apps that use the Windows proxy setting through the router. Addresses in the bypass list below connect directly."
-    },
-    "router-pac": {
-      "title": "Copy the browser PAC URL",
-      "body": "Expand the Linux proxy instructions and copy the PAC URL into your browser’s automatic proxy settings. The instructions also show how to set up SOCKS5 for individual apps."
-    },
-    "router-all-apps": {
-      "title": "Include apps that ignore the proxy",
-      "body": "Turn on All apps for DBeaver, terminals and other apps that do not use the Windows proxy. They reach the networks and host names in your rules with no setup in the app."
     },
     "terminal": {
       "title": "Open the SSH terminal",
@@ -168,6 +132,30 @@
     "term-shortcuts": {
       "title": "Keep shortcuts handy",
       "body": "Use the keys below to find hosts, copy and paste; the empty terminal lists more. F1 belongs to your shell, so replay this tour from the empty terminal or from Settings › About in the main window."
+    },
+    "add-networks": {
+      "title": "Say where the tunnel leads",
+      "body": "List the address ranges and domains behind this server, one per line. A domain includes everything under it. Leave it empty for a host you only use for terminal and files."
+    },
+    "access": {
+      "title": "Open your internal networks",
+      "body": "One switch opens the networks of all your connections to programs on this computer. A connection that is needed comes up by itself."
+    },
+    "access-linux": {
+      "title": "Reach your internal networks",
+      "body": "protunel serves the networks of all your connections at this address. Point a browser or program at it; a connection that is needed comes up by itself."
+    },
+    "network-direct": {
+      "title": "Keep some networks direct",
+      "body": "Networks listed here never go through a tunnel or VPN, unless a connection names a narrower one."
+    },
+    "network-pac": {
+      "title": "Set up a browser",
+      "body": "Open the Linux instructions and copy the PAC URL into your browser’s automatic proxy settings. They also show how to set up other programs."
+    },
+    "network-recent": {
+      "title": "Check the way a connection took",
+      "body": "After opening an internal site, look here for each destination and the connection it went through."
     }
   }
 }

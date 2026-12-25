@@ -1,6 +1,6 @@
 # protunel 1.0: one switch
 
-Status: **proposal, awaiting approval** (2026-12-25). Builds on
+Status: **approved, being built** (2026-12-25; see the work plan). Builds on
 [tun-mode.md](tun-mode.md), which holds the trials it relies on.
 
 ## Goal
@@ -22,9 +22,10 @@ The router stays as the engine behind the switch. Its panel goes.
 - The narrowest match wins: the longer prefix, or the domain with more labels.
 - "Always direct" is one list for the whole app, under the same rule, and wins a tie.
 - The same network on two connections is refused when saving, with a choice.
-- A host name is matched by domain only. It is not resolved to test it against
-  IP ranges, unlike `resolve_for_ip_rules` today, so a rule set that relied on
-  that must show up in the migration's comparison.
+- A host name is matched by domain first. Through the proxy, one that matches no
+  domain is still resolved to test it against ranges (`resolve_for_ip_rules`, now
+  without a switch). Through the card the program itself resolves it, so a name only
+  the VPN's DNS knows needs its domain listed; the conversion report names such VPNs.
 
 ## What goes
 
@@ -32,7 +33,7 @@ The router stays as the engine behind the switch. Its panel goes.
 |---|---|
 | System proxy, PAC, bypass list | No switch of their own. The one switch uses them where the network service is not installed, and on Linux until its trials |
 | Router panel, rule order, regex, port conditions, block | Removed; networks belong to connections |
-| SOCKS port per tunnel | Removed; one shared SOCKS5 address in Settings |
+| SOCKS port per tunnel | Not offered any more; one shared SOCKS5 address in Settings. A tunnel that has one keeps it until it is turned off |
 | Port forwards | Kept: the TUN cannot reach a server's own `127.0.0.1` |
 | Simple mode | Unchanged; its research comes later (tun-mode.md, section 7) |
 
@@ -48,8 +49,8 @@ The router stays as the engine behind the switch. Its panel goes.
 
 Before switching, both matchers run over sample targets taken from every rule.
 Any target whose route changes, for example because a wide rule stood above a
-narrow one, joins that list. Imports of older exports go
-through the same code. The export format gets a new version.
+narrow one, joins that list. The export format is unchanged: networks are written as
+rules, narrowest first, and an import converts them back, older files included.
 
 Decided (2026-12-25): rules that cannot be converted stop working in 1.0. The first
 launch lists them once, with what each one did, and the backup keeps them.
@@ -115,10 +116,11 @@ stay in the vault, so migration never deletes vault entries.
 
 1. Uninstall and leftover files. Left to do: vault entries and "Remove all data".
 2. Data model, matcher and migration, with old against new comparison tests. Done
-   (`networks.rs`), not wired up: conversion must run together with the screen that
-   reports it. Simple mode still reads the old rules.
-3. DNS in the Windows service. Done (tun-mode.md), fed by today's host rules.
-4. The new screens. On Linux the switch uses today's means until step 5.
+   (`networks.rs`). It runs the first time Full mode is in use; an install only ever
+   used in Simple mode keeps its rules.
+3. DNS in the Windows service. Done (tun-mode.md).
+4. The new screens. Done on Windows. On Linux the main window shows the address
+   instead of a switch until step 5, and the screens have not been tried there.
 5. Linux: TUN and DNS on a real machine, then drop the proxy there.
 6. Update tests from 0.10, 0.13 and 0.14.6 on clean machines. Release 1.0.
 

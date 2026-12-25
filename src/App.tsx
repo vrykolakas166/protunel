@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
 import { AddTunnelForm } from "./components/AddTunnelForm";
@@ -9,7 +9,8 @@ import { HostKeyPrompt } from "./components/HostKeyPrompt";
 import { KnownHostsPanel } from "./components/KnownHostsPanel";
 import { LocalIps } from "./components/LocalIps";
 import { MessageBar } from "./components/MessageBar";
-import { RouterPanel, type RouterTab } from "./components/RouterPanel";
+import { AccessBar } from "./components/AccessBar";
+import { ConversionDialog } from "./components/ConversionDialog";
 import { Sample1 } from "./components/Sample1";
 import { LanguageMenu } from "./components/LanguageMenu";
 import { PreferencesPanel } from "./components/PreferencesPanel";
@@ -24,7 +25,9 @@ import { SetupNotice } from "./components/SetupNotice";
 import { requestTerminalTour } from "./terminal/TerminalTour";
 import { TourGuide, type TourPanel } from "./components/TourGuide";
 import { TunnelList } from "./components/TunnelList";
+import { useNetworks } from "./hooks/useNetworks";
 import { useRouterEvents } from "./hooks/useRouterEvents";
+import { networksById } from "./networks";
 import { useLanguage } from "./hooks/useLanguage";
 import { usedLocalPorts } from "./hostRange";
 import { useTheme } from "./themes";
@@ -62,6 +65,7 @@ import {
   getSettings,
   listVpnDependents,
   listVpns,
+  setNetworks,
   setSimpleVpn,
   listTunnels,
   openTerminalWindow,
@@ -79,12 +83,11 @@ interface Message {
 }
 
 /**
- * The panels that replace each other: the add/edit form, Router,
+ * The panels that replace each other: the add/edit form,
  * the theme drawer and Settings. Confirmations and prompts stack on top.
  */
 type Panel =
   | { kind: "form"; form: FormState }
-  | { kind: "router"; tab?: RouterTab }
   | { kind: "preferences" }
   | { kind: "settings"; page: SettingsPage };
 
@@ -142,6 +145,8 @@ function App() {
   useLanguage(settings?.language);
 
   const router = useRouterEvents();
+  const networks = useNetworks();
+  const byConnection = useMemo(() => networksById(networks?.entries ?? []), [networks]);
 
   // Simple mode says what went wrong on the tunnel's row, in plain words;
   // the raw SSH error up top would only alarm.
@@ -256,7 +261,6 @@ function App() {
     if (target === null) setPanel(null);
     else if (target === "add") setPanel({ kind: "form", form: { mode: "add" } });
     else if (target.startsWith("settings:")) setPanel({ kind: "settings", page: target.slice(9) as SettingsPage });
-    else if (target.startsWith("router:")) setPanel({ kind: "router", tab: target.slice(7) as RouterTab });
     else setPanel({ kind: "preferences" });
   }, []);
 
@@ -383,11 +387,13 @@ function App() {
   // the backend copies it vault-to-vault so it never reaches the webview.
   const copySecretFrom = formState?.mode === "clone" ? formState.tunnel.id : undefined;
 
-  const handleSubmit = async (input: TunnelInput, secret?: string) => {
+  const handleSubmit = async (input: TunnelInput, secret: string | undefined, list: string[]) => {
     if (formState?.mode === "edit") {
       await updateTunnel(formState.tunnel.id, input, secret);
+      await setNetworks({ kind: "tunnel", id: formState.tunnel.id }, list);
     } else {
-      await addTunnel(input, secret, copySecretFrom);
+      const created = await addTunnel(input, secret, copySecretFrom);
+      await setNetworks({ kind: "tunnel", id: created.id }, list);
     }
     await refresh();
     setFormState(null);
@@ -471,28 +477,6 @@ function App() {
                 <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" className="text-muted" aria-hidden="true">
                   <path d="M7 1.5h3.5V5M10.5 1.5 5.5 6.5M9 7.5v2.5a.5.5 0 0 1-.5.5h-6.5a.5.5 0 0 1-.5-.5V3.5a.5.5 0 0 1 .5-.5H4.5" />
                 </svg>
-              </button>
-              <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
-              <button
-                onClick={() => setPanel({ kind: "router" })}
-                data-tour="router"
-                title={
-                  router.status === "running"
-                    ? t("routerListening", { port: router.port })
-                    : t("routerTooltip")
-                }
-                className="flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted hover:bg-surface-hover hover:text-text"
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    router.status === "running"
-                      ? "bg-accent"
-                      : router.status === "error"
-                        ? "bg-coral"
-                        : "bg-slate"
-                  }`}
-                />
-                {t("router")}
               </button>
             </>
           )}
@@ -586,6 +570,8 @@ function App() {
         />
       ) : (
         <>
+          <AccessBar networks={networks} router={router} onOpenSettings={() => openSettings("network")}
+            onError={(text) => setMessage({ text, isError: true })} />
           <TunnelToolbar
             // Whole list, not the search result: the bulk actions act on every tunnel.
             total={tunnels.length}
@@ -642,6 +628,7 @@ function App() {
               </div>
             )}
             <VpnSection
+              networks={byConnection}
               vpns={vpnState.vpns}
               statuses={vpnState.statuses}
               onError={(text) => setMessage({ text, isError: true })}
@@ -654,6 +641,7 @@ function App() {
               throughput={throughput}
               suggestedForwardPort={suggestPort(tunnels, settings)}
               onToggle={handleToggle}
+              networks={byConnection}
               onEdit={(tunnel) => setFormState({ mode: "edit", tunnel })}
               onClone={(tunnel) => setFormState({ mode: "clone", tunnel })}
               onDelete={setPendingDelete}
@@ -708,8 +696,10 @@ function App() {
         />
       )}
 
-      {panel?.kind === "router" && (
-        <RouterPanel tunnels={tunnels} vpns={vpnState.vpns} runtime={router} tab={panel.tab} onClose={closePanel} />
+      {/* After "What's new", which tells why the rules are gone. */}
+      {!simple && networks?.report && whatsNewChecked && !whatsNew && !hostKeyQueue[0] && (
+        <ConversionDialog report={networks.report} tunnels={tunnels} vpns={vpnState.vpns}
+          onError={(text) => setMessage({ text, isError: true })} />
       )}
       {panel?.kind === "preferences" && settings && (
         <PreferencesPanel
@@ -816,7 +806,7 @@ function App() {
           }}
         />
       )}
-      {showTour && !simple && whatsNewChecked && !whatsNew && !hostKeyQueue[0] && <TourGuide onFinish={finishTour} onRequestPanel={showTourPanel} />}
+      {showTour && !simple && !networks?.report && whatsNewChecked && !whatsNew && !hostKeyQueue[0] && <TourGuide onFinish={finishTour} onRequestPanel={showTourPanel} />}
 
       {hostKeyQueue[0] && (
         <HostKeyPrompt request={hostKeyQueue[0]} onResolved={dismissHostKey} />

@@ -1,9 +1,11 @@
 //! Networks that belong to connections (docs/one-switch.md): each SSH or VPN
 //! connection lists what it leads to, and the narrowest match decides. Replaces
-//! the ordered rules of `router::rules` in 1.0; `convert` carries those over.
+//! the ordered rules people wrote before 1.0; `convert` carries those over.
 //!
-//! Nothing calls this yet: the screens that show it come next.
-#![cfg_attr(not(test), allow(dead_code))]
+//! The router still runs on rules: `as_rules` writes the networks as an ordered
+//! list, narrowest first, so matching, All apps and Simple mode have one engine.
+//! `RouterConfig::networks` says which list counts. A person who only ever used
+//! Simple mode keeps the old one.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -13,10 +15,13 @@ use std::str::FromStr;
 
 use ipnet::IpNet;
 use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 
+use crate::db::Db;
 use crate::router::rules::{compile_all, CompiledRule, Matcher, RouterRule, RuleAction, RuleKind, Target};
 use crate::settings::RouterConfig;
+use crate::AppState;
 
 /// A domain with everything under it, or an address range.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -121,9 +126,9 @@ pub struct Entry {
 }
 
 /// The narrowest network holding `target` decides; on a tie "always direct"
-/// wins, then the earlier entry. Put what people wrote before what VPN servers
-/// reported. `None`: nobody claims it, so it goes direct.
-pub fn pick<'a>(entries: impl IntoIterator<Item = &'a Entry>, target: &Target) -> Option<&'a Entry> {
+/// wins, then the earlier entry. `None`: nobody claims it. What VPN servers
+/// reported about themselves counts only then.
+fn pick<'a>(entries: impl IntoIterator<Item = &'a Entry>, target: &Target) -> Option<&'a Entry> {
     let mut best: Option<((usize, bool), &Entry)> = None;
     for entry in entries {
         let Some(closeness) = entry.network.closeness(target) else { continue };
@@ -184,6 +189,9 @@ pub struct Conversion {
     pub changes: Vec<Change>,
     /// Everything without a rule used to be blocked or sent somewhere.
     pub default_dropped: Option<Outcome>,
+    /// Entries of the proxy's bypass list that are neither a domain nor a range.
+    #[serde(default)]
+    pub bypass_dropped: Vec<String>,
     /// VPNs reached by address range only. Names that only their own name
     /// servers know used to be looked up there for the range to match; now such a
     /// VPN needs its domains listed.
@@ -200,11 +208,15 @@ pub fn convert(rules: Vec<RouterRule>, config: &RouterConfig, known: &HashSet<Uu
     let mut rules = rules;
     rules.sort_by_key(|r| r.position);
     // Hosts kept off the system proxy never reached the rules at all.
-    let bypass: Vec<Network> = if config.set_system_proxy {
-        config.bypass_list.split(';').filter_map(|p| plain_pattern(p).ok()).collect()
-    } else {
-        Vec::new()
-    };
+    let mut bypass: Vec<Network> = Vec::new();
+    if config.set_system_proxy {
+        for pattern in config.bypass_list.split(';').map(str::trim).filter(|p| !p.is_empty() && *p != "<local>") {
+            match plain_pattern(pattern) {
+                Ok(network) => bypass.push(network),
+                Err(_) => out.bypass_dropped.push(pattern.to_string()),
+            }
+        }
+    }
     for network in &bypass {
         if taken.insert(network.clone(), Route::Direct).is_none() {
             out.entries.push(Entry { network: network.clone(), route: Route::Direct });
@@ -255,7 +267,7 @@ pub fn convert(rules: Vec<RouterRule>, config: &RouterConfig, known: &HashSet<Uu
         } else {
             old_outcome(&compiled, &target, default, reported)
         };
-        let after = pick(out.entries.iter().chain(reported), &target).map_or(Route::Direct, |e| e.route);
+        let after = pick(&out.entries, &target).or_else(|| pick(reported, &target)).map_or(Route::Direct, |e| e.route);
         if before != Outcome::Route(after) {
             out.changes.push(Change { host, before, after });
         }
@@ -264,6 +276,15 @@ pub fn convert(rules: Vec<RouterRule>, config: &RouterConfig, known: &HashSet<Uu
 }
 
 fn convert_rule(rule: &RouterRule, known: &HashSet<Uuid>) -> Result<Entry, Reason> {
+    let lost = match rule.action {
+        RuleAction::Tunnel => rule.target_tunnel_id.is_none(),
+        RuleAction::Vpn => rule.target_vpn_id.is_none(),
+        _ => false,
+    };
+    // Deleting a connection also turned its rules off.
+    if lost {
+        return Err(Reason::NoTarget);
+    }
     if !rule.enabled {
         return Err(Reason::Disabled);
     }
@@ -325,12 +346,234 @@ fn old_outcome(rules: &[CompiledRule], target: &Target, default: Outcome, report
     }
 }
 
+/// The networks as rules, for the router: the first match decides there, so the
+/// narrowest come first and "always direct" before others as narrow. Names before
+/// ranges, or the router would look a name up only to test it against a range.
+pub fn as_rules(entries: &[Entry]) -> Vec<RouterRule> {
+    let mut ordered: Vec<&Entry> = entries.iter().collect();
+    ordered.sort_by_key(|e| {
+        let (range, closeness) = match &e.network {
+            Network::Domain(name) => (false, name.split('.').count()),
+            Network::Range(net) => (true, net.prefix_len() as usize),
+        };
+        (range, std::cmp::Reverse(closeness), e.route != Route::Direct)
+    });
+    ordered
+        .into_iter()
+        .enumerate()
+        .map(|(i, entry)| {
+            let (kind, pattern) = match &entry.network {
+                Network::Domain(name) => (RuleKind::HostWildcard, format!("*.{name}")),
+                Network::Range(net) => (RuleKind::IpCidr, net.to_string()),
+            };
+            let (action, target_tunnel_id, target_vpn_id) = match entry.route {
+                Route::Tunnel(id) => (RuleAction::Tunnel, Some(id), None),
+                Route::Vpn(id) => (RuleAction::Vpn, None, Some(id)),
+                Route::Direct => (RuleAction::Direct, None, None),
+            };
+            RouterRule {
+                id: Uuid::from_u128(i as u128 + 1),
+                position: i as i64,
+                enabled: true,
+                kind,
+                pattern,
+                port: None,
+                action,
+                target_tunnel_id,
+                target_vpn_id,
+            }
+        })
+        .collect()
+}
+
+/// The rules the router runs on.
+pub fn rules_in_use(db: &Db, config: &RouterConfig) -> rusqlite::Result<Vec<RouterRule>> {
+    if config.networks { Ok(as_rules(&db.list_networks()?)) } else { db.list_router_rules() }
+}
+
+/// A network another connection already has.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Taken {
+    pub network: Network,
+    pub route: Route,
+}
+
+/// What people type: a list of networks, each once. No default route: the card
+/// takes none.
+pub fn parse_list(texts: &[String]) -> Result<Vec<Network>, String> {
+    let mut out: Vec<Network> = Vec::new();
+    for text in texts.iter().filter(|t| !t.trim().is_empty()) {
+        let network: Network = text.parse()?;
+        if matches!(&network, Network::Range(net) if net.prefix_len() == 0) {
+            return Err(format!("\"{}\" is every address; list the networks you need", text.trim()));
+        }
+        if !out.contains(&network) {
+            out.push(network);
+        }
+    }
+    Ok(out)
+}
+
+/// Which of `networks` belong to somebody other than `route`.
+fn taken(entries: &[Entry], route: Option<Route>, networks: &[Network]) -> Vec<Taken> {
+    entries
+        .iter()
+        .filter(|e| Some(e.route) != route && networks.contains(&e.network))
+        .map(|e| Taken { network: e.network.clone(), route: e.route })
+        .collect()
+}
+
+/// Makes `networks` the whole list of `route`, taking them from others.
+fn assign(entries: Vec<Entry>, route: Route, networks: Vec<Network>) -> Vec<Entry> {
+    let mut out: Vec<Entry> = entries.into_iter().filter(|e| e.route != route && !networks.contains(&e.network)).collect();
+    out.extend(networks.into_iter().map(|network| Entry { network, route }));
+    out
+}
+
+const REPORT_FILE: &str = "conversion.json";
+
+/// Why the last conversion could not be done; the old rules stay in use.
+#[derive(Default)]
+pub struct Trouble(std::sync::Mutex<Option<String>>);
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkState {
+    pub entries: Vec<Entry>,
+    /// What the last conversion did, until the person has read it.
+    pub report: Option<Conversion>,
+    pub error: Option<String>,
+}
+
+fn known_ids(db: &Db) -> Result<HashSet<Uuid>, String> {
+    let tunnels = db.list().map_err(|e| e.to_string())?.into_iter().map(|t| t.id);
+    let vpns = db.list_vpns().map_err(|e| e.to_string())?.into_iter().map(|v| v.id);
+    Ok(tunnels.chain(vpns).collect())
+}
+
+/// Turns `rules` into the list in use, and leaves a report when there is
+/// anything to tell. `config` is the one the rules were written for; `first`: the
+/// person's own rules, not an import's.
+pub fn take_over(data_dir: &Path, db: &Db, rules: Vec<RouterRule>, config: &RouterConfig, first: bool) -> Result<Conversion, String> {
+    let reported: Vec<Entry> = db
+        .list_vpns()
+        .map_err(|e| e.to_string())?
+        .iter()
+        .filter(|v| v.ready)
+        .flat_map(|v| v.networks.iter().filter_map(|n| Some(Entry { network: n.parse().ok()?, route: Route::Vpn(v.id) })))
+        .collect();
+    let done = convert(rules, config, &known_ids(db)?, &reported);
+    db.replace_networks(&done.entries).map_err(|e| e.to_string())?;
+    let path = data_dir.join(REPORT_FILE);
+    let silent = (done.entries.is_empty() || !first)
+        && done.dropped.is_empty()
+        && done.changes.is_empty()
+        && done.default_dropped.is_none()
+        && done.bypass_dropped.is_empty()
+        && done.needs_domains.is_empty();
+    if silent {
+        let _ = std::fs::remove_file(&path);
+    } else {
+        let json = serde_json::to_vec_pretty(&done).map_err(|e| e.to_string())?;
+        crate::settings::write_atomic(&path, &json).map_err(|e| e.to_string())?;
+    }
+    Ok(done)
+}
+
+/// Full mode's first start on networks: backup first, then the list, and only
+/// then the flag, so an interrupted run starts over.
+pub fn adopt(data_dir: &Path, db: &Db, store: &crate::settings::RouterStore) -> Result<(), String> {
+    let config = store.get();
+    let rules = db.list_router_rules().map_err(|e| e.to_string())?;
+    if !rules.is_empty() || config != RouterConfig::default() {
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        back_up(data_dir, db, &format!("{}-{stamp}", env!("CARGO_PKG_VERSION")))?;
+    }
+    take_over(data_dir, db, rules, &config, true)?;
+    store.update(config.on_networks())?;
+    for old in ["capture.json", "capture_tracking.json"] {
+        let _ = std::fs::remove_file(data_dir.join(old));
+    }
+    Ok(())
+}
+
+/// `adopt` for the running app: Full mode only, once.
+pub fn adopt_in(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    // Not before the person has picked a mode: Simple mode keeps the old rules.
+    if state.settings.get().ui_mode.as_deref() != Some("full") || state.router.config().networks {
+        return;
+    }
+    let Ok(dir) = app.path().app_data_dir() else { return };
+    let result = adopt(&dir, &state.db, &state.router.store);
+    if let Err(e) = &result {
+        log::error!("networks: {e}");
+    }
+    *app.state::<Trouble>().0.lock().unwrap() = result.err();
+    changed(app);
+}
+
+/// Tells every page to look again.
+pub fn changed(app: &AppHandle) {
+    let _ = app.emit(crate::events::NETWORKS_CHANGED_EVENT, ());
+}
+
+#[tauri::command]
+pub fn network_state(app: AppHandle, state: State<'_, AppState>) -> Result<NetworkState, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    Ok(NetworkState {
+        entries: state.db.list_networks().map_err(|e| e.to_string())?,
+        report: std::fs::read(dir.join(REPORT_FILE)).ok().and_then(|json| serde_json::from_slice(&json).ok()),
+        error: app.state::<Trouble>().0.lock().unwrap().clone(),
+    })
+}
+
+#[tauri::command]
+pub fn dismiss_conversion(app: AppHandle) -> Result<(), String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    match std::fs::remove_file(dir.join(REPORT_FILE)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.to_string()),
+        _ => {}
+    }
+    changed(&app);
+    Ok(())
+}
+
+/// Checks a list before it is saved: an error for what is not a network, and the
+/// ones that would be taken from another connection. No `route`: a new one.
+#[tauri::command]
+pub fn check_networks(state: State<'_, AppState>, route: Option<Route>, networks: Vec<String>) -> Result<Vec<Taken>, String> {
+    let networks = parse_list(&networks)?;
+    Ok(taken(&state.db.list_networks().map_err(|e| e.to_string())?, route, &networks))
+}
+
+/// Replaces what `route` leads to. Networks another connection has move here:
+/// ask first, with `check_networks`.
+#[tauri::command]
+pub async fn set_networks(app: AppHandle, state: State<'_, AppState>, route: Route, networks: Vec<String>) -> Result<(), String> {
+    let networks = parse_list(&networks)?;
+    if let Route::Tunnel(id) | Route::Vpn(id) = route {
+        if !known_ids(&state.db)?.contains(&id) {
+            return Err("this connection no longer exists".into());
+        }
+    }
+    let before = state.db.list_networks().map_err(|e| e.to_string())?;
+    let after = assign(before.clone(), route, networks);
+    if after != before {
+        state.db.replace_networks(&after).map_err(|e| e.to_string())?;
+        changed(&app);
+        crate::router::apply_change(&app, false).await?;
+    }
+    Ok(())
+}
+
 const KEEP_BACKUPS: usize = 2;
 
 /// Copies the database and the settings to `backups/<name>/` before a
 /// conversion, whole or not at all, and keeps the newest two. Passwords are not
 /// in it: they stay in the system's vault.
-pub fn back_up(data_dir: &Path, db: &crate::db::Db, name: &str) -> Result<std::path::PathBuf, String> {
+pub fn back_up(data_dir: &Path, db: &Db, name: &str) -> Result<std::path::PathBuf, String> {
     let root = data_dir.join("backups");
     let (target, partial) = (root.join(name), root.join(format!("{name}.partial")));
     if target.exists() {
@@ -526,12 +769,80 @@ mod tests {
         assert_eq!(convert(rules, &config, &known, &[]).entries.len(), 1);
     }
 
+    #[tokio::test]
+    async fn rules_written_from_networks_decide_as_the_narrowest_network() {
+        let (t, v, known) = ids();
+        let entries = vec![
+            entry("10.0.0.0/8", t),
+            entry("10.20.0.0/16", v),
+            entry("10.20.5.0/24", Route::Direct),
+            entry("corp.example", v),
+            entry("git.corp.example", t),
+            entry("files.git.corp.example", Route::Direct),
+        ];
+        let rules = as_rules(&entries);
+        let (compiled, errors) = compile_all(rules.clone());
+        assert!(errors.is_empty());
+        for (host, expected) in [
+            ("10.1.1.1", t), ("10.20.1.1", v), ("10.20.5.9", Route::Direct), ("192.168.1.1", Route::Direct),
+            ("corp.example", v), ("a.b.corp.example", v), ("git.corp.example", t), ("x.git.corp.example", t),
+            ("files.git.corp.example", Route::Direct), ("example.org", Route::Direct),
+        ] {
+            let target = host.parse().map(|ip| Target::Ip(ip, 443)).unwrap_or_else(|_| Target::Domain(host.into(), 443));
+            assert_eq!(pick(&entries, &target).map_or(Route::Direct, |e| e.route), expected, "{host}");
+            assert_eq!(old_outcome(&compiled, &target, Outcome::Route(Route::Direct), &[]), Outcome::Route(expected), "{host}");
+        }
+        // An export is written as rules and read back through `convert`.
+        let back = convert(rules, &RouterConfig::default(), &known, &[]);
+        assert!(back.dropped.is_empty() && back.changes.is_empty());
+        assert_eq!(back.entries.len(), entries.len());
+        assert!(entries.iter().all(|e| back.entries.contains(e)));
+    }
+
     #[test]
-    fn a_narrow_reported_network_inside_a_wide_rule_shows_as_a_change() {
+    fn a_network_moves_only_from_the_one_who_has_it() {
+        let (t, v, _) = ids();
+        let entries = vec![entry("10.0.0.0/8", t), entry("a.example", v)];
+        let list = parse_list(&["10.1.2.3/8".into(), " ".into(), "*.b.example".into(), "b.example".into()]).unwrap();
+        assert_eq!(list.len(), 2);
+        assert_eq!(taken(&entries, Some(v), &list), [Taken { network: "10.0.0.0/8".parse().unwrap(), route: t }]);
+        assert!(taken(&entries, Some(t), &list).is_empty() && taken(&entries, None, &list).len() == 1);
+        assert_eq!(assign(entries, v, list), [entry("10.0.0.0/8", v), entry("b.example", v)]);
+        assert!(parse_list(&["0.0.0.0/0".into()]).is_err() && parse_list(&["corp example".into()]).is_err());
+    }
+
+    #[test]
+    fn the_first_start_converts_once_and_keeps_a_copy() {
+        let dir = std::env::temp_dir().join(format!("protunel-adopt-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("capture.json"), "[]").unwrap();
+        let db = Db::open(&dir.join("protunel.db")).unwrap();
+        let store = crate::settings::RouterStore::load(dir.join("router.json"));
+        store.update(RouterConfig { default_action: RuleAction::Block, bypass_list: "<local>;10.*".into(), set_system_proxy: true, ..config() }).unwrap();
+        db.insert_router_rule(&rule(0, RuleKind::HostWildcard, "*.corp.example", Some(Route::Direct))).unwrap();
+        db.insert_router_rule(&rule(1, RuleKind::HostRegex, "^db", None)).unwrap();
+
+        adopt(&dir, &db, &store).unwrap();
+        let after = store.get();
+        assert!(after.networks && after.default_action == RuleAction::Direct && after.bypass_list == "<local>");
+        assert_eq!(rules_in_use(&db, &after).unwrap().len(), 1);
+        assert_eq!(db.list_router_rules().unwrap().len(), 2, "the old rules stay for going back");
+        let report: Conversion = serde_json::from_slice(&std::fs::read(dir.join(REPORT_FILE)).unwrap()).unwrap();
+        assert_eq!((report.dropped.len(), report.default_dropped), (1, Some(Outcome::Block)));
+        assert_eq!(report.bypass_dropped, ["10.*"]);
+        let backup = std::fs::read_dir(dir.join("backups")).unwrap().next().unwrap().unwrap().path();
+        assert!(backup.join("protunel.db").exists() && backup.join("router.json").exists());
+        assert!(!dir.join("capture.json").exists());
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_written_network_beats_a_narrower_reported_one() {
         let (ssh, vpn, known) = ids();
         let done = convert(vec![rule(0, RuleKind::IpCidr, "10.0.0.0/8", Some(ssh))], &config(), &known, &[entry("10.9.0.0/24", vpn)]);
-        assert_eq!(done.changes.len(), 2);
-        assert!(done.changes.iter().all(|c| c.after == vpn));
+        // As the old rules did, so nothing changes.
+        assert!(done.changes.is_empty());
     }
 
     #[test]

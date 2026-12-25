@@ -26,13 +26,15 @@ const ShieldIcon = () => (
 interface Props {
   vpns: VpnConnection[];
   statuses: Record<string, VpnStatusEvent>;
+  /** VPN id to the networks it leads to. */
+  networks: Record<string, string[]>;
   /** Opens Settings › Plugins, where profiles are imported. */
   onError: (text: string) => void;
   onDisconnect: (vpn: VpnConnection) => void;
 }
 
 /** The VPN connections, above the tunnel list. Hidden while there are none. */
-export function VpnSection({ vpns, statuses, onError, onDisconnect }: Props) {
+export function VpnSection({ vpns, statuses, networks, onError, onDisconnect }: Props) {
   const { t } = useTranslation("vpn");
   const { t: tc } = useTranslation("common");
   const [deleting, setDeleting] = useState<VpnConnection | null>(null);
@@ -86,6 +88,11 @@ export function VpnSection({ vpns, statuses, onError, onDisconnect }: Props) {
                     className={`truncate text-[11px] ${status === "error" || !vpn.ready ? "text-coral" : "text-muted"}`}
                   >
                     {detail}
+                  </p>
+                )}
+                {networks[vpn.id] && (
+                  <p title={networks[vpn.id].join("\n")} className="truncate font-mono text-[11px] text-muted">
+                    {networks[vpn.id].join(", ")}
                   </p>
                 )}
               </div>

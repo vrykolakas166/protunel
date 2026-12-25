@@ -37,12 +37,6 @@ pub enum Text {
     Recent,
     AllTunnels,
     Ungrouped,
-    /// Windows only: the tray item for it.
-    #[cfg_attr(not(windows), allow(dead_code))]
-    SystemProxy,
-    /// The same.
-    #[cfg_attr(not(windows), allow(dead_code))]
-    AllApps,
     DisconnectAll,
     /// `{count}`: connected tunnels not listed at the top of the tray menu.
     MoreConnected,
@@ -114,10 +108,6 @@ fn lookup(lang: Lang, text: Text) -> &'static str {
         (Lang::Vi, AllTunnels) => "Tất cả tunnel",
         (Lang::En, Ungrouped) => "No group",
         (Lang::Vi, Ungrouped) => "Không nhóm",
-        (Lang::En, SystemProxy) => "System proxy",
-        (Lang::Vi, SystemProxy) => "Proxy hệ thống",
-        (Lang::En, AllApps) => "All apps",
-        (Lang::Vi, AllApps) => "Tất cả ứng dụng",
         (Lang::En, DisconnectAll) => "Disconnect all",
         (Lang::Vi, DisconnectAll) => "Ngắt tất cả",
         (Lang::En, MoreConnected) => "…and {count} more connected",

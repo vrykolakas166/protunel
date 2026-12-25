@@ -19,7 +19,7 @@ interface Props {
  * it is closed — nothing on the machine needs restoring.
  */
 export function LinuxProxyHelp({ port }: Props) {
-  const { t } = useTranslation("routerPanel");
+  const { t } = useTranslation("networks");
   const [desktop, setDesktop] = useState("");
 
   useEffect(() => {

@@ -34,7 +34,7 @@
     "hide": "Hide password"
   },
   "enableSocks": "Enable local SOCKS5 proxy",
-  "enableSocksHint": "Only for pointing an app straight at this tunnel. The Router doesn't need it.",
+  "enableSocksHint": "From before networks: a port of its own for programs pointed straight at this tunnel. Once off, it cannot be turned on again.",
   "localSocksPort": "Local SOCKS port",
   "connectVia": "Connect via",
   "directConnection": "Direct connection",
@@ -54,5 +54,8 @@
     "forgetHint": "The next connection will ask you to confirm the server's key again.",
     "forgotten": "Forgotten — the next connection asks you to confirm the server's key."
   },
-  "runningNotice": "This tunnel is running. Saving a change to its host, login, jump or SOCKS port reconnects it right away: terminals on it close (press Enter in one to reopen it), tunnels jumping through it reconnect. Renaming doesn't reconnect."
+  "runningNotice": "This tunnel is running. Saving a change to its host, login, jump or SOCKS port reconnects it right away: terminals on it close (press Enter in one to reopen it), tunnels jumping through it reconnect. Renaming doesn't reconnect.",
+  "networks": "Networks this tunnel leads to",
+  "networksHint": "One per line: an address range or a domain, which includes its subdomains. Leave empty for a host you only use for terminal and files.",
+  "saveAndMove": "Save and move"
 }

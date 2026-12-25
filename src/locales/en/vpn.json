@@ -16,10 +16,10 @@
   "renameTitle": "Rename VPN",
   "nameLabel": "Name",
   "deleteTitle": "Delete VPN?",
-  "deleteMessage": "Delete “{{name}}” and its stored keys? Router rules that send traffic to it are turned off.",
+  "deleteMessage": "Delete “{{name}}”, its stored keys and its networks?",
   "imported": "Imported “{{name}}”.",
-  "importedRules_one": "Imported “{{name}}” and added {{count}} router rule for its network.",
-  "importedRules_other": "Imported “{{name}}” and added {{count}} router rules for its networks.",
+  "importedRules_one": "Imported “{{name}}” with {{count}} network.",
+  "importedRules_other": "Imported “{{name}}” with {{count}} networks.",
   "add": {
     "title": "Add VPN",
     "intro": "Choose a VPN plugin to import a profile or enter connection details.",
@@ -75,7 +75,10 @@
     "dns": "Name servers (optional)",
     "dnsHelp": "For internal names. Empty: use the name servers sent by the VPN server. If none are available, lookups through this VPN fail.",
     "cancel": "Cancel",
-    "save": "Save"
+    "save": "Save",
+    "networks": "Networks this VPN leads to",
+    "networksHelp": "One per line: an address range or a domain, which includes its subdomains.",
+    "saveAndMove": "Save and move"
   },
   "prompt": {
     "title": "Sign in to {{name}}",

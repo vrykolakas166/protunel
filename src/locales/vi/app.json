@@ -1,7 +1,4 @@
 {
-  "routerListening": "Router đang nghe trên 127.0.0.1:{{port}}",
-  "routerTooltip": "Router proxy theo luật",
-  "router": "Router",
   "terminal": "Terminal",
   "terminalTooltip": "Mở terminal SSH trong cửa sổ mới (Ctrl+T mở và ẩn cửa sổ này)",
   "settings": "Cài đặt",

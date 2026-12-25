@@ -1,0 +1,110 @@
+{
+  "access": {
+    "title": "Truy cập mạng nội bộ",
+    "off": "Đang tắt. Ứng dụng kết nối như bình thường.",
+    "starting": "Đang khởi động…",
+    "onCard": "Mọi ứng dụng trên máy này đều truy cập được.",
+    "onProxy": "Trình duyệt và ứng dụng dùng proxy của Windows truy cập được.",
+    "linux": "Ứng dụng truy cập các mạng này qua {{address}}.",
+    "none": "Chưa có mạng nào. Hãy sửa một kết nối và khai báo các mạng mà nó dẫn tới.",
+    "count_one": "{{count}} mạng",
+    "count_other": "{{count}} mạng",
+    "limits": "Hỗ trợ TCP qua IPv4, không hỗ trợ UDP và ping. Trình duyệt được đặt luôn dùng DNS bảo mật riêng sẽ không tìm thấy tên nội bộ; hãy thêm ngoại lệ cho các tên đó trong trình duyệt.",
+    "openAllHint": "Các ứng dụng khác như DBeaver hoặc terminal cần dịch vụ mạng của protunel. Việc cài đặt cần quyền quản trị một lần.",
+    "openAll": "Mở cho mọi ứng dụng",
+    "install": "Cài dịch vụ",
+    "installing": "Đang cài đặt…",
+    "namesFailed": "Chưa dùng được tên miền cho mọi ứng dụng: {{message}}",
+    "setUp": "Thiết lập ứng dụng",
+    "changePort": "Đổi cổng"
+  },
+  "taken": {
+    "item": "{{network}} đang thuộc về “{{owner}}”.",
+    "hint": "Mỗi mạng chỉ đi qua một kết nối. Lưu lần nữa để chuyển về đây."
+  },
+  "direct": {
+    "title": "Luôn đi thẳng",
+    "label": "Các mạng không bao giờ đi qua tunnel hoặc VPN",
+    "hint": "Mỗi dòng một dải địa chỉ hoặc tên miền. Mạng hẹp hơn khai báo ở một kết nối vẫn được ưu tiên."
+  },
+  "address": {
+    "title": "Địa chỉ cho ứng dụng",
+    "socks": "Địa chỉ SOCKS5",
+    "hint": "Dành cho công cụ dòng lệnh và ứng dụng có thiết lập proxy riêng. Mạng nội bộ đi qua kết nối tương ứng, phần còn lại đi thẳng.",
+    "port": "Cổng"
+  },
+  "vpnsOnStart": {
+    "title": "Kết nối VPN khi mở protunel",
+    "hint": "Khi tắt, VPN chỉ kết nối ở lần dùng đầu tiên và mất vài giây."
+  },
+  "recent": {
+    "title": "Kết nối gần đây",
+    "empty": "Chưa có gì. Các kết nối đi qua protunel sẽ hiện ở đây kèm đường đi của chúng.",
+    "more": "Xem thêm"
+  },
+  "action": {
+    "direct": "Đi thẳng",
+    "block": "Chặn"
+  },
+  "deleted": "(kết nối đã xóa)",
+  "saved": "Đã lưu",
+  "retry": "Thử lại",
+  "conversion": {
+    "title": "Quy tắc router đã chuyển thành mạng",
+    "moved_one": "Đã chuyển {{count}} mạng vào kết nối tương ứng hoặc danh sách Luôn đi thẳng.",
+    "moved_other": "Đã chuyển {{count}} mạng vào kết nối tương ứng hoặc danh sách Luôn đi thẳng.",
+    "where": "Sửa một kết nối để đổi các mạng của nó. Mạng hẹp nhất được ưu tiên nên không còn thứ tự quy tắc. Bản sao cấu hình cũ nằm trong thư mục backups của thư mục dữ liệu protunel.",
+    "lostTitle_one": "{{count}} thiết lập không còn áp dụng",
+    "lostTitle_other": "{{count}} thiết lập không còn áp dụng",
+    "lostHint": "Các mục này không có thiết lập tương đương. Hãy thêm những mạng bạn vẫn cần vào một kết nối.",
+    "reason": {
+      "disabled": "Quy tắc này đang tắt.",
+      "regex": "Không còn hỗ trợ regex.",
+      "wildcard": "Không còn hỗ trợ wildcard ở giữa tên. Hãy dùng cả tên miền.",
+      "port": "Không còn hỗ trợ quy tắc cho một cổng riêng.",
+      "block": "Không còn hỗ trợ chặn kết nối.",
+      "everything": "Không còn hỗ trợ đưa toàn bộ lưu lượng qua một kết nối.",
+      "noTarget": "Kết nối của quy tắc này đã bị xóa.",
+      "taken": "Một quy tắc đứng trước đã đưa mạng này đi đường khác.",
+      "invalid": "Đây không phải là một mạng hợp lệ.",
+      "bypass": "Mục này trong danh sách bỏ qua proxy không phải tên miền hoặc dải địa chỉ."
+    },
+    "default": "Mọi kết nối còn lại: {{action}}",
+    "defaultHint": "Những gì không thuộc kết nối nào giờ sẽ đi thẳng.",
+    "changesTitle": "Giờ đi đường khác",
+    "changesHint": "Trước đây thứ tự quy tắc quyết định các địa chỉ này, giờ là mạng hẹp nhất.",
+    "change": "Trước: {{before}}. Giờ: {{after}}.",
+    "domainsTitle": "VPN có thể cần khai báo tên miền",
+    "domainsHint": "Các VPN này chỉ có dải địa chỉ. Nếu bạn mở trang nội bộ bằng tên, hãy thêm tên miền đó vào các mạng của VPN.",
+    "done": "Đã hiểu",
+    "failed": "Không chuyển được quy tắc router vào các kết nối nên quy tắc cũ vẫn đang được dùng: {{message}}"
+  },
+  "problem": {
+    "helperMissing": "Dịch vụ mạng chưa được cài đặt.",
+    "helperOutdated": "Dịch vụ mạng không khớp với phiên bản protunel này.",
+    "busy": "Một phiên protunel khác trên máy này đang dùng dịch vụ mạng.",
+    "routerDown": "protunel không dùng được cổng cục bộ của mình: {{message}}",
+    "other": "Truy cập đã dừng: {{message}}"
+  },
+  "skipped": {
+    "attached": "bỏ qua: máy này đã nằm trong mạng này qua {{card}}",
+    "tooWide": "bỏ qua: mạng quá lớn (tối đa /8)",
+    "reserved": "bỏ qua: dải địa chỉ dành riêng",
+    "tooMany": "bỏ qua: đã đạt giới hạn số mạng",
+    "ipv6": "bỏ qua: không hỗ trợ IPv6"
+  },
+  "linuxProxy": {
+    "title": "Thiết lập ứng dụng trên Linux",
+    "pacHeading": "Trình duyệt (khuyên dùng) — URL cấu hình proxy tự động:",
+    "pacFirefox": "Firefox: Settings → Network Settings → <code>Automatic proxy configuration URL</code>, dán URL vào, và tick <code>Proxy DNS when using SOCKS v5</code>.",
+    "pacChromium": "Chromium, Chrome, Edge, Brave — thêm vào lệnh chạy hoặc tệp .desktop:",
+    "pacNote": "Khi protunel chạy, trình duyệt truy cập được các mạng nội bộ. Khi tắt protunel, trình duyệt tự kết nối trực tiếp, không cần chuyển lại gì. Trong Firefox, đặt network.proxy.failover_timeout = 10 ở about:config để vào lại trang nội bộ ngay khi bật lại protunel.",
+    "hyprlandHeading": "Mọi ứng dụng bạn mở (thêm vào ~/.config/hypr/hyprland.conf):",
+    "sessionHeading": "Mọi ứng dụng chạy từ shell (thêm vào ~/.profile hoặc tệp rc của shell):",
+    "sessionNote": "Có hiệu lực sau khi đăng nhập lại. Áp dụng cho curl, git, đa số công cụ dòng lệnh, cùng Chromium, Chrome và ứng dụng Electron ngoài GNOME/KDE. Ứng dụng nào bỏ qua <code>all_proxy</code> vẫn kết nối trực tiếp.",
+    "chromiumHeading": "Hoặc chỉ Chromium / Chrome — thêm vào lệnh chạy hoặc tệp .desktop:",
+    "firefoxHeading": "Firefox",
+    "firefoxSteps": "Settings → Network Settings → Manual proxy configuration: SOCKS Host <code>127.0.0.1</code>, port <code>{{port}}</code>, SOCKS v5, và tick <code>Proxy DNS when using SOCKS v5</code>.",
+    "failClosed": "Ứng dụng trỏ thẳng vào cổng SOCKS (các dòng bên dưới) sẽ mất mạng khi đóng protunel. Hãy bật khởi động cùng hệ thống trong Cài đặt để protunel luôn chạy."
+  }
+}

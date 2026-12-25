@@ -94,6 +94,7 @@ pub fn run() {
             app.manage(AppState::new(&data_dir, db));
             app.manage(updates::Updates::default());
             app.manage(tun::Tun::default());
+            app.manage(networks::Trouble::default());
             app.manage(ssh::sftp::Files::default());
             tray::setup(app.handle())?;
             if let Some(main) = app.get_webview_window("main") {
@@ -234,10 +235,11 @@ pub fn run() {
             commands::update_router_config,
             commands::router_snapshot,
             commands::list_router_rules,
-            commands::add_router_rule,
-            commands::update_router_rule,
-            commands::delete_router_rule,
-            commands::reorder_router_rules,
+            commands::set_network_switch,
+            networks::network_state,
+            networks::check_networks,
+            networks::set_networks,
+            networks::dismiss_conversion,
             commands::list_router_decisions,
             commands::open_terminal_window,
             window_anim::animate_window,

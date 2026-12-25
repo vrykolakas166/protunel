@@ -16,8 +16,8 @@ const TUNNEL_PREFIX: &str = "tunnel:";
 const ACCESS_ID: &str = "network-access";
 const VPN_PREFIX: &str = "vpn:";
 const TERMINAL_ID: &str = "open-terminal";
-const SYSTEM_PROXY_ID: &str = "system-proxy";
-const ALL_APPS_ID: &str = "all-apps";
+/// Full mode's switch; `ACCESS_ID` is Simple mode's.
+const SWITCH_ID: &str = "network-switch";
 const DISCONNECT_ALL_ID: &str = "disconnect-all";
 const SHOW_WINDOW_ID: &str = "show-window";
 
@@ -285,18 +285,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         }
 
         #[cfg(windows)]
-        menu.append(&check_item(
-            app,
-            SYSTEM_PROXY_ID,
-            i18n::t(app, Text::SystemProxy),
-            state.router.pac_url().is_some(),
-        )?)?;
-        // Offered here once it has been set up in the Router panel: setting it
-        // up asks questions a tray menu cannot.
-        #[cfg(windows)]
-        if protunel_tun::win::service::installed() {
-            menu.append(&check_item(app, ALL_APPS_ID, i18n::t(app, Text::AllApps), crate::tun::wanted(app))?)?;
-        }
+        menu.append(&check_item(app, SWITCH_ID, i18n::t(app, Text::InternalNetwork), state.router.config().switched_on())?)?;
         menu.append(
             &MenuItemBuilder::with_id(DISCONNECT_ALL_ID, i18n::t(app, Text::DisconnectAll))
                 .enabled(!state.running_ids().is_empty())
@@ -337,23 +326,15 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
         tauri::async_runtime::spawn(async move {
             let _ = commands::open_terminal_window(app, None).await;
         });
-    } else if id == SYSTEM_PROXY_ID {
+    } else if id == SWITCH_ID {
         #[cfg(windows)]
         {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
-                let on = app.state::<AppState>().router.pac_url().is_some();
-                let _ = commands::set_system_proxy(&app, !on).await;
+                let state = app.state::<AppState>();
+                let on = state.router.config().switched_on();
+                let _ = commands::set_network_switch(app.clone(), state, !on).await;
                 // A failure leaves the check mark where it was.
-                rebuild_menu(&app);
-            });
-        }
-    } else if id == ALL_APPS_ID {
-        #[cfg(windows)]
-        {
-            let app = app.clone();
-            tauri::async_runtime::spawn(async move {
-                let _ = commands::set_all_apps(&app, !crate::tun::wanted(&app)).await;
                 rebuild_menu(&app);
             });
         }

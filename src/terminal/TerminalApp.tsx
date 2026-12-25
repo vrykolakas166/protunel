@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { addTunnel, listTunnels, terminalWindowHide, terminalWrite, terminalWriteMany, updateSettings, updateTunnel } from "../api";
+import { addTunnel, listTunnels, setNetworks, terminalWindowHide, terminalWrite, terminalWriteMany, updateSettings, updateTunnel } from "../api";
 import { AddTunnelForm } from "../components/AddTunnelForm";
 import { openMenu, type MenuEntry } from "../contextMenu";
 import { HostKeyPrompt } from "../components/HostKeyPrompt";
@@ -692,8 +692,9 @@ export function TerminalApp() {
     }
   };
 
-  const handleAdd = async (input: TunnelInput, secret?: string) => {
+  const handleAdd = async (input: TunnelInput, secret: string | undefined, networks: string[]) => {
     const created = await addTunnel(input, secret);
+    await setNetworks({ kind: "tunnel", id: created.id }, networks);
     setAdding(false);
     setTunnels(await listTunnels());
     openHost(created.id);
@@ -702,9 +703,10 @@ export function TerminalApp() {
   // Same rules as the main window: a connection change restarts a running
   // tunnel (and every shell on it); `tunnels-changed` updates both windows.
   const editing = editingId ? byId[editingId] : undefined;
-  const handleEdit = async (input: TunnelInput, secret?: string) => {
+  const handleEdit = async (input: TunnelInput, secret: string | undefined, networks: string[]) => {
     if (!editingId) return;
     await updateTunnel(editingId, input, secret);
+    await setNetworks({ kind: "tunnel", id: editingId }, networks);
     setEditingId(null);
     setTunnels(await listTunnels());
     refocus();
@@ -998,7 +1000,6 @@ export function TerminalApp() {
         <AddTunnelForm
           mode="add"
           tunnels={tunnels}
-          defaultSocksEnabled={false}
           onSubmit={handleAdd}
           onCancel={() => setAdding(false)}
         />

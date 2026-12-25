@@ -1,12 +1,9 @@
-//! The proxy router: config, rules and the decision log.
+//! The proxy router: config, the one switch, rules and the decision log.
 
 use serde::Serialize;
-#[cfg(windows)]
-use tauri::Manager;
 use tauri::{AppHandle, State};
-use uuid::Uuid;
 
-use crate::router::rules::{self, RouterRule, RouterRuleInput};
+use crate::router::rules::RouterRule;
 use crate::router::RoutingDecision;
 use crate::settings::RouterConfig;
 use crate::AppState;
@@ -51,10 +48,10 @@ pub async fn update_router_config(
 ) -> Result<RouterConfig, String> {
     let simple = crate::access::is_simple(&app);
     let previous = state.router.config();
-    let mut config = RouterConfig { always_on: previous.always_on, ..config };
+    let mut config = RouterConfig { always_on: previous.always_on, networks: previous.networks, ..config };
     if !simple && cfg!(windows) {
         // What Simple mode's switch would find.
-        config.enabled = config.set_system_proxy;
+        config.enabled = config.switched_on();
     }
     let needs_restart = previous.set_system_proxy != config.set_system_proxy
         || previous.bypass_list != config.bypass_list
@@ -77,100 +74,18 @@ pub async fn update_router_config(
     Ok(state.router.config())
 }
 
-/// Turns the Windows system proxy on or off as its switch does (tray menu).
-#[cfg(windows)]
-pub async fn set_system_proxy(app: &AppHandle, on: bool) -> Result<RouterConfig, String> {
-    let state = app.state::<AppState>();
-    let config = RouterConfig {
-        set_system_proxy: on,
-        ..state.router.config()
-    };
+/// Full mode's one switch (Windows): the page's, the tray's, and once more after
+/// the network service was installed, which moves it from the proxy to the card.
+#[tauri::command]
+pub async fn set_network_switch(app: AppHandle, state: State<'_, AppState>, on: bool) -> Result<RouterConfig, String> {
+    let config = state.router.config().with_switch(on, crate::tun::service_installed());
     update_router_config(app.clone(), state, config).await
 }
 
-/// Turns All apps on or off as its switch does (tray menu).
-#[cfg(windows)]
-pub async fn set_all_apps(app: &AppHandle, on: bool) -> Result<RouterConfig, String> {
-    let state = app.state::<AppState>();
-    let config = RouterConfig { tun: on, ..state.router.config() };
-    update_router_config(app.clone(), state, config).await
-}
-
+/// The rules in use; in Full mode they are written from the networks.
 #[tauri::command]
 pub fn list_router_rules(state: State<AppState>) -> Result<Vec<RouterRule>, String> {
-    state.db.list_router_rules().map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn add_router_rule(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    input: RouterRuleInput,
-) -> Result<RouterRule, String> {
-    rules::validate(&input)?;
-    let rule = RouterRule {
-        id: Uuid::new_v4(),
-        position: state.db.next_rule_position().map_err(|e| e.to_string())?,
-        enabled: input.enabled,
-        kind: input.kind,
-        pattern: input.pattern,
-        port: input.port,
-        action: input.action,
-        target_tunnel_id: input.target_tunnel_id,
-        target_vpn_id: input.target_vpn_id,
-    };
-    state.db.insert_router_rule(&rule).map_err(|e| e.to_string())?;
-    crate::router::apply_change(&app, false).await?;
-    Ok(rule)
-}
-
-#[tauri::command]
-pub async fn update_router_rule(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    id: Uuid,
-    input: RouterRuleInput,
-) -> Result<RouterRule, String> {
-    rules::validate(&input)?;
-    let existing = state
-        .db
-        .get_router_rule(id)
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| "router rule not found".to_string())?;
-    let rule = RouterRule {
-        id,
-        position: existing.position,
-        enabled: input.enabled,
-        kind: input.kind,
-        pattern: input.pattern,
-        port: input.port,
-        action: input.action,
-        target_tunnel_id: input.target_tunnel_id,
-        target_vpn_id: input.target_vpn_id,
-    };
-    state.db.update_router_rule(&rule).map_err(|e| e.to_string())?;
-    crate::router::apply_change(&app, false).await?;
-    Ok(rule)
-}
-
-#[tauri::command]
-pub async fn delete_router_rule(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    id: Uuid,
-) -> Result<(), String> {
-    state.db.delete_router_rule(id).map_err(|e| e.to_string())?;
-    crate::router::apply_change(&app, false).await
-}
-
-#[tauri::command]
-pub async fn reorder_router_rules(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    ids: Vec<Uuid>,
-) -> Result<(), String> {
-    state.db.reorder_router_rules(&ids).map_err(|e| e.to_string())?;
-    crate::router::apply_change(&app, false).await
+    crate::networks::rules_in_use(&state.db, &state.router.config()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

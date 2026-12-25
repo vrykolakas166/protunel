@@ -67,7 +67,7 @@
     },
     "backup": {
       "title": "Sao lưu",
-      "description": "Chuyển tunnel, quy tắc và cài đặt sang máy khác, hoặc giữ một bản sao."
+      "description": "Chuyển tunnel, mạng và cài đặt sang máy khác, hoặc giữ một bản sao."
     },
     "about": {
       "title": "Giới thiệu",
@@ -76,6 +76,10 @@
     "devtools": {
       "title": "Kiểm thử",
       "description": "Giả lập trạng thái cập nhật và lỗi tunnel để kiểm tra."
+    },
+    "network": {
+      "title": "Mạng",
+      "description": "Những gì luôn đi thẳng, địa chỉ cho ứng dụng và các kết nối gần đây."
     }
   },
   "runAtStartup": "Chạy khi khởi động máy",
@@ -112,7 +116,7 @@
   "terminalFocusEnlargePercent": "Mức phóng",
   "terminalFocusEnlargePercentHint": "Khung đang dùng to thêm bao nhiêu phần trăm (10–100).",
   "knownHostsTitle": "Máy chủ đã tin cậy",
-  "tagline": "SSH tunnel, định tuyến SOCKS và terminal trong một ứng dụng ở khay hệ thống.",
+  "tagline": "SSH, VPN và mạng nội bộ trong một ứng dụng ở khay hệ thống.",
   "updatesTitle": "Cập nhật protunel",
   "lastChecked": "Lần kiểm tra cuối: {{when}}",
   "neverChecked": "Chưa kiểm tra",
@@ -134,7 +138,7 @@
     "simple": "Đơn giản",
     "full": "Đầy đủ",
     "simpleHint": "Một công tắc Mạng nội bộ; không sửa được tunnel ở chế độ này.",
-    "fullHint": "Đầy đủ tính năng: tunnel, quy tắc router, terminal, định tuyến ứng dụng."
+    "fullHint": "Đầy đủ: kết nối và các mạng của chúng, terminal, tệp."
   },
   "terminalSuggestions": "Gợi ý lệnh",
   "terminalSuggestionsHint": "Ghi nhớ lệnh bạn chạy trên từng máy chủ để gợi ý khi gõ: phần còn lại của lệnh đã chạy trước đó (→ để nhận, Ctrl+→ nhận một từ), các lệnh hay chạy khi mở máy chủ, và cách sửa sau lỗi thường gặp (Alt+Enter điền vào dòng lệnh, không tự chạy). Chỉ lưu trên máy này, không bao giờ xuất ra tệp. Bỏ qua các dòng bắt đầu bằng dấu cách hoặc có vẻ chứa mật khẩu.",
