@@ -351,11 +351,22 @@ rule for `.pt-test.example` naming the engine's `mapdns` address):
 | Do other rules survive? | Yes. Tailscale keeps two policy rules of its own; they were the same afterwards |
 | What if the service is killed? | The rule stays. Names under it fail after about 12 s, all others work. Removing the rule clears it, so the service must do that when it starts |
 
-Not settled: a browser set to its own encrypted DNS. The setting never took
-effect in Chrome or Edge on that machine, probably because it has browser policy
-keys, so those runs say nothing about it. Firefox was not installed. `nslookup`
-ignores policy rules, so it is no way to check. Policy rules match domains and
-their subdomains only, not regular expressions.
+A browser can ask its own DNS server over HTTPS (DoH) and never see the policy
+rule. Firefox 162, with a broken DoH server as the control:
+
+| Firefox DNS over HTTPS | Internal name |
+|---|---|
+| Default settings, or off | Works |
+| On, may fall back to the system | Works |
+| On, never falls back | Fails, "server not found" |
+| The same, with the domain in Firefox's exceptions | Works |
+
+So only people who chose the strictest setting are affected, and the way out is an
+exception in the browser. Chrome and Edge are not settled: the setting never took
+effect in them on that machine, probably because it has browser policy keys.
+
+`nslookup` ignores policy rules, so it is no way to check. Policy rules match
+domains and their subdomains only, not regular expressions.
 
 Linux has not been tried. Until both work the system proxy and PAC stay.
 
