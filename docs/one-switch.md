@@ -64,15 +64,15 @@ Proposed: rules that need a decision keep working through 1.x and are removed in
 - `capture.json` and `capture_tracking.json` in the data folder.
 - Uninstalling, even with "delete app data", leaves passwords in the OS vault
   (service `com.admin.protunel`: one entry per tunnel, `vpn-<id>` per VPN).
-- **To be tested:** uninstalling shuts a running protunel down through the Restart
-  Manager. If that skips `RunEvent::Exit`, `AutoConfigURL` still points at a dead
-  port, and "delete app data" also deletes `system_proxy_backup.json`, the only
-  way back.
+- Not the system proxy. Tried on Windows with the released 0.14.6 (2026-12-25):
+  uninstalled silently while running with the proxy on, it closed cleanly,
+  put `AutoConfigURL` back and removed its backup.
 
 **On update** (new installer, so it covers every old version):
 
-- Post-install hook deletes `capture_hook.dll`. A program started through capture may
-  still hold it, so the app tries again at launch.
+- Done: a post-install hook deletes `capture_hook.dll` (`installer/hooks.nsh`). If a
+  program started through capture still holds it, the next update or the
+  uninstaller does.
 - The service, shortcuts and autostart entry stay.
 
 **On first launch of 1.0**, in this order, each step safe to repeat:
@@ -101,7 +101,7 @@ stay in the vault, so migration never deletes vault entries.
 
 ## Work plan
 
-1. Uninstall and leftover files. Independent of the rest; can ship as a patch.
+1. Uninstall and leftover files. Left to do: vault entries and "Remove all data".
 2. Data model, matcher and migration, with old against new comparison tests.
 3. DNS in the Windows service, clearing its own stale policy rules at start.
 4. The new screens. On Linux the switch uses today's means until step 5.
@@ -113,4 +113,4 @@ stay in the vault, so migration never deletes vault entries.
 1. Rules that cannot be converted: keep through 1.x (proposed), or drop at 1.0.
 2. Machines that cannot install the service: say so and show the SOCKS5 address
    (proposed), or keep the system proxy as a fallback.
-3. Ship step 1 as a patch first (proposed, if the test confirms the proxy problem).
+3. Settled: no separate patch. The proxy problem it was for does not happen.
