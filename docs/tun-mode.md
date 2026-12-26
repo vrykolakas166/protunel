@@ -422,6 +422,11 @@ so, addresses and the internet work, and names work again after the rule is gone
 switch is turned off and on. A rule put in the registry while the switch was on changed
 nothing, as Windows had not read it; a real policy refresh was not tried.
 
+With a real FortiGate VPN (2026-12-26), on a copy of a real configuration: a domain
+added to the VPN led programs without a proxy to the card, the VPN's own name servers
+answered (the internal one is asked first and has 2 s; the whole connection took 35 ms),
+and the connection went through the VPN. The name was one that public DNS knows too.
+
 Not tried: a name that only a VPN's DNS knows.
 
 **Tried on Linux** (2026-12-25, Arch, kernel 7.3). Everything ran in private network,
