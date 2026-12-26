@@ -63,3 +63,12 @@ off is left to the machine, which may have a way of its own.
 With the card on, Full mode leaves the Windows proxy alone. If the computer has a proxy
 or a PAC address of its own, a browser hands it every site, internal ones included, and
 never reaches the card. Read from the code, not tried.
+
+## Tried
+
+On Windows, in the release build with made-up data (2026-12-26): card and proxy
+together, by address and by name; no service; a dead server beside a working one; every
+server gone; a changed host key; the port taken at launch; the person's own PAC setting
+put back; a file dropped on the window; quitting, restarting and changing the mode.
+Not tried: Linux, a real VPN in this mode, a refused proxy setting, a passphrase in the
+real app.
