@@ -18,7 +18,8 @@
     "partly": "{{bad}} of {{count}} servers can't connect.",
     "down": "No server is connected.",
     "notReachable": "The servers work, but this computer isn't set up to use them.",
-    "notStarted": "protunel could not start on this computer."
+    "notStarted": "protunel could not start on this computer.",
+    "noServer": "The setup file has no server for the internal network. Send the details to your administrator."
   },
   "health": {
     "ok": "connected",
@@ -27,7 +28,7 @@
     "off": "off"
   },
   "problem": {
-    "auth": "it didn't accept the sign-in. Your administrator needs to check the password.",
+    "auth": "it refused the sign-in. Ask your administrator to check the password.",
     "unreachable": "no answer. Check your internet connection; protunel keeps trying.",
     "hostKey": "its security key has changed, so it is blocked for safety. Send the details to your administrator.",
     "other": "it can't connect. Send the details to your administrator.",
@@ -37,7 +38,7 @@
   "retry": "Try again",
   "copyForAdmin": "Copy details for your administrator",
   "copied": "Copied. Paste it into a message.",
-  "pacHint": "Paste this address into your browser's automatic proxy setting, once:",
+  "pacHint": "Paste this address once into your browser's automatic proxy (PAC) setting:",
   "details": "{{servers}}, {{addresses}}",
   "addresses_one": "{{count}} internal address",
   "addresses_other": "{{count}} internal addresses",

@@ -113,6 +113,11 @@ pub fn connect_routed(app: &AppHandle) {
     });
 }
 
+/// Asking again is also how a proxy that Windows refused gets another try.
+fn needs_restart(state: &AppState, previous: &RouterConfig, config: &RouterConfig) -> bool {
+    previous.set_system_proxy != config.set_system_proxy || state.router.proxy_error().is_some()
+}
+
 pub async fn set(app: &AppHandle, on: bool) -> Result<(), String> {
     let state = app.state::<AppState>();
     let mut config = state.router.config();
@@ -125,7 +130,7 @@ pub async fn set(app: &AppHandle, on: bool) -> Result<(), String> {
         crate::tun::asked_for(app);
     }
     if config.enabled {
-        if let Err(e) = crate::router::apply_change(app, previous.set_system_proxy != config.set_system_proxy).await {
+        if let Err(e) = crate::router::apply_change(app, needs_restart(&state, &previous, &config)).await {
             state.router.store.update_or_log(previous);
             crate::tray::rebuild_menu(app);
             return Err(e);
@@ -140,7 +145,7 @@ pub async fn set(app: &AppHandle, on: bool) -> Result<(), String> {
         }
     }
     if let Some(port) = state.router.running_port() {
-        crate::router::emit_status(app, crate::events::RouterStatus::Running, Some(port), None);
+        crate::router::emit_status(app, crate::events::RouterStatus::Running, Some(port), state.router.proxy_error());
     }
     crate::tray::rebuild_menu(app);
     Ok(())
@@ -163,7 +168,7 @@ pub async fn set_vpn(app: &AppHandle, id: Uuid, on: bool) -> Result<(), String> 
         let _ = state.db.set_vpn_manual_on(id, vpn.manual_on);
         return Err(e);
     }
-    if let Err(e) = crate::router::apply_change(app, previous.set_system_proxy != config.set_system_proxy).await {
+    if let Err(e) = crate::router::apply_change(app, needs_restart(&state, &previous, &config)).await {
         let _ = state.db.set_vpn_manual_on(id, vpn.manual_on);
         state.router.store.update_or_log(previous);
         return Err(e);

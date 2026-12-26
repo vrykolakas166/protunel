@@ -33,14 +33,16 @@ interface Props {
 const FRAME: Record<SimpleState, string> = {
   off: "border-border bg-surface",
   connecting: "border-border bg-surface",
-  ready: "border-accent/50 bg-accent/10",
+  ready: "border-accent/40 bg-accent/5",
   partly: "border-amber/50 bg-amber/10",
   down: "border-coral/50 bg-coral/10",
 };
 /** The switch was turned on, so it never looks off; but green would say it works. */
-const TRACK: Record<SimpleState, string> = { off: "bg-slate/50", connecting: "bg-accent", ready: "bg-accent", partly: "bg-amber", down: "bg-coral" };
-const link = "font-medium text-accent hover:underline disabled:opacity-50";
-const small = "rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium text-text hover:bg-surface-hover disabled:opacity-50";
+const TRACK: Record<SimpleState, string> = { off: "bg-slate/50", connecting: "bg-accent/60", ready: "bg-accent", partly: "bg-amber", down: "bg-coral" };
+const ring = "rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+const link = `font-medium text-accent hover:underline ${ring}`;
+const quiet = `text-muted hover:text-text hover:underline ${ring}`;
+const small = "rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium text-text hover:bg-surface-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-50";
 
 /**
  * Simple mode's window, for people who open internal sites through connections an
@@ -71,7 +73,9 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
   }, [load]);
 
   const on = router.status === "running" && config?.tunnelsAllowed === true;
-  const failedToStart = router.status === "error";
+  // The switch follows the hand, not the answer; one that could not start stays on.
+  const switchedOn = turning ? turning === "on" : on || (router.status === "error" && config?.tunnelsAllowed === true);
+  const failedToStart = switchedOn && router.status === "error" && !turning;
   const card = tun?.phase === "on";
   // Linux with the helper has only the card; an AppImage has an address to paste.
   const byHand = !isWindows && !tun?.supported;
@@ -84,13 +88,14 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
     const health = serverHealth(runtime, keyChanged);
     return { tunnel, health, message: runtime?.message ?? null, problem: health !== "bad" ? null : keyChanged ? ("hostKey" as const) : classifyError(runtime?.message ?? "") };
   });
-  const bad = on ? servers.filter((s) => s.problem) : [];
+  const bad = on && !turning ? servers.filter((s) => s.problem) : [];
   const state: SimpleState = failedToStart
     ? "down"
-    : turning === "on"
-      ? "connecting"
+    : turning
+      ? turning === "on" ? "connecting" : "off"
       : simpleState(on, !proxyProblem && cardProblem === null, servers.map((s) => s.health));
-  const computerProblem = failedToStart || (on && (!!proxyProblem || cardProblem !== null || servers.length === 0));
+  const computerProblem = failedToStart || (on && !turning && (!!proxyProblem || cardProblem !== null));
+  const noServer = on && !turning && servers.length === 0;
   // Asking for another try can only help with these.
   const canRetry = computerProblem || bad.some((s) => s.problem !== "hostKey");
   const configured = openNetworks(rules, true, vpns);
@@ -99,8 +104,10 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
     ? t("turningOff")
     : failedToStart
       ? t("line.notStarted")
-      : on && (proxyProblem || cardProblem !== null)
+      : computerProblem
         ? t("line.notReachable")
+        : noServer
+        ? t("line.noServer")
         : state === "partly"
           ? t("line.partly", { bad: bad.length, count: servers.length })
           : state === "ready"
@@ -126,11 +133,9 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
     const seen = new Promise((r) => setTimeout(r, 800));
     try {
       if (computerProblem) await turn(true);
-      for (const { tunnel, problem } of bad) {
-        if (problem === "hostKey") continue;
-        await disconnectTunnel(tunnel.id);
-        await connectTunnel(tunnel.id);
-      }
+      const again = bad.filter((s) => s.problem !== "hostKey").map(({ tunnel }) => disconnectTunnel(tunnel.id).then(() => connectTunnel(tunnel.id)));
+      const refused = (await Promise.allSettled(again)).find((r) => r.status === "rejected");
+      if (refused) throw refused.reason;
     } catch (err) {
       onMessage(String(err), true);
     }
@@ -171,11 +176,17 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
       onDone={(result) => {
         setSetup(null);
         if (result.pluginErrors.length) onMessage(t("setup.pluginErrors", { errors: result.pluginErrors.join("; ") }), true);
-        if (result.tunnelsAdded + result.tunnelsUpdated > 0) void turn(true);
+        // Off first: a server the new file changed may still be connected the old way.
+        if (result.tunnelsAdded + result.tunnelsUpdated > 0) void (async () => {
+          if (on) await turn(false);
+          await turn(true);
+        })();
       }}
     />
   );
 
+  // Not "off" for a moment while the saved state is still being read.
+  if (!config) return <div className="flex-1" />;
   if (tunnels.length === 0 && vpns.length === 0) {
     return (
       <div className="flex min-h-0 flex-1 overflow-y-auto p-6">
@@ -190,7 +201,7 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
           {t("empty.import")}
         </button>
         <p className="text-xs text-muted">{t("empty.drop")}</p>
-        <button onClick={onNewVpn} className="mt-2 text-xs text-muted hover:text-text hover:underline">{t("empty.vpn")}</button>
+        <button onClick={onNewVpn} className={`mt-2 text-xs ${quiet}`}>{t("empty.vpn")}</button>
         </div>
         {dialog}
       </div>
@@ -198,9 +209,10 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 p-4">
       {tunnels.length > 0 && (
-        <section data-tour="access" className={`rounded-xl border transition-colors ${FRAME[state]}`}>
+        <section data-tour="access" className={`rounded-xl border transition-colors motion-reduce:transition-none ${FRAME[state]}`}>
           <div className="flex items-center gap-4 p-4">
             <StateIcon state={state} />
             <div className="min-w-0 flex-1" role="status">
@@ -209,18 +221,18 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
             </div>
             <button
               role="switch"
-              aria-checked={on}
+              aria-checked={switchedOn}
               aria-label={t("title")}
-              onClick={() => void turn(!on)}
+              onClick={() => void turn(!switchedOn)}
               disabled={turning !== null}
-              className={`relative h-8 w-14 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:opacity-60 ${TRACK[on ? state : "off"]}`}
+              className={`relative h-8 w-14 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:opacity-60 ${TRACK[switchedOn ? state : "off"]}`}
             >
-              <span className={`absolute left-1 top-1 h-6 w-6 rounded-full bg-surface shadow transition-transform ${on ? "translate-x-6" : ""}`} />
+              <span className={`absolute left-1 top-1 h-6 w-6 rounded-full bg-surface shadow transition-transform motion-reduce:transition-none ${switchedOn ? "translate-x-6" : ""}`} />
             </button>
           </div>
 
-          {(bad.length > 0 || computerProblem) && (
-            <div className="space-y-2.5 border-t border-border px-4 py-3">
+          {(bad.length > 0 || computerProblem || noServer) && (
+            <div role="status" className="space-y-2.5 border-t border-border px-4 py-3">
               {bad.map(({ tunnel, problem }) => (
                 <p key={tunnel.id} className="text-sm text-text">
                   <span className="font-semibold">{tunnel.name}:</span> {t(problem === "unreachable" && servers.some((s) => s.health === "ok") ? "problem.unreachableOne" : `problem.${problem}`)}
@@ -243,11 +255,11 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
 
           <div className="border-t border-border px-4 py-2.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-              <button aria-expanded={details} onClick={() => setDetails(!details)} className="text-muted hover:text-text">
+              <button aria-expanded={details} onClick={() => setDetails(!details)} className={quiet}>
                 {t("details", { servers: t("setup.servers", { count: servers.length }), addresses: t("addresses", { count: configured.length }) })}{" "}
                 <span aria-hidden="true">{details ? "▴" : "▾"}</span>
               </button>
-              {on && (checking || state !== "connecting") && (
+              {on && !turning && !computerProblem && !noServer && (checking || state !== "connecting") && (
                 <button aria-expanded={checking} onClick={() => setChecking(!checking)} className={link}>{t(checking ? "check.hide" : "check.ask")}</button>
               )}
             </div>
@@ -262,10 +274,14 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
                     </li>
                   ))}
                 </ul>
-                <p className="max-h-28 overflow-y-auto break-words font-mono text-[11px] leading-relaxed text-muted">{configured.join(", ")}</p>
+                <ul className="flex max-h-28 flex-wrap content-start gap-1 overflow-y-auto">
+                  {configured.map((address) => (
+                    <li key={address} className="break-all rounded bg-slate/10 px-1.5 py-0.5 font-mono text-[11px] text-muted">{address}</li>
+                  ))}
+                </ul>
               </div>
             )}
-            {on && checking && <div className="mt-3"><AddressCheck vpns={vpns} badServers={bad.map((b) => b.tunnel.id)} /></div>}
+            {on && !turning && !computerProblem && checking && <div className="mt-3"><AddressCheck vpns={vpns} badServers={bad.map((b) => b.tunnel.id)} /></div>}
           </div>
         </section>
       )}
@@ -279,10 +295,11 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
         </div>
       )}
 
-      <p className="mt-auto flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-muted">
-        {tunnels.length > 0 && <button onClick={() => void chooseFile()} className="hover:text-text hover:underline">{t("newFile")}</button>}
-        <button onClick={onNewVpn} className="hover:text-text hover:underline">{t("empty.vpn")}</button>
-      </p>
+      <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs">
+        {tunnels.length > 0 && <button onClick={() => void chooseFile()} className={quiet}>{t("newFile")}</button>}
+        <button onClick={onNewVpn} className={quiet}>{t("empty.vpn")}</button>
+      </div>
+      </div>
       {dialog}
     </div>
   );

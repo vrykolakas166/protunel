@@ -1,7 +1,7 @@
 {
   "title": "Mạng nội bộ",
   "turningOff": "Đang tắt…",
-  "switchFailed": "Không chuyển được mạng nội bộ: {{error}}",
+  "switchFailed": "Không bật hoặc tắt được mạng nội bộ: {{error}}",
   "state": {
     "off": "Mạng nội bộ đang tắt",
     "connecting": "Đang kết nối…",
@@ -13,12 +13,13 @@
     "off": "Bật lên để mở các trang nội bộ.",
     "connecting": "Thường chỉ mất vài giây.",
     "readyAll": "Mở bằng trình duyệt hoặc ứng dụng bất kỳ.",
-    "readyBrowser": "Mở bằng trình duyệt. Ứng dụng khác có thể chưa dùng được trên máy này.",
-    "readyByHand": "Mở bằng trình duyệt đã cài địa chỉ bên dưới.",
+    "readyBrowser": "Mở bằng trình duyệt. Ứng dụng khác trên máy này có thể chưa vào được.",
+    "readyByHand": "Mở bằng trình duyệt đã dán địa chỉ bên dưới.",
     "partly": "{{bad}} trong {{count}} máy chủ chưa kết nối được.",
     "down": "Chưa có máy chủ nào kết nối được.",
-    "notReachable": "Máy chủ vẫn chạy, nhưng máy tính này chưa dùng được.",
-    "notStarted": "protunel chưa khởi động được trên máy này."
+    "notReachable": "Đã kết nối máy chủ, nhưng máy này chưa vào được trang nội bộ.",
+    "notStarted": "protunel chưa khởi động được trên máy này.",
+    "noServer": "Tệp cấu hình không có máy chủ nào cho mạng nội bộ. Gửi chi tiết cho quản trị viên."
   },
   "health": {
     "ok": "đã kết nối",
@@ -27,17 +28,17 @@
     "off": "tắt"
   },
   "problem": {
-    "auth": "không nhận thông tin đăng nhập. Quản trị viên cần kiểm tra mật khẩu.",
-    "unreachable": "không trả lời. Kiểm tra kết nối Internet của bạn; protunel vẫn đang thử lại.",
-    "hostKey": "khóa bảo mật đã đổi nên bị chặn để an toàn. Gửi chi tiết cho quản trị viên.",
+    "auth": "từ chối đăng nhập. Nhờ quản trị viên kiểm tra lại mật khẩu.",
+    "unreachable": "không phản hồi. Kiểm tra kết nối Internet của bạn; protunel vẫn đang thử lại.",
+    "hostKey": "khóa máy chủ đã đổi nên bị chặn để an toàn. Gửi chi tiết cho quản trị viên.",
     "other": "không kết nối được. Gửi chi tiết cho quản trị viên.",
     "computer": "Hãy thử lại. Nếu vẫn lỗi, gửi chi tiết cho quản trị viên.",
-    "unreachableOne": "không trả lời. Có thể máy chủ đang ngừng; protunel vẫn đang thử lại."
+    "unreachableOne": "không phản hồi. Có thể máy chủ đang ngừng hoạt động; protunel vẫn đang thử lại."
   },
   "retry": "Thử lại",
   "copyForAdmin": "Sao chép chi tiết cho quản trị viên",
   "copied": "Đã sao chép. Dán vào tin nhắn để gửi.",
-  "pacHint": "Dán địa chỉ này vào mục proxy tự động của trình duyệt, chỉ cần một lần:",
+  "pacHint": "Dán địa chỉ này một lần vào mục cấu hình proxy tự động (PAC) của trình duyệt:",
   "details": "{{servers}}, {{addresses}}",
   "addresses_one": "{{count}} địa chỉ nội bộ",
   "addresses_other": "{{count}} địa chỉ nội bộ",
@@ -47,13 +48,13 @@
     "run": "Kiểm tra",
     "busy": "Đang kiểm tra…",
     "open": "Mở trang",
-    "notAnAddress": "Đây không phải địa chỉ web. Hãy chép từ thanh địa chỉ của trình duyệt.",
-    "opens": "{{host}} có trả lời, đi qua {{name}}.",
-    "outside": "{{host}} có trả lời, nhưng không thuộc mạng nội bộ.",
+    "notAnAddress": "Chưa đúng địa chỉ web. Hãy sao chép từ thanh địa chỉ của trình duyệt.",
+    "opens": "{{host}} phản hồi bình thường, đi qua {{name}}.",
+    "outside": "{{host}} phản hồi bình thường, nhưng không thuộc mạng nội bộ.",
     "vpnOff": "{{host}} cần VPN {{name}}. Hãy bật VPN này ở bên dưới.",
     "serverDown": "{{host}} đi qua {{name}}, mà máy chủ này chưa kết nối được.",
-    "silent": "{{name}} đã kết nối, nhưng {{host}} không trả lời. Có thể chính trang này đang ngừng.",
-    "unknown": "{{host}} không có trong danh sách mạng nội bộ và không trả lời. Nếu là trang nội bộ, nhờ quản trị viên thêm vào.",
+    "silent": "{{name}} vẫn kết nối, nhưng {{host}} không phản hồi. Có thể chính trang này đang ngừng hoạt động.",
+    "unknown": "{{host}} không phản hồi và chưa có trong danh sách mạng nội bộ. Nếu là trang nội bộ, nhờ quản trị viên thêm vào.",
     "blocked": "{{host}} bị chặn theo thiết lập của quản trị viên.",
     "hide": "Ẩn"
   },

@@ -33,7 +33,7 @@ pub fn get_router_config(state: State<AppState>) -> RouterConfig {
 pub fn router_snapshot(state: State<AppState>) -> RouterSnapshot {
     RouterSnapshot {
         running: state.router.running_port().is_some(),
-        error: state.router.start_error(),
+        error: state.router.start_error().or_else(|| state.router.proxy_error()),
         port: state.router.running_port(),
         pac_url: state.router.pac_url(),
         compile_errors: state.router.compile_errors(),

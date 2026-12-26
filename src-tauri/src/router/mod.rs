@@ -48,6 +48,8 @@ struct RunningRouter {
     port: u16,
     /// Set only when the system proxy is being driven via a PAC script.
     pac_url: Option<String>,
+    /// Why Windows could not be pointed at the running router.
+    proxy_error: Option<String>,
     /// The accept loop, which holds the port until it ends.
     accepting: tokio::task::JoinHandle<()>,
 }
@@ -183,6 +185,10 @@ impl RouterState {
         self.start_error.lock().unwrap().clone()
     }
 
+    pub fn proxy_error(&self) -> Option<String> {
+        self.running.lock().unwrap().as_ref().and_then(|r| r.proxy_error.clone())
+    }
+
     pub fn pac_url(&self) -> Option<String> {
         self.running.lock().unwrap().as_ref().and_then(|r| r.pac_url.clone())
     }
@@ -227,13 +233,12 @@ pub fn emit_status(app: &AppHandle, status: RouterStatus, port: Option<u16>, mes
 }
 
 /// Binds the router port and starts serving. Idempotent-ish: an already-running
-/// router is stopped first so a port or rule change can restart cleanly. In
-/// Full mode a failure (port in use) is also a status event, and kept for a
-/// page that was not listening yet: no switch would show it. In Simple mode
-/// the switch that asked reports it.
+/// router is stopped first so a port or rule change can restart cleanly. A
+/// failure (port in use) is also a status event, and kept for a page that was
+/// not listening yet.
 pub async fn start(app: &AppHandle) -> Result<(), String> {
     let result = bind_and_serve(app).await;
-    if let (Err(e), false) = (&result, crate::access::is_simple(app)) {
+    if let Err(e) = &result {
         let state = app.state::<crate::AppState>();
         *state.router.start_error.lock().unwrap() = Some(e.clone());
         emit_status(app, RouterStatus::Error, None, Some(e.clone()));
@@ -293,7 +298,7 @@ async fn bind_and_serve(app: &AppHandle) -> Result<(), String> {
     let browser_script = pac::build_script(config.port, &config.bypass_list, true);
     let response = Arc::from(pac::http_response(&browser_script));
     let accepting = listener::spawn(app.clone(), listener, cancel.clone(), response);
-    state.router.set_running(RunningRouter { cancel, port: config.port, pac_url, accepting });
+    state.router.set_running(RunningRouter { cancel, port: config.port, pac_url, proxy_error: proxy_error.clone(), accepting });
     emit_status(app, RouterStatus::Running, Some(config.port), proxy_error);
     Ok(())
 }

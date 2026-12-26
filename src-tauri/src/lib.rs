@@ -147,13 +147,7 @@ pub fn run() {
                         Ok(()) => {
                             if access::wants_routed_vpns(&handle) { access::connect_routed_vpns(&handle); }
                         }
-                        Err(e) if access::is_simple(&handle) => router::emit_status(
-                            &handle,
-                            events::RouterStatus::Error,
-                            None,
-                            Some(e),
-                        ),
-                        // In Full mode `start` reported it.
+                        // `start` reported it.
                         Err(_) => {}
                     }
                 });

@@ -70,9 +70,10 @@ export function SetupFile({ path, preview, again, onDone, onClose }: Props) {
           {again && <p className="mt-2 text-xs text-muted">{t("setup.keeps")}</p>}
         </div>
         {preview.hasSecrets && (
-          <div>
-            <PasswordInput inputRef={field} value={passphrase} onChange={setPassphrase} placeholder={t("setup.passphrase")} disabled={busy} invalid={!!error} autoFocus />
-          </div>
+          <label className="block space-y-1 text-xs text-muted">
+            <span>{t("setup.passphrase")}</span>
+            <PasswordInput inputRef={field} value={passphrase} onChange={setPassphrase} placeholder="" disabled={busy} invalid={!!error} autoFocus />
+          </label>
         )}
         {error && <p role="alert" className="break-words text-xs text-coral">{error}</p>}
         <div className="flex justify-end gap-2">

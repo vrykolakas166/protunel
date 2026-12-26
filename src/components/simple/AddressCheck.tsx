@@ -34,8 +34,8 @@ export function AddressCheck({ vpns, badServers }: Props) {
   };
 
   const found = result && verdict(result, vpns, badServers);
-  // Only what was typed is opened, and only as a web page.
-  const url = result && (/^https?:\/\//i.test(address.trim()) ? address.trim() : `${result.port === 443 ? "https" : "http"}://${address.trim()}`);
+  // Only a whole address: with a bare name, http or https would be a guess.
+  const url = /^https?:\/\//i.test(address.trim()) ? address.trim() : null;
   const tone = error || (found && !found.good) ? "text-amber" : "text-text";
 
   return (
@@ -61,9 +61,9 @@ export function AddressCheck({ vpns, badServers }: Props) {
           placeholder="https://"
           spellCheck={false}
           autoComplete="off"
-          className="min-w-0 flex-1 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-sm text-text placeholder:text-muted focus:border-accent focus:outline-none"
+          className="min-w-0 flex-1 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-sm text-text placeholder:text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
         />
-        <button type="submit" disabled={busy || !address.trim()} className="shrink-0 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-text hover:bg-surface-hover disabled:opacity-50">
+        <button type="submit" disabled={busy || !address.trim()} className="shrink-0 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-text hover:bg-surface-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-50">
           {t(busy ? "check.busy" : "check.run")}
         </button>
       </div>
