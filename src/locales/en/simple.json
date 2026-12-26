@@ -28,10 +28,10 @@
     "off": "off"
   },
   "problem": {
-    "auth": "it refused the sign-in. Ask your administrator to check the password.",
+    "auth": "the sign-in was refused. Ask your administrator to check the password.",
     "unreachable": "no answer. Check your internet connection; protunel keeps trying.",
-    "hostKey": "its security key has changed, so it is blocked for safety. Send the details to your administrator.",
-    "other": "it can't connect. Send the details to your administrator.",
+    "hostKey": "blocked because its security key has changed. Send the details to your administrator.",
+    "other": "can't connect. Send the details to your administrator.",
     "computer": "Try again. If it still fails, send the details to your administrator.",
     "unreachableOne": "no answer. The server may be down; protunel keeps trying."
   },

@@ -82,6 +82,9 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
   const proxyProblem = isWindows && !card ? router.message : null;
   const cardProblem = !isWindows && !byHand && tun?.phase === "error" ? (tun.message ?? "") : null;
 
+  // There the card is the only way in, so nothing opens before it is up.
+  const cardWaiting = on && !isWindows && !byHand && !card && cardProblem === null;
+
   const servers = routedTunnels(tunnels, rules, config).map((tunnel) => {
     const runtime = statuses[tunnel.id];
     const keyChanged = !!hostKeyMismatches[hostKeyId(tunnel)];
@@ -93,16 +96,20 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
     ? "down"
     : turning
       ? turning === "on" ? "connecting" : "off"
-      : simpleState(on, !proxyProblem && cardProblem === null, servers.map((s) => s.health));
+      : simpleState(on, !proxyProblem && cardProblem === null, [...servers.map((s) => s.health), ...(cardWaiting ? ["waiting" as const] : [])]);
   const computerProblem = failedToStart || (on && !turning && (!!proxyProblem || cardProblem !== null));
   const noServer = on && !turning && servers.length === 0;
+  // One line per problem: offline, every server has the same one.
+  const problems = new Map<string, string[]>();
+  for (const { tunnel, problem } of bad) {
+    const text = t(problem === "unreachable" && servers.some((s) => s.health === "ok") ? "problem.unreachableOne" : `problem.${problem}`);
+    problems.set(text, [...(problems.get(text) ?? []), tunnel.name]);
+  }
   // Asking for another try can only help with these.
   const canRetry = computerProblem || bad.some((s) => s.problem !== "hostKey");
-  const configured = openNetworks(rules, true, vpns);
+  const configured = openNetworks(rules, true, []);
 
-  const line = turning === "off"
-    ? t("turningOff")
-    : failedToStart
+  const line = failedToStart
       ? t("line.notStarted")
       : computerProblem
         ? t("line.notReachable")
@@ -133,7 +140,7 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
     const seen = new Promise((r) => setTimeout(r, 800));
     try {
       if (computerProblem) await turn(true);
-      const again = bad.filter((s) => s.problem !== "hostKey").map(({ tunnel }) => disconnectTunnel(tunnel.id).then(() => connectTunnel(tunnel.id)));
+      const again = (computerProblem ? [] : bad).filter((s) => s.problem !== "hostKey").map(({ tunnel }) => disconnectTunnel(tunnel.id).then(() => connectTunnel(tunnel.id)));
       const refused = (await Promise.allSettled(again)).find((r) => r.status === "rejected");
       if (refused) throw refused.reason;
     } catch (err) {
@@ -186,7 +193,7 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
   );
 
   // Not "off" for a moment while the saved state is still being read.
-  if (!config) return <div className="flex-1" />;
+  if (!config || (!isWindows && !tun)) return <div className="flex-1" />;
   if (tunnels.length === 0 && vpns.length === 0) {
     return (
       <div className="flex min-h-0 flex-1 overflow-y-auto p-6">
@@ -216,15 +223,15 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
           <div className="flex items-center gap-4 p-4">
             <StateIcon state={state} />
             <div className="min-w-0 flex-1" role="status">
-              <h2 className="font-display text-lg font-semibold leading-tight text-text">{t(`state.${state}`)}</h2>
-              <p className="mt-0.5 text-sm text-muted">{line}</p>
+              <h2 className="font-display text-lg font-semibold leading-tight text-text">{turning === "off" ? t("turningOff") : t(`state.${state}`)}</h2>
+              {turning !== "off" && <p className="mt-0.5 text-sm text-muted">{line}</p>}
             </div>
             <button
               role="switch"
               aria-checked={switchedOn}
               aria-label={t("title")}
               onClick={() => void turn(!switchedOn)}
-              disabled={turning !== null}
+              disabled={turning !== null || retrying}
               className={`relative h-8 w-14 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:opacity-60 ${TRACK[switchedOn ? state : "off"]}`}
             >
               <span className={`absolute left-1 top-1 h-6 w-6 rounded-full bg-surface shadow transition-transform motion-reduce:transition-none ${switchedOn ? "translate-x-6" : ""}`} />
@@ -233,9 +240,9 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
 
           {(bad.length > 0 || computerProblem || noServer) && (
             <div role="status" className="space-y-2.5 border-t border-border px-4 py-3">
-              {bad.map(({ tunnel, problem }) => (
-                <p key={tunnel.id} className="text-sm text-text">
-                  <span className="font-semibold">{tunnel.name}:</span> {t(problem === "unreachable" && servers.some((s) => s.health === "ok") ? "problem.unreachableOne" : `problem.${problem}`)}
+              {[...problems].map(([text, names]) => (
+                <p key={text} className="text-sm text-text">
+                  <span className="font-semibold">{names.join(", ")}:</span> {text}
                 </p>
               ))}
               {computerProblem && <p className="text-sm text-text">{t("problem.computer")}</p>}
@@ -264,8 +271,8 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
               )}
             </div>
             {details && (
-              <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                <ul className="space-y-1">
+              <div className="mt-2 grid gap-3 min-[520px]:grid-cols-2">
+                <ul className="max-h-28 space-y-1 overflow-y-auto">
                   {servers.map(({ tunnel, health }) => (
                     <li key={tunnel.id} className="flex items-center gap-2 text-text">
                       <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${!on ? "bg-slate" : health === "ok" ? "bg-accent" : health === "bad" ? "bg-coral" : "bg-amber"}`} />
@@ -281,7 +288,7 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
                 </ul>
               </div>
             )}
-            {on && !turning && !computerProblem && checking && <div className="mt-3"><AddressCheck vpns={vpns} badServers={bad.map((b) => b.tunnel.id)} /></div>}
+            {on && !turning && !computerProblem && !noServer && checking && <div className="mt-3"><AddressCheck vpns={vpns} badServers={bad.map((b) => b.tunnel.id)} /></div>}
           </div>
         </section>
       )}

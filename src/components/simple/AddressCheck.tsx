@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { checkAddress } from "../../api";
@@ -18,18 +18,22 @@ export function AddressCheck({ vpns, badServers }: Props) {
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState(false);
   const id = useId();
+  // An answer about an address that was edited meanwhile says nothing about this one.
+  const latest = useRef(0);
 
   const check = async () => {
     if (!address.trim() || busy) return;
+    const mine = ++latest.current;
     setBusy(true);
     setResult(null);
     setError(false);
     try {
-      setResult(await checkAddress(address));
+      const answer = await checkAddress(address.trim());
+      if (mine === latest.current) setResult(answer);
     } catch {
-      setError(true);
+      if (mine === latest.current) setError(true);
     } finally {
-      setBusy(false);
+      if (mine === latest.current) setBusy(false);
     }
   };
 
@@ -54,6 +58,8 @@ export function AddressCheck({ vpns, badServers }: Props) {
           autoFocus
           value={address}
           onChange={(e) => {
+            latest.current++;
+            setBusy(false);
             setAddress(e.target.value);
             setResult(null);
             setError(false);

@@ -14,7 +14,7 @@
     "connecting": "Thường chỉ mất vài giây.",
     "readyAll": "Mở bằng trình duyệt hoặc ứng dụng bất kỳ.",
     "readyBrowser": "Mở bằng trình duyệt. Ứng dụng khác trên máy này có thể chưa vào được.",
-    "readyByHand": "Mở bằng trình duyệt đã dán địa chỉ bên dưới.",
+    "readyByHand": "Mở bằng trình duyệt đã cài địa chỉ bên dưới.",
     "partly": "{{bad}} trong {{count}} máy chủ chưa kết nối được.",
     "down": "Chưa có máy chủ nào kết nối được.",
     "notReachable": "Đã kết nối máy chủ, nhưng máy này chưa vào được trang nội bộ.",
@@ -30,7 +30,7 @@
   "problem": {
     "auth": "từ chối đăng nhập. Nhờ quản trị viên kiểm tra lại mật khẩu.",
     "unreachable": "không phản hồi. Kiểm tra kết nối Internet của bạn; protunel vẫn đang thử lại.",
-    "hostKey": "khóa máy chủ đã đổi nên bị chặn để an toàn. Gửi chi tiết cho quản trị viên.",
+    "hostKey": "bị chặn vì khóa máy chủ đã đổi. Gửi chi tiết cho quản trị viên.",
     "other": "không kết nối được. Gửi chi tiết cho quản trị viên.",
     "computer": "Hãy thử lại. Nếu vẫn lỗi, gửi chi tiết cho quản trị viên.",
     "unreachableOne": "không phản hồi. Có thể máy chủ đang ngừng hoạt động; protunel vẫn đang thử lại."
@@ -53,7 +53,7 @@
     "outside": "{{host}} phản hồi bình thường, nhưng không thuộc mạng nội bộ.",
     "vpnOff": "{{host}} cần VPN {{name}}. Hãy bật VPN này ở bên dưới.",
     "serverDown": "{{host}} đi qua {{name}}, mà máy chủ này chưa kết nối được.",
-    "silent": "{{name}} vẫn kết nối, nhưng {{host}} không phản hồi. Có thể chính trang này đang ngừng hoạt động.",
+    "silent": "Đã kết nối {{name}}, nhưng {{host}} không phản hồi. Có thể chính trang này đang ngừng hoạt động.",
     "unknown": "{{host}} không phản hồi và chưa có trong danh sách mạng nội bộ. Nếu là trang nội bộ, nhờ quản trị viên thêm vào.",
     "blocked": "{{host}} bị chặn theo thiết lập của quản trị viên.",
     "hide": "Ẩn"
