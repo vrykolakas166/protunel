@@ -35,7 +35,7 @@ The router stays as the engine behind the switch. Its panel goes.
 | Router panel, rule order, regex, port conditions, block | Removed; networks belong to connections |
 | SOCKS port per tunnel | Not offered any more; one shared SOCKS5 address in Settings. A tunnel that has one keeps it until it is turned off |
 | Port forwards | Kept: the TUN cannot reach a server's own `127.0.0.1` |
-| Simple mode | Unchanged; its research comes later (tun-mode.md, section 7) |
+| Simple mode | Unchanged so far; proposal in [simple-mode.md](simple-mode.md) |
 
 ## Migration
 
