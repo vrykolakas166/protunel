@@ -125,7 +125,8 @@ stay in the vault, so migration never deletes vault entries.
    made-up 0.14.6 configuration and SSH servers in containers; no real VPN.
    Tried again on Windows after the Linux work (2026-12-26), with a stand-in SSH
    server: the switch, a port change, both modes, a taken port, killing the engine,
-   the service and protunel, and the proxy way without the service. Not the tray.
+   the service and protunel, and the proxy way without the service. The tray's item
+   too, on and off, and Exit with the switch on.
 5. Linux: the card and names. Built (tun-mode.md, "Linux"), for the packages; the
    AppImage keeps the address. Left to do: the package on a real machine, with a VPN,
    sleep, a change of Wi-Fi, Docker and Tailscale.
