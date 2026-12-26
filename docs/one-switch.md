@@ -136,7 +136,10 @@ stay in the vault, so migration never deletes vault entries.
    passwords, trusted servers and autostart stay, rules convert (not in Simple
    mode), `capture_hook.dll` goes, and the person's own proxy setting comes back on
    exit. Made-up data on a developer's machine, without VPNs, not a clean Windows;
-   the download inside the app and the `.msi` were not part of it. Left: release 1.0.
+   the download inside the app was not part of it. The released 0.14.6 `.msi` to a new
+   one, in Full mode: the same, and the update installs the network service, so the
+   switch moves from the proxy to the card by itself. Uninstalling the `.msi` leaves a
+   person's start-with-Windows entry, pointing at nothing. Left: release 1.0.
 
 ## Decisions needed
 
