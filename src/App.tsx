@@ -565,12 +565,11 @@ function App() {
           statuses={statuses}
           router={router}
           hostKeyMismatches={hostKeyMismatches}
-          onImport={() => openSettings("backup")}
           vpns={vpnState.vpns}
           vpnStatuses={vpnState.statuses}
           onNewVpn={() => setAddVpnPath(null)}
           onDisconnectVpn={(vpn) => void requestVpnOff(vpn)}
-          onError={(text) => setMessage({ text, isError: true })}
+          onMessage={(text, isError) => setMessage({ text, isError })}
         />
       ) : (
         <>

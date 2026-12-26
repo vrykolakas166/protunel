@@ -1,5 +1,5 @@
 import i18n from "./i18n";
-import type { RouterConfig, RouterRule, Tunnel } from "./types";
+import type { RouterConfig, RouterRule, StatusEvent, Tunnel, VpnConnection } from "./types";
 
 /**
  * What went wrong with a tunnel, in terms Simple mode can say to someone who
@@ -63,4 +63,70 @@ export function routedTunnels(tunnels: Tunnel[], rules: RouterRule[], config: Ro
 export function plainSshError(message: string): string | null {
   const kind = classifyError(message);
   return kind === "auth" || kind === "unreachable" ? i18n.t(`tunnelList:errorKind.${kind}`) : null;
+}
+
+/** One server behind the switch, as far as the person is concerned. */
+export type Health = "ok" | "waiting" | "bad";
+
+/**
+ * A server that cannot be reached is tried again for as long as the switch is on,
+ * under the status "reconnecting: attempt 7: …". The first retry may be a blip;
+ * from the second on it is a problem, whatever the status says.
+ */
+export function serverHealth(runtime: Pick<StatusEvent, "status" | "message"> | undefined, keyChanged: boolean): Health {
+  if (runtime?.status === "connected") return "ok";
+  if (keyChanged || runtime?.status === "error") return "bad";
+  const attempt = runtime?.status === "reconnecting" ? Number(/^attempt (\d+):/.exec(runtime.message ?? "")?.[1] ?? 0) : 0;
+  return attempt >= 2 ? "bad" : "waiting";
+}
+
+export type SimpleState = "off" | "connecting" | "ready" | "partly" | "down";
+
+/**
+ * The one state the window shows. The switch says what was asked for; this says
+ * what came of it, so nothing looks fine while no site opens.
+ */
+export function simpleState(on: boolean, reachesPrograms: boolean, servers: Health[]): SimpleState {
+  if (!on) return "off";
+  // Rules that lead to servers no longer there leave none.
+  if (!reachesPrograms || servers.length === 0) return "down";
+  const bad = servers.filter((h) => h === "bad").length;
+  if (bad > 0) return bad === servers.length ? "down" : "partly";
+  // Not "ready" on the first one: the person tries a site right away.
+  return servers.includes("waiting") ? "connecting" : "ready";
+}
+
+/** The addresses the switches open right now, as people write them, names first. */
+export function openNetworks(rules: RouterRule[], tunnelsOn: boolean, vpns: VpnConnection[]): string[] {
+  const active = rules.filter(
+    (r) =>
+      r.enabled &&
+      (r.kind === "ipCidr" || r.kind === "hostWildcard") &&
+      (r.action === "tunnel" ? tunnelsOn : r.action === "vpn" && vpns.some((v) => v.id === r.targetVpnId && v.manualOn)),
+  );
+  // "*.corp.example" and "corp.example" are one thing to a reader.
+  active.sort((a, b) => Number(a.kind === "ipCidr") - Number(b.kind === "ipCidr"));
+  return [...new Set(active.map((r) => r.pattern.trim().replace(/^\*\./, "")))];
+}
+
+interface ReportInput {
+  version: string;
+  state: SimpleState;
+  servers: { tunnel: Tunnel; health: Health; message: string | null }[];
+  router: string | null;
+  card: string | null;
+  open: string[];
+}
+
+/** For the administrator: plain English whatever the window's language, no secrets. */
+export function adminReport({ version, state, servers, router, card, open }: ReportInput): string {
+  return [
+    `protunel ${version}, Simple mode: ${state}, ${new Date().toISOString()}`,
+    ...servers.map(({ tunnel, health, message }) => `- ${tunnel.name} (${tunnel.username}@${tunnel.host}:${tunnel.port}): ${health}${message ? `, ${message}` : ""}`),
+    router && `Local port or Windows proxy: ${router}`,
+    card && `Network card: ${card}`,
+    `Opens: ${open.join(", ") || "nothing"}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
 }

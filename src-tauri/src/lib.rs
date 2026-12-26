@@ -250,6 +250,7 @@ pub fn run() {
             networks::set_networks,
             networks::dismiss_conversion,
             commands::list_router_decisions,
+            commands::check_address,
             commands::open_terminal_window,
             window_anim::animate_window,
             commands::terminal_open,

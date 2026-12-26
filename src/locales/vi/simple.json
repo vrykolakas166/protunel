@@ -1,32 +1,83 @@
 {
   "title": "Mạng nội bộ",
-  "off": "Tắt. Bật lên rồi mở trang nội bộ trong trình duyệt.",
-  "turningOn": "Đang bật…",
   "turningOff": "Đang tắt…",
-  "on": "Đang bật. Trang nội bộ mở thẳng trên trình duyệt, qua tunnel.",
-  "onManual": "Đang bật. Dán địa chỉ bên dưới vào mục Cấu hình proxy tự động của trình duyệt (làm một lần).",
-  "pacHint": "URL cấu hình proxy tự động:",
-  "onNoProxy": "Đang bật nhưng chưa đặt được proxy hệ thống: {{error}}. Báo quản trị viên.",
-  "error": "Không bật được: {{error}}",
   "switchFailed": "Không chuyển được mạng nội bộ: {{error}}",
-  "servers": "Máy chủ",
-  "status": {
-    "connected": "Đã kết nối",
+  "state": {
+    "off": "Mạng nội bộ đang tắt",
     "connecting": "Đang kết nối…",
-    "standby": "Tự kết nối khi cần",
-    "off": "Tắt"
+    "ready": "Trang nội bộ đã sẵn sàng",
+    "partly": "Một số trang nội bộ chưa mở được",
+    "down": "Chưa mở được trang nội bộ"
+  },
+  "line": {
+    "off": "Bật lên để mở các trang nội bộ.",
+    "connecting": "Thường chỉ mất vài giây.",
+    "readyAll": "Mở bằng trình duyệt hoặc ứng dụng bất kỳ.",
+    "readyBrowser": "Mở bằng trình duyệt. Ứng dụng khác có thể chưa dùng được trên máy này.",
+    "readyByHand": "Mở bằng trình duyệt đã cài địa chỉ bên dưới.",
+    "partly": "{{bad}} trong {{count}} máy chủ chưa kết nối được.",
+    "down": "Chưa có máy chủ nào kết nối được.",
+    "notReachable": "Máy chủ vẫn chạy, nhưng máy tính này chưa dùng được.",
+    "notStarted": "protunel chưa khởi động được trên máy này."
+  },
+  "health": {
+    "ok": "đã kết nối",
+    "waiting": "đang kết nối",
+    "bad": "chưa kết nối được",
+    "off": "tắt"
   },
   "problem": {
-    "auth": "Không xác thực được — nhờ quản trị viên kiểm tra thông tin đăng nhập",
-    "unreachable": "Không tới được máy chủ — kiểm tra VPN hoặc mạng",
-    "hostKey": "Khoá bảo mật của máy chủ đã đổi — liên hệ quản trị viên trước khi dùng",
-    "other": "Không kết nối được — liên hệ quản trị viên"
+    "auth": "không nhận thông tin đăng nhập. Quản trị viên cần kiểm tra mật khẩu.",
+    "unreachable": "không trả lời. Kiểm tra kết nối Internet của bạn; protunel vẫn đang thử lại.",
+    "hostKey": "khóa bảo mật đã đổi nên bị chặn để an toàn. Gửi chi tiết cho quản trị viên.",
+    "other": "không kết nối được. Gửi chi tiết cho quản trị viên.",
+    "computer": "Hãy thử lại. Nếu vẫn lỗi, gửi chi tiết cho quản trị viên.",
+    "unreachableOne": "không trả lời. Có thể máy chủ đang ngừng; protunel vẫn đang thử lại."
   },
-  "needChanges": "Cần đổi máy chủ hay mật khẩu? Quản trị viên có thể chuyển protunel sang chế độ Đầy đủ trong Cài đặt › Chung.",
+  "retry": "Thử lại",
+  "copyForAdmin": "Sao chép chi tiết cho quản trị viên",
+  "copied": "Đã sao chép. Dán vào tin nhắn để gửi.",
+  "pacHint": "Dán địa chỉ này vào mục proxy tự động của trình duyệt, chỉ cần một lần:",
+  "details": "{{servers}}, {{addresses}}",
+  "addresses_one": "{{count}} địa chỉ nội bộ",
+  "addresses_other": "{{count}} địa chỉ nội bộ",
+  "check": {
+    "ask": "Có trang không mở được?",
+    "label": "Dán địa chỉ của trang",
+    "run": "Kiểm tra",
+    "busy": "Đang kiểm tra…",
+    "open": "Mở trang",
+    "notAnAddress": "Đây không phải địa chỉ web. Hãy chép từ thanh địa chỉ của trình duyệt.",
+    "opens": "{{host}} có trả lời, đi qua {{name}}.",
+    "outside": "{{host}} có trả lời, nhưng không thuộc mạng nội bộ.",
+    "vpnOff": "{{host}} cần VPN {{name}}. Hãy bật VPN này ở bên dưới.",
+    "serverDown": "{{host}} đi qua {{name}}, mà máy chủ này chưa kết nối được.",
+    "silent": "{{name}} đã kết nối, nhưng {{host}} không trả lời. Có thể chính trang này đang ngừng.",
+    "unknown": "{{host}} không có trong danh sách mạng nội bộ và không trả lời. Nếu là trang nội bộ, nhờ quản trị viên thêm vào.",
+    "blocked": "{{host}} bị chặn theo thiết lập của quản trị viên.",
+    "hide": "Ẩn"
+  },
+  "setup": {
+    "title": "Thiết lập protunel",
+    "servers_one": "{{count}} máy chủ",
+    "servers_other": "{{count}} máy chủ",
+    "vpns_one": "{{count}} VPN",
+    "vpns_other": "{{count}} VPN",
+    "passphrase": "Mật khẩu mở tệp (passphrase)",
+    "wrongPassphrase": "Mật khẩu này không mở được tệp.",
+    "failed": "Không dùng được tệp này: {{error}}",
+    "pluginErrors": "Chưa cài được phần hỗ trợ VPN: {{errors}}",
+    "apply": "Thiết lập và bật",
+    "busy": "Đang thiết lập…",
+    "keeps": "VPN riêng, chủ đề và ngôn ngữ của bạn được giữ nguyên."
+  },
+  "newFile": "Mở tệp mới từ quản trị viên",
   "empty": {
-    "title": "Chưa có cấu hình",
-    "body": "Xin quản trị viên tệp cấu hình protunel rồi nhập vào đây. Sau đó bật Mạng nội bộ.",
-    "import": "Nhập tệp cấu hình…"
+    "title": "Bắt đầu với tệp từ quản trị viên",
+    "body": "Tệp này cài sẵn các máy chủ. Bạn chỉ cần bật hoặc tắt mạng nội bộ.",
+    "import": "Mở tệp…",
+    "vpn": "Thêm VPN",
+    "drop": "hoặc kéo tệp vào cửa sổ này"
   },
   "chooser": {
     "welcome": "Chào mừng đến với protunel",
@@ -49,6 +100,5 @@
     "language": "Ngôn ngữ",
     "simpleDetailLinux": "Quản trị viên thiết lập sẵn máy chủ và gửi bạn tệp cấu hình. Bạn bật mạng nội bộ và, lần đầu, dán một địa chỉ vào cài đặt proxy của trình duyệt."
   },
-  "copyError": "Sao chép chi tiết lỗi",
-  "offManual": "Tắt. Bật lên rồi dán địa chỉ hiện ra vào cài đặt proxy tự động của trình duyệt (một lần)."
+  "retrying": "Đang thử lại…"
 }

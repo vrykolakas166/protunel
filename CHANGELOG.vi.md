@@ -13,6 +13,8 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 - Một công tắc "Truy cập mạng nội bộ" thay cho bảng Router ở chế độ Đầy đủ. Mỗi kết nối SSH hoặc VPN giờ khai báo các mạng mà nó dẫn tới: dải địa chỉ và tên miền (gồm cả tên miền con). Mạng hẹp nhất được ưu tiên nên không còn phải sắp thứ tự quy tắc.
 - Trên Windows, công tắc này mở các mạng đó cho mọi ứng dụng như DBeaver hoặc terminal mà không cần cấu hình trong ứng dụng (TCP qua IPv4). Tính năng này cần dịch vụ mạng của protunel, cài một lần với quyền quản trị. Khi chưa có dịch vụ, trình duyệt và ứng dụng dùng proxy của Windows vẫn dùng được, và protunel sẽ đề nghị mở cho mọi ứng dụng.
 - Trên Linux, công tắc này cũng mở mạng nội bộ cho mọi ứng dụng (gói .deb, .rpm và Arch). Chỉ cần mật khẩu quản trị khi cài gói, không hỏi lại khi bật; sau khi tắt không có gì chạy ngầm. Bản AppImage không có công tắc: ứng dụng vẫn dùng địa chỉ hiện ở cửa sổ chính như trước.
+- Simple mode có màn hình mới, cho biết trang nội bộ có thật sự mở được hay không: đang kết nối, đã sẵn sàng, một số trang chưa mở được, hoặc chưa mở được trang nào, thay vì vẫn xanh khi mọi máy chủ đều hỏng. Khi có lỗi, protunel nói rõ cần làm gì và sao chép sẵn chi tiết để gửi quản trị viên.
+- Trong Simple mode, "Có trang không mở được?" kiểm tra địa chỉ bạn dán vào: có thuộc mạng nội bộ không, máy chủ của nó đã kết nối chưa, và trang có trả lời không.
 
 ### Cải thiện
 
@@ -25,6 +27,8 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 - Khi cổng cục bộ của protunel đang bị chiếm, cửa sổ chính báo rõ, có nút Thử lại và giữ nguyên cổng bạn đã chọn.
 - Trên Hyprland, các dòng protunel đưa ra để dán khớp với tệp cấu hình bạn đang dùng: hyprland.lua hoặc hyprland.conf.
 - Cài đặt › Sao lưu có thêm "Xóa toàn bộ dữ liệu": xóa mọi kết nối, mật khẩu đã lưu và cài đặt trên máy, rồi mở lại protunel như mới cài.
+- Trong Simple mode, công tắc mở mạng nội bộ cho cả các chương trình ngoài trình duyệt, nếu máy đã cài dịch vụ mạng protunel. Không có bước nào hỏi quyền quản trị viên.
+- Trong Simple mode, thiết lập từ tệp của quản trị viên chỉ còn một bước: mở tệp hoặc kéo tệp vào cửa sổ, nhập passphrase, rồi mạng nội bộ tự bật. Chủ đề và ngôn ngữ của bạn được giữ nguyên.
 
 ### Sửa lỗi
 

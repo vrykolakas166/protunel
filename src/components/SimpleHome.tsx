@@ -1,292 +1,289 @@
-import { vpnErrorMessage } from "../vpnError";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { deleteVpn, getRouterConfig, listRouterRules, renameVpn, setNetworkAccess, setSimpleVpn } from "../api";
+import { listen } from "@tauri-apps/api/event";
+import { getVersion } from "@tauri-apps/api/app";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { connectTunnel, disconnectTunnel, getRouterConfig, listRouterRules, pickImportFile, previewImport, setNetworkAccess } from "../api";
 import { hostKeyId } from "../hooks/useHostKeyMismatches";
 import type { RouterRuntimeState } from "../hooks/useRouterEvents";
+import { useTun } from "../hooks/useTun";
 import type { TunnelRuntimeState } from "../hooks/useTunnelEvents";
 import { isWindows } from "../platform";
-import { classifyError, routedTunnels } from "../simpleMode";
-import type { HostKeyMismatch, RouterConfig, RouterRule, Tunnel, VpnConnection, VpnStatusEvent } from "../types";
+import { adminReport, classifyError, openNetworks, routedTunnels, serverHealth, simpleState, type SimpleState } from "../simpleMode";
+import type { HostKeyMismatch, ImportPreview, RouterConfig, RouterRule, Tunnel, VpnConnection, VpnStatusEvent } from "../types";
 import { CopyLine } from "./CopyLine";
-import { VpnSettingsDialog } from "./VpnSettingsDialog";
-import { ConfirmDialog } from "./ConfirmDialog";
-import { PromptDialog } from "./PromptDialog";
-import { openMenu, openMenuBelow, type MenuEntry } from "../contextMenu";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { listen } from "@tauri-apps/api/event";
+import { AddressCheck } from "./simple/AddressCheck";
+import { SetupFile } from "./simple/SetupFile";
+import { StateIcon } from "./simple/StateIcon";
+import { VpnList } from "./simple/VpnList";
 
 interface Props {
   tunnels: Tunnel[];
   statuses: Record<string, TunnelRuntimeState>;
   router: RouterRuntimeState;
   hostKeyMismatches: Record<string, HostKeyMismatch>;
-  /** Opens Settings › Backup to import the administrator's file. */
-  onImport: () => void;
   vpns: VpnConnection[];
   vpnStatuses: Record<string, VpnStatusEvent>;
-  onError: (text: string) => void;
+  onMessage: (text: string, isError: boolean) => void;
   onNewVpn: () => void;
   onDisconnectVpn: (vpn: VpnConnection) => void;
 }
 
-const DOT: Record<string, string> = {
-  disconnected: "bg-slate",
-  connecting: "bg-amber",
-  reconnecting: "bg-amber",
-  connected: "bg-accent",
-  error: "bg-coral",
+const FRAME: Record<SimpleState, string> = {
+  off: "border-border bg-surface",
+  connecting: "border-border bg-surface",
+  ready: "border-accent/50 bg-accent/10",
+  partly: "border-amber/50 bg-amber/10",
+  down: "border-coral/50 bg-coral/10",
 };
+/** The switch was turned on, so it never looks off; but green would say it works. */
+const TRACK: Record<SimpleState, string> = { off: "bg-slate/50", connecting: "bg-accent", ready: "bg-accent", partly: "bg-amber", down: "bg-coral" };
+const link = "font-medium text-accent hover:underline disabled:opacity-50";
+const small = "rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium text-text hover:bg-surface-hover disabled:opacity-50";
 
 /**
- * Simple mode's window: Internal network, independent VPN switches, and a read-only
- * list of the servers it goes through. For people who browse internal sites
- * through tunnels an administrator set up and never need to change them; anything that
- * needs fixing is the administrator's job, so errors say who to ask, not how to fix.
+ * Simple mode's window, for people who open internal sites through connections an
+ * administrator set up. It answers three things: do the sites open, if not whose turn
+ * it is, and how to start. What needs no attention stays one click away.
  */
-export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, onImport, vpns, vpnStatuses, onError, onNewVpn, onDisconnectVpn }: Props) {
+export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns, vpnStatuses, onMessage, onNewVpn, onDisconnectVpn }: Props) {
   const { t } = useTranslation("simple");
-  const { t: tv } = useTranslation("vpn");
-  const { t: tc } = useTranslation("common");
-  const [editingVpn, setEditingVpn] = useState<VpnConnection | null>(null);
-  const [deletingVpn, setDeletingVpn] = useState<VpnConnection | null>(null);
-  const [renamingVpn, setRenamingVpn] = useState<VpnConnection | null>(null);
-  const [pendingVpn, setPendingVpn] = useState<string | null>(null);
+  const { tun } = useTun(true);
   const [rules, setRules] = useState<RouterRule[]>([]);
   const [config, setConfig] = useState<RouterConfig | null>(null);
-  const [pending, setPending] = useState(false);
+  const [turning, setTurning] = useState<"on" | "off" | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [details, setDetails] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [setup, setSetup] = useState<{ path: string; preview: ImportPreview } | null>(null);
 
   // Tunnels change on import, which also replaces the rules.
-  useEffect(() => {
+  const load = useCallback(() => {
     listRouterRules().then(setRules).catch(() => {});
     getRouterConfig().then(setConfig).catch(() => {});
-  }, [tunnels, router.status]);
-  useEffect(() => {
-    const listener = listen("router-status", () => { void getRouterConfig().then(setConfig).catch(() => {}); });
-    return () => { void listener.then((unlisten) => unlisten()); };
   }, []);
+  useEffect(load, [load, tunnels, router.status]);
+  useEffect(() => {
+    const listener = listen("router-status", load);
+    return () => void listener.then((unlisten) => unlisten());
+  }, [load]);
 
   const on = router.status === "running" && config?.tunnelsAllowed === true;
+  const failedToStart = router.status === "error";
+  const card = tun?.phase === "on";
+  // Linux with the helper has only the card; an AppImage has an address to paste.
+  const byHand = !isWindows && !tun?.supported;
+  const proxyProblem = isWindows && !card ? router.message : null;
+  const cardProblem = !isWindows && !byHand && tun?.phase === "error" ? (tun.message ?? "") : null;
 
-  const vpnMenu = (v: VpnConnection): MenuEntry[] => [
-    { label: tv("profileAndDns"), action: () => setEditingVpn(v) },
-    { label: tv("rename"), action: () => setRenamingVpn(v) },
-    "separator",
-    { label: tc("delete"), action: () => setDeletingVpn(v) },
-  ];
+  const servers = routedTunnels(tunnels, rules, config).map((tunnel) => {
+    const runtime = statuses[tunnel.id];
+    const keyChanged = !!hostKeyMismatches[hostKeyId(tunnel)];
+    const health = serverHealth(runtime, keyChanged);
+    return { tunnel, health, message: runtime?.message ?? null, problem: health !== "bad" ? null : keyChanged ? ("hostKey" as const) : classifyError(runtime?.message ?? "") };
+  });
+  const bad = on ? servers.filter((s) => s.problem) : [];
+  const state: SimpleState = failedToStart
+    ? "down"
+    : turning === "on"
+      ? "connecting"
+      : simpleState(on, !proxyProblem && cardProblem === null, servers.map((s) => s.health));
+  const computerProblem = failedToStart || (on && (!!proxyProblem || cardProblem !== null || servers.length === 0));
+  // Asking for another try can only help with these.
+  const canRetry = computerProblem || bad.some((s) => s.problem !== "hostKey");
+  const configured = openNetworks(rules, true, vpns);
 
-  const toggleVpn = async (vpn: VpnConnection) => {
-    if (vpn.manualOn) { onDisconnectVpn(vpn); return; }
-    setPendingVpn(vpn.id);
+  const line = turning === "off"
+    ? t("turningOff")
+    : failedToStart
+      ? t("line.notStarted")
+      : on && (proxyProblem || cardProblem !== null)
+        ? t("line.notReachable")
+        : state === "partly"
+          ? t("line.partly", { bad: bad.length, count: servers.length })
+          : state === "ready"
+            ? t(byHand ? "line.readyByHand" : card ? "line.readyAll" : "line.readyBrowser")
+            : t(`line.${state}`);
+
+  const turn = async (next: boolean) => {
+    setTurning(next ? "on" : "off");
+    if (!next) setChecking(false);
     try {
-      await setSimpleVpn(vpn.id, true);
+      await setNetworkAccess(next);
     } catch (err) {
-      onError(String(err));
+      onMessage(t("switchFailed", { error: String(err) }), true);
     } finally {
-      setPendingVpn(null);
+      setConfig(await getRouterConfig().catch(() => config));
+      setTurning(null);
     }
   };
-
-  const toggle = async () => {
-    setPending(true);
+  // A server being retried has a task of its own, waiting up to 30 seconds.
+  const retry = async () => {
+    setRetrying(true);
+    // Long enough to be seen: a refusal can come back at once.
+    const seen = new Promise((r) => setTimeout(r, 800));
     try {
-      await setNetworkAccess(!on);
-      setConfig(await getRouterConfig());
+      if (computerProblem) await turn(true);
+      for (const { tunnel, problem } of bad) {
+        if (problem === "hostKey") continue;
+        await disconnectTunnel(tunnel.id);
+        await connectTunnel(tunnel.id);
+      }
     } catch (err) {
-      onError(t("switchFailed", { error: String(err) }));
-    } finally {
-      setPending(false);
+      onMessage(String(err), true);
+    }
+    await seen;
+    setRetrying(false);
+  };
+  const copyForAdmin = async () => {
+    const version = await getVersion().catch(() => "?");
+    await writeText(adminReport({ version, state, servers, router: router.message, card: tun?.message ?? null, open: openNetworks(rules, on, vpns) }));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  const openFile = async (choose: () => Promise<string | null>) => {
+    try {
+      const path = await choose();
+      if (path) setSetup({ path, preview: await previewImport(path) });
+    } catch (err) {
+      onMessage(t("setup.failed", { error: String(err) }), true);
     }
   };
+  const chooseFile = () => openFile(pickImportFile);
+  // The same file, dropped anywhere on the window. A VPN profile is not one (`useVpnFileDrop`).
+  const dropped = useRef(openFile);
+  dropped.current = openFile;
+  useEffect(() => {
+    const listener = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      if (payload.type !== "drop" || payload.paths.length !== 1 || !/\.json$/i.test(payload.paths[0])) return;
+      if (!document.querySelector('[aria-modal="true"]')) void dropped.current(async () => payload.paths[0]);
+    });
+    return () => void listener.then((unlisten) => unlisten());
+  }, []);
 
-  // The router serves either way; a failed system proxy only means the
-  // browser isn't pointed at it, which is worth saying (`router::start`).
-  const proxyProblem = on && isWindows && router.message ? router.message : null;
-  const statusLine = pending
-    ? on
-      ? t("turningOff")
-      : t("turningOn")
-    : router.status === "error"
-      ? t("error", { error: router.message ?? "" })
-      : on
-        ? proxyProblem
-          ? t("onNoProxy", { error: proxyProblem })
-          : isWindows
-            ? t("on")
-            : t("onManual")
-        : isWindows
-          ? t("off")
-          : t("offManual");
+  const dialog = setup && (
+    <SetupFile
+      {...setup}
+      again={tunnels.length > 0 || vpns.length > 0}
+      onClose={() => setSetup(null)}
+      onDone={(result) => {
+        setSetup(null);
+        if (result.pluginErrors.length) onMessage(t("setup.pluginErrors", { errors: result.pluginErrors.join("; ") }), true);
+        if (result.tunnelsAdded + result.tunnelsUpdated > 0) void turn(true);
+      }}
+    />
+  );
 
-  const shown = routedTunnels(tunnels, rules, config);
+  if (tunnels.length === 0 && vpns.length === 0) {
+    return (
+      <div className="flex min-h-0 flex-1 overflow-y-auto p-6">
+        {/* Auto margins, not centring: a window too short scrolls from the top. */}
+        <div className="m-auto flex flex-col items-center gap-4 text-center">
+        <StateIcon state="off" />
+        <div className="max-w-sm space-y-1">
+          <h2 className="font-display text-lg font-semibold text-text">{t("empty.title")}</h2>
+          <p className="text-sm text-muted">{t("empty.body")}</p>
+        </div>
+        <button onClick={() => void chooseFile()} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-hover">
+          {t("empty.import")}
+        </button>
+        <p className="text-xs text-muted">{t("empty.drop")}</p>
+        <button onClick={onNewVpn} className="mt-2 text-xs text-muted hover:text-text hover:underline">{t("empty.vpn")}</button>
+        </div>
+        {dialog}
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-      <section
-        className={`rounded-xl border p-4 transition-colors ${
-          on ? "border-accent/50 bg-accent/10" : "border-border bg-surface"
-        }`}
-      >
-        <div className="flex items-center gap-4">
-          <span
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
-              on ? "bg-accent text-on-accent" : "bg-bg text-muted"
-            }`}
-          >
-            {/* Globe: "the network", not a particular server. */}
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z" />
-            </svg>
-          </span>
-          <div className="min-w-0 flex-1">
-            <h2 className="font-display text-base font-semibold text-text">{t("title")}</h2>
-            <p className={`text-xs ${router.status === "error" || proxyProblem ? "text-coral" : "text-muted"}`}>
-              {statusLine}
-            </p>
+      {tunnels.length > 0 && (
+        <section data-tour="access" className={`rounded-xl border transition-colors ${FRAME[state]}`}>
+          <div className="flex items-center gap-4 p-4">
+            <StateIcon state={state} />
+            <div className="min-w-0 flex-1" role="status">
+              <h2 className="font-display text-lg font-semibold leading-tight text-text">{t(`state.${state}`)}</h2>
+              <p className="mt-0.5 text-sm text-muted">{line}</p>
+            </div>
+            <button
+              role="switch"
+              aria-checked={on}
+              aria-label={t("title")}
+              onClick={() => void turn(!on)}
+              disabled={turning !== null}
+              className={`relative h-8 w-14 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:opacity-60 ${TRACK[on ? state : "off"]}`}
+            >
+              <span className={`absolute left-1 top-1 h-6 w-6 rounded-full bg-surface shadow transition-transform ${on ? "translate-x-6" : ""}`} />
+            </button>
           </div>
-          <button
-            role="switch"
-            aria-checked={on}
-            aria-label={t("title")}
-            onClick={() => void toggle()}
-            disabled={pending}
-            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-60 ${
-              on ? "bg-accent" : "bg-slate/40"
-            }`}
-          >
-            <span
-              className={`absolute left-1 top-1 h-5 w-5 rounded-full bg-surface shadow transition-transform ${
-                on ? "translate-x-5" : ""
-              }`}
-            />
-          </button>
-        </div>
-        {on && !isWindows && router.port && (
-          <div className="mt-3 space-y-1 text-[11px] text-muted">
-            <p>{t("pacHint")}</p>
-            <CopyLine text={`http://127.0.0.1:${router.port}/protunel.pac`} />
+
+          {(bad.length > 0 || computerProblem) && (
+            <div className="space-y-2.5 border-t border-border px-4 py-3">
+              {bad.map(({ tunnel, problem }) => (
+                <p key={tunnel.id} className="text-sm text-text">
+                  <span className="font-semibold">{tunnel.name}:</span> {t(problem === "unreachable" && servers.some((s) => s.health === "ok") ? "problem.unreachableOne" : `problem.${problem}`)}
+                </p>
+              ))}
+              {computerProblem && <p className="text-sm text-text">{t("problem.computer")}</p>}
+              <div className="flex flex-wrap gap-2">
+                {canRetry && <button onClick={() => void retry()} disabled={turning !== null || retrying} className={small}>{t(retrying ? "retrying" : "retry")}</button>}
+                <button onClick={() => void copyForAdmin()} className={small}>{t(copied ? "copied" : "copyForAdmin")}</button>
+              </div>
+            </div>
+          )}
+
+          {on && byHand && router.port && (
+            <div className="space-y-1 border-t border-border px-4 py-3 text-xs text-muted">
+              <p>{t("pacHint")}</p>
+              <CopyLine text={`http://127.0.0.1:${router.port}/protunel.pac`} />
+            </div>
+          )}
+
+          <div className="border-t border-border px-4 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              <button aria-expanded={details} onClick={() => setDetails(!details)} className="text-muted hover:text-text">
+                {t("details", { servers: t("setup.servers", { count: servers.length }), addresses: t("addresses", { count: configured.length }) })}{" "}
+                <span aria-hidden="true">{details ? "▴" : "▾"}</span>
+              </button>
+              {on && (checking || state !== "connecting") && (
+                <button aria-expanded={checking} onClick={() => setChecking(!checking)} className={link}>{t(checking ? "check.hide" : "check.ask")}</button>
+              )}
+            </div>
+            {details && (
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                <ul className="space-y-1">
+                  {servers.map(({ tunnel, health }) => (
+                    <li key={tunnel.id} className="flex items-center gap-2 text-text">
+                      <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${!on ? "bg-slate" : health === "ok" ? "bg-accent" : health === "bad" ? "bg-coral" : "bg-amber"}`} />
+                      <span className="min-w-0 truncate">{tunnel.name}</span>
+                      <span className="shrink-0 text-muted">{t(on ? `health.${health}` : "health.off")}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="max-h-28 overflow-y-auto break-words font-mono text-[11px] leading-relaxed text-muted">{configured.join(", ")}</p>
+              </div>
+            )}
+            {on && checking && <div className="mt-3"><AddressCheck vpns={vpns} badServers={bad.map((b) => b.tunnel.id)} /></div>}
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
-      <section className="space-y-1.5">
-        <div className="flex items-center justify-between px-1">
-          <h3 className="text-xs font-semibold text-text">{tv("title")}</h3>
-          <button
-            onClick={onNewVpn}
-            className="flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium text-text shadow-sm transition-colors hover:border-accent/50 hover:bg-surface-hover"
-          >
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <path d="M8 3v10M3 8h10" />
-            </svg>
-            {tv("newVpn")}
-          </button>
+      {vpns.length > 0 && <VpnList vpns={vpns} vpnStatuses={vpnStatuses} onDisconnectVpn={onDisconnectVpn} onError={(text) => onMessage(text, true)} />}
+
+      {tunnels.length === 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border p-3.5">
+          <p className="min-w-0 flex-1 basis-60 text-xs text-muted">{t("empty.title")}. {t("empty.body")}</p>
+          <button onClick={() => void chooseFile()} className={small}>{t("empty.import")}</button>
         </div>
-        {vpns.length === 0 ? (
-          <p className="rounded-lg border border-border bg-surface px-3.5 py-3 text-xs text-muted">{tv("emptySimple")}</p>
-        ) : (
-          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
-            {vpns.map((v) => {
-              const status = vpnStatuses[v.id]?.status ?? "disconnected";
-              const detail = !v.ready ? tv("needsDetails")
-                : status === "connected" ? tv("status.connected", { addresses: vpnStatuses[v.id]?.addresses.join(", ") || "" })
-                : status === "connecting" || status === "reconnecting" ? tv("status.connecting")
-                : status === "error" ? (vpnErrorMessage(vpnStatuses[v.id]?.message, tv) ?? t("problem.other")) : tv("status.off");
-              return (
-                <li key={v.id} className="flex items-center gap-2.5 px-3 py-2.5" onContextMenu={(e) => openMenu(e, vpnMenu(v))}>
-                  <span className={`h-2 w-2 shrink-0 rounded-full ${!v.ready || status === "error" ? "bg-coral" : DOT[status]}`} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm text-text">{v.name}</p>
-                    <p title={vpnErrorMessage(vpnStatuses[v.id]?.message, tv) ?? undefined} className={`truncate text-[11px] ${!v.ready || status === "error" ? "text-coral" : "text-muted"}`}>{detail}</p>
-                  </div>
-                  {!v.ready && (
-                    <button onClick={() => setEditingVpn(v)} className="shrink-0 rounded-lg bg-accent px-2.5 py-1 text-xs font-medium text-on-accent hover:bg-accent-hover">
-                      {tv("setUp")}
-                    </button>
-                  )}
-                  <button
-                    onClick={(e) => openMenuBelow(e.currentTarget, vpnMenu(v))}
-                    aria-label={tv("options", { name: v.name })}
-                    title={tv("options", { name: v.name })}
-                    className="shrink-0 rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-text"
-                  >
-                    {/* Sliders: adjust this VPN; the app's settings are the gear above. */}
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
-                      <path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" />
-                      <circle cx="10" cy="4.5" r="1.5" />
-                      <circle cx="6" cy="11.5" r="1.5" />
-                    </svg>
-                  </button>
-                  <button role="switch" aria-checked={v.manualOn} aria-label={`${v.name}: ${v.manualOn ? tv("disconnect") : tv("connect")}`}
-                    disabled={!v.ready || pendingVpn === v.id} onClick={() => void toggleVpn(v)}
-                    className={`relative h-6 w-10 shrink-0 rounded-full disabled:opacity-40 ${v.manualOn ? "bg-accent" : "bg-slate/40"}`}>
-                    <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-surface shadow transition-transform ${v.manualOn ? "translate-x-4" : ""}`} />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-      {editingVpn && <VpnSettingsDialog showNetworks={false} vpn={editingVpn} onClose={() => setEditingVpn(null)} onError={onError} />}
-      {renamingVpn && <PromptDialog title={tv("renameTitle")} label={tv("nameLabel")} initial={renamingVpn.name} confirmLabel={tc("save")}
-        onConfirm={(name) => { const v = renamingVpn; setRenamingVpn(null); void renameVpn(v.id, name, v.group).catch((e) => onError(String(e))); }}
-        onCancel={() => setRenamingVpn(null)} />}
-      {deletingVpn && <ConfirmDialog title={tv("deleteTitle")} message={tv("deleteMessage", { name: deletingVpn.name })} confirmLabel={tc("delete")} tone="danger"
-        onConfirm={() => { const v = deletingVpn; setDeletingVpn(null); void deleteVpn(v.id).catch((e) => onError(String(e))); }}
-        onCancel={() => setDeletingVpn(null)} />}
+      )}
 
-      <section className="space-y-1.5">
-        <h3 className="px-1 text-xs font-semibold text-text">{t("servers")}</h3>
-        <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
-          {shown.length === 0 && <li className="px-3.5 py-3 text-xs text-muted">{t("empty.body")} <button onClick={onImport} className="text-accent">{t("empty.import")}</button></li>}
-          {shown.map((tunnel) => {
-            const runtime = statuses[tunnel.id];
-            const status = runtime?.status ?? "disconnected";
-            const keyChanged = !!hostKeyMismatches[hostKeyId(tunnel)] && status !== "connected";
-            const problem = keyChanged ? "hostKey" : status === "error" ? classifyError(runtime?.message ?? "") : null;
-            const text = problem
-              ? t(`problem.${problem}`)
-              : status === "connected"
-                ? t("status.connected")
-                : status === "connecting" || status === "reconnecting"
-                  ? t("status.connecting")
-                  : on
-                    ? t("status.standby")
-                    : t("status.off");
-            return (
-              <li
-                key={tunnel.id}
-                onContextMenu={(e) => {
-                  // Only something worth sending to the administrator.
-                  if (problem && runtime?.message) {
-                    openMenu(e, [
-                      {
-                        label: t("copyError"),
-                        action: () => void writeText(`${tunnel.name} (${tunnel.host}:${tunnel.port}): ${runtime.message}`),
-                      },
-                    ]);
-                  }
-                }}
-                className="flex items-center gap-3 px-3.5 py-2.5"
-              >
-                <span className={`h-2 w-2 shrink-0 rounded-full ${problem ? "bg-coral" : DOT[status]}`} />
-                <span className="min-w-0 flex-1 truncate text-sm text-text">{tunnel.name}</span>
-                <span
-                  // The raw error, for whoever ends up helping.
-                  title={problem ? (runtime?.message ?? undefined) : undefined}
-                  className={`max-w-[60%] shrink-0 truncate text-right text-[11px] ${problem ? "text-coral" : "text-muted"}`}
-                >
-                  {text}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-
-      <p className="mt-auto px-1 text-[11px] text-muted">{t("needChanges")}</p>
+      <p className="mt-auto flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-muted">
+        {tunnels.length > 0 && <button onClick={() => void chooseFile()} className="hover:text-text hover:underline">{t("newFile")}</button>}
+        <button onClick={onNewVpn} className="hover:text-text hover:underline">{t("empty.vpn")}</button>
+      </p>
+      {dialog}
     </div>
   );
 }

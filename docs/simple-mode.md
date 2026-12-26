@@ -1,100 +1,65 @@
 # Simple mode in 1.0
 
-Status: **proposed** (2026-12-26), nothing built. Answers the questions in
-[tun-mode.md](tun-mode.md), section 7. Read from the code; what still has to be
-tried is marked.
+Status: **built** (2026-12-26). Answers the questions in [tun-mode.md](tun-mode.md),
+section 7.
 
 ## Goal
 
-The people using Simple mode see the same window: one switch, their VPNs, the
-servers. What changes is what the switch reaches. Where the network service is
-installed, it opens the internal sites to every program instead of only to those that
-follow the Windows proxy. They are never asked anything, and nobody who works today
-may stop working after an update.
+For testers and others who open internal sites through connections an administrator
+set up. The window answers three things: do the sites open, if not whose turn it is,
+and how to start. Nobody who works today may stop working after an update.
 
-## Today
+## What the switch does
 
-| | Simple | Full |
-|---|---|---|
-| The switch | Router, Windows proxy, connects every routed tunnel at once | Card or Windows proxy; tunnels connect on demand |
-| VPNs | A switch each, independent of Internal network | Come up with the switch or on demand |
-| Rules | The old ordered list, unless Full mode converted them | Networks |
-| Linux | An address to paste into the browser | The card (packages) |
+As before: the router, the Windows proxy, and every routed tunnel at once. New: where
+the network service (Windows) or the helper (Linux packages) is there, the card comes
+up **as well**, so programs that ignore the proxy reach the same networks.
 
-`enabled` means "the router runs", `tunnels_allowed` means "Internal network is on":
+Unlike Full mode, both run together on purpose:
 
-| Internal network | A VPN on | `enabled` | `tunnels_allowed` | Router and proxy | Tunnel rules | Rules to a VPN that is off |
-|---|---|---|---|---|---|---|
-| off | no | false | false | stopped, proxy put back | - | - |
-| off | yes | true | false | run | skipped | refused |
-| on | no | true | true | run | used | refused |
-| on | yes | true | true | run | used | refused |
-
-At launch the saved state comes back, and a VPN row written without `router.json` is
-put right (`reconcile_on_launch`). Pinned by tests: what the two switches save. Not
-pinned: launch, import, changing modes, and what each state routes.
-
-## Design
-
-**1. The switch picks the card or the proxy by itself.** The card when all of these
-hold, else the Windows proxy exactly as today:
-
-1. The network service (Windows) or the helper (Linux packages) is there.
-2. The rules convert to networks with nothing lost (below).
-3. The computer has no proxy of its own.
+- Browsers keep the way they have. Through the proxy the router looks a name up in a
+  VPN's own DNS, and rules with a regular expression, a port or a block still count.
+  Through the card alone some of that is lost, and these people cannot repair it.
+- So nothing has to be converted: Simple mode keeps its rules list as it is, and the
+  card takes what it can from it (ranges and plain domains).
+- If the card fails, the browser does not notice. The window then only stops saying
+  "or any other app".
 
 Simple mode never offers to install the service and never raises an administrator
-prompt. The `.msi` brings the service, also when it updates; with the `.exe` it is on
-the Options page, and an update does not add it. If the card fails, protunel falls
-back to the proxy for that run, because these people cannot repair it.
+prompt. The `.msi` brings the service, also when it updates; the `.exe` has it on its
+Options page. On Linux the switch may ask for a password where the package's policy
+does not already allow it.
 
-**2. Rules convert only when nothing is lost.** `convert` already says what is
-dropped or changes route. For Simple mode, anything on that list means the old rules
-and the proxy stay, silently:
+The card serves only what is switched on (`tun::switched`): tunnel networks while
+Internal network is on, a VPN's while that VPN is on. An address behind a VPN that is
+off is left to the machine, which may have a way of its own.
 
-- a regular expression, port condition, block, or a default through a tunnel;
-- a target that would take another way;
-- a VPN reached by address range only. Through the proxy the router looks a name up in
-  the VPN's DNS; through the card the program asks Windows, which cannot know it.
+| Internal network | A VPN on | Router and proxy | Tunnel rules | Card |
+|---|---|---|---|---|
+| off | no | stopped, proxy put back | - | none |
+| off | yes | run | skipped | that VPN's networks |
+| on | no | run | used | tunnel networks |
+| on | yes | run | used | both |
 
-The administrator's way out is a new file exported from 1.0, with the domains listed.
+## The window
 
-**3. The VPN switches stay independent.** They are the person's own accounts. The
-card's networks follow the switches: tunnel networks only while Internal network is
-on, a VPN's only while that VPN is on. Full mode takes every ready VPN's networks;
-doing so here would cut off an address the person reaches in another way.
+- One state for the whole (`simpleMode.ts` `simpleState`): off, connecting, ready,
+  partly, down. Until now the card stayed green with every server down, because a
+  server that cannot be reached is retried for ever as "reconnecting". From the second
+  try on it counts as a problem (`serverHealth`).
+- A shape and a sentence per state, never colour alone. Servers and addresses are one
+  line until asked for.
+- A problem says what to do, with "Try again" and "Copy details for your
+  administrator" (`adminReport`: raw errors, no secrets).
+- "A page won't open?" takes an address and tries it through the router's own port
+  (`check_address`), so the answer is about the real way there: opens, server down,
+  VPN off, site silent, or not on the list.
+- The administrator's file is one step (`SetupFile`): passphrase, then set up and turn
+  on. It takes the connections, rules, trusted servers and plugins, never the
+  exporter's theme or language. It can be dropped on the window.
 
-**4. The window** keeps its layout. The line under the switch says "every program" or
-"browsers and programs that use the Windows proxy". On Linux with the helper, the
-address to paste goes away; the AppImage keeps it.
+## Open question for Full mode
 
-**5. The administrator's file** keeps its format. The import in Simple mode runs the
-same check, so a good file moves its reader to networks. Export with "Open in Simple
-mode" warns about a VPN without domains.
-
-## A finding for Full mode too
-
-With the card on, protunel leaves the Windows proxy alone. If the computer already has
-a proxy or a PAC address, a browser hands every site to that, internal ones
-included, and never reaches the card. So far this is read from the code, not seen in a
-browser. If it holds, condition 3 belongs in Full mode as well, and before 1.0 is
-released.
-
-## Steps
-
-| Step | What | Done when |
-|---|---|---|
-| 0 | Try the finding above in Edge with a stand-in proxy; fix Full mode if it holds | Internal and ordinary sites open, and the proxy comes back afterwards |
-| 1 | Tests that pin today's states: the table, launch, import, changing modes | They pass on the code as it is |
-| 2 | The check for a conversion without loss | Tested on every kind of rule; no change yet for anyone |
-| 3 | The card in Simple mode, its networks following the switches, fallback to the proxy | Every state tried on Windows with and without the service |
-| 4 | Wording, tray, export warning, both changelogs | Seen in both languages |
-| 5 | Updates from 0.10, 0.13 and 0.14.6 in Simple mode by `.exe` and `.msi`, and with rules that do not convert; Linux packages | Nobody loses a site that opened before |
-
-Steps 0 to 2 change nothing in Simple mode.
-
-## Decisions needed
-
-1. What testers use besides a browser. The design holds either way, but if it is only
-   the browser, steps 3 to 5 can wait until after 1.0.
-2. Whether this goes into 1.0 or a version after it.
+With the card on, Full mode leaves the Windows proxy alone. If the computer has a proxy
+or a PAC address of its own, a browser hands it every site, internal ones included, and
+never reaches the card. Read from the code, not tried.

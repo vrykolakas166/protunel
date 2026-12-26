@@ -92,11 +92,13 @@ pub struct RouterRule {
 /// A rule with its pattern already turned into something matchable. Compiling on
 /// every connection would mean re-parsing a regex per request, so the router
 /// keeps a compiled snapshot and rebuilds it whenever the rule list changes.
+#[derive(Clone)]
 pub struct CompiledRule {
     pub rule: RouterRule,
     pub matcher: Matcher,
 }
 
+#[derive(Clone)]
 pub enum Matcher {
     Host(Regex),
     Cidr(IpNet),

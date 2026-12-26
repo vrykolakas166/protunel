@@ -507,7 +507,7 @@ Tailscale logged in, a firewall with rules of its own, name servers over TCP.
 
 The PAC address stays for the AppImage and for browsers already set up.
 
-## 7. Simple mode: research first (now a proposal: [simple-mode.md](simple-mode.md))
+## 7. Simple mode: research first (done: [simple-mode.md](simple-mode.md))
 
 Simple mode is for testers and others who only open internal sites, usually on
 Windows and often without administrator rights. It has one switch, and its state

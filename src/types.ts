@@ -206,6 +206,18 @@ export interface TunSnapshot {
   skipped: TunSkipped[];
 }
 
+/** What became of an address the person typed. */
+export interface AddressCheck {
+  host: string;
+  port: number;
+  action: RuleAction;
+  /** The SSH or VPN connection it goes through. */
+  connection: string | null;
+  connectionId: string | null;
+  reached: boolean;
+  message: string | null;
+}
+
 export type RouterStatus = "stopped" | "running" | "error";
 
 export interface RouterStatusEvent {

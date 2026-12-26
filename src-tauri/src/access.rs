@@ -36,7 +36,8 @@ fn network_switched(config: &mut RouterConfig, on: bool, any_manual_vpn: bool) {
     config.enabled = on || any_manual_vpn;
     config.tunnels_allowed = on;
     if on {
-        // Simple mode has no other way to point a browser at the router.
+        // Browsers take this way even where the card (`tun`) opens the networks to
+        // every program: the router looks names up in a VPN's DNS for them.
         config.set_system_proxy = true;
     }
 }
@@ -119,6 +120,10 @@ pub async fn set(app: &AppHandle, on: bool) -> Result<(), String> {
     network_switched(&mut config, on, any_manual_vpn(&state.db));
     state.router.store.update(config.clone())?;
 
+    if on && cfg!(not(windows)) {
+        // Linux may want a password for the card, and this is the moment for it.
+        crate::tun::asked_for(app);
+    }
     if config.enabled {
         if let Err(e) = crate::router::apply_change(app, previous.set_system_proxy != config.set_system_proxy).await {
             state.router.store.update_or_log(previous);
@@ -235,6 +240,10 @@ pub async fn mode_changed(app: &AppHandle) {
     // Also the system proxy: going to Full mode may have turned it off.
     if let Err(e) = crate::router::apply_change(app, true).await {
         log::warn!("router: {e}");
+    }
+    // Simple mode's switch means its tunnels are up; Full mode dials on demand.
+    if is_simple(app) && is_on(app) {
+        connect_routed(app);
     }
 }
 

@@ -151,9 +151,29 @@ pub fn refresh(app: &AppHandle) {
     }
 }
 
-/// The switch is on, and this is a mode that has one.
+/// The card should be up. Simple mode adds it to the proxy wherever this machine has
+/// what it takes, and says nothing where it has not: those people were never asked.
 pub fn wanted(app: &AppHandle) -> bool {
-    !crate::access::is_simple(app) && app.state::<AppState>().router.config().tun
+    let config = app.state::<AppState>().router.config();
+    if crate::access::is_simple(app) { config.enabled && available(app) } else { config.tun }
+}
+
+/// The rules and VPNs the card serves. Simple mode's switches decide there: what is
+/// off is left to the machine, which may have a way of its own.
+fn served(app: &AppHandle) -> (Vec<CompiledRule>, Vec<VpnConnection>) {
+    let state = app.state::<AppState>();
+    let (rules, vpns) = (state.router.rules().to_vec(), state.db.list_vpns().unwrap_or_default());
+    if crate::access::is_simple(app) { switched(rules, vpns, state.router.config().tunnels_allowed) } else { (rules, vpns) }
+}
+
+fn switched(mut rules: Vec<CompiledRule>, mut vpns: Vec<VpnConnection>, tunnels: bool) -> (Vec<CompiledRule>, Vec<VpnConnection>) {
+    vpns.retain(|v| v.manual_on);
+    rules.retain(|r| match r.rule.action {
+        RuleAction::Tunnel => tunnels,
+        RuleAction::Vpn => vpns.iter().any(|v| Some(v.id) == r.rule.target_vpn_id),
+        _ => true,
+    });
+    (rules, vpns)
 }
 
 fn set_status(app: &AppHandle, status: Status) {
@@ -199,8 +219,8 @@ fn networks(rules: &[CompiledRule], vpns: &[VpnConnection]) -> (Vec<Net>, Vec<Sk
 }
 
 fn plan(app: &AppHandle, attached: &[Attached], keep_out: &[Ipv4Addr]) -> Plan {
-    let state = app.state::<AppState>();
-    let (wanted, ipv6) = networks(&state.router.rules(), &state.db.list_vpns().unwrap_or_default());
+    let (rules, vpns) = served(app);
+    let (wanted, ipv6) = networks(&rules, &vpns);
     let mut plan = protunel_tun::plan::plan(&wanted, attached, keep_out);
     plan.skipped.extend(ipv6);
     plan
@@ -278,7 +298,7 @@ fn current_names(app: &AppHandle) -> Names {
     let vpn_servers = state.db.list_vpns().unwrap_or_default().iter().flat_map(|v| server_hosts(&v.config)).collect();
     // One behind a jump host is looked up there.
     let ssh_servers = state.db.list().unwrap_or_default().into_iter().filter(|t| t.jump_tunnel_id.is_none()).map(|t| t.host).collect();
-    names(&state.router.rules(), &vpn_servers, &ssh_servers)
+    names(&served(app).0, &vpn_servers, &ssh_servers)
 }
 
 /// Server names and addresses in a VPN's settings. A plugin's settings are its
@@ -463,6 +483,21 @@ mod tests {
         let v4: Vec<String> = v4.iter().map(Net::to_string).collect();
         assert_eq!(v4, ["10.1.0.0/16", "10.2.0.0/16", "172.18.2.0/24"]);
         assert_eq!(v6, [Skipped { network: "fd00::/8".into(), why: Why::Ipv6 }]);
+    }
+
+    #[test]
+    fn simple_mode_serves_only_what_is_switched_on() {
+        let (on, off) = (VpnConnection { manual_on: true, ..vpn(true, &["172.18.0.0/16"]) }, vpn(true, &["172.19.0.0/16"]));
+        let to = |v: &VpnConnection, net| RouterRule { target_vpn_id: Some(v.id), ..rule(RuleKind::IpCidr, net, RuleAction::Vpn, true) };
+        let (rules, _) = compile_all(vec![
+            to(&on, "10.1.0.0/16"),
+            to(&off, "10.2.0.0/16"),
+            rule(RuleKind::IpCidr, "10.3.0.0/16", RuleAction::Tunnel, true),
+        ]);
+        for (tunnels, expected) in [(true, vec!["10.1.0.0/16", "10.3.0.0/16", "172.18.0.0/16"]), (false, vec!["10.1.0.0/16", "172.18.0.0/16"])] {
+            let (rules, vpns) = switched(rules.clone(), vec![on.clone(), off.clone()], tunnels);
+            assert_eq!(networks(&rules, &vpns).0.iter().map(Net::to_string).collect::<Vec<_>>(), expected);
+        }
     }
 
     fn host_rule(position: i64, pattern: &str, action: RuleAction) -> RouterRule {

@@ -1,5 +1,6 @@
 import { invoke, type Channel } from "@tauri-apps/api/core";
 import type {
+  AddressCheck,
   ImportPreview,
   ImportResult,
   ImportSections,
@@ -152,6 +153,8 @@ export const setNetworks = (route: NetworkRoute, networks: string[]) =>
   invoke<void>("set_networks", { route, networks });
 
 export const dismissConversion = () => invoke<void>("dismiss_conversion");
+
+export const checkAddress = (address: string) => invoke<AddressCheck>("check_address", { address });
 
 export const listRouterDecisions = () => invoke<RoutingDecision[]>("list_router_decisions");
 

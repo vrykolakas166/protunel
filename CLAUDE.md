@@ -764,7 +764,7 @@ no dropping files on a shell — only on the panel, which names the target.
   stream cancels the reader and closes the SFTP handle. Queue rows are
   `Direction::DragOut`, shown as "Explorer".
 
-### Simple mode (`settings.ui_mode`, `access.rs`, `SimpleHome`)
+### Simple mode (`settings.ui_mode`, `access.rs`, `SimpleHome`, `docs/simple-mode.md`)
 
 For QA/testers/POs who only browse internal sites through tunnels an
 administrator set up. `ui_mode` is `None` until chosen: `ModeChooser` asks on a fresh install and
@@ -777,10 +777,17 @@ off = every tunnel stopped; the router and proxy remain up while a VPN the user
 turned on needs them. `RouterConfig.tunnels_allowed` is the persisted scope:
 with the switch off, tunnel rules and the tunnel default fall through, while
 VPN/direct/block rules still work. VPNs have separate saved on/off switches and
-reconnect at launch. The tunnel list is read-only and filtered
-by `simpleMode.ts` `routedTunnels`; errors are classified (`classifyError`) into
-"ask your administrator" wording, raw text only in the tooltip, and the top message bar
-stays quiet. Hidden: terminal, networks, add/edit, tour, known
+reconnect at launch. Where `tun::available`, the card runs **as well as** the proxy
+(Full mode uses one or the other): browsers keep the router's VPN DNS and regex rules,
+other programs gain the networks, and a card that fails must never be shown as a
+failure. It serves only what is switched on (`tun::switched`) and never asks for rights
+on Windows. `SimpleHome` (parts in `components/simple/`) shows one state for the whole
+(`simpleMode.ts` `simpleState`): a server on its second retry or later is a problem
+(`serverHealth` reads "attempt N:" off the status, worded in `ssh/mod.rs`), and nothing
+is "ready" before every server is. Errors are classified (`classifyError`) into what to
+do; raw text goes only into the report for the administrator (`adminReport`). "A page
+won't open?" runs `check_address`, which dials through the router's own port.
+`SetupFile` imports the administrator's file in one step, without settings or mode. Hidden: terminal, networks, add/edit, tour, known
 hosts, the Tunnels/Terminal settings pages. The tray shows an "Internal network"
 check item and one per VPN instead of per-tunnel ones (`update_settings` rebuilds it).
 An administrator hands out a config exported with "Open in Simple mode" (`ConfigBundle::ui_mode`,
