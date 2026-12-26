@@ -133,6 +133,7 @@ function App() {
   const [groupAction, setGroupAction] = useState<{ kind: "rename" | "ungroup"; name: string } | null>(null);
   const [pendingBulkAction, setPendingBulkAction] = useState<"connect" | "disconnect" | null>(null);
   const [confirmQuit, setConfirmQuit] = useState(false);
+  const [hasTray, setHasTray] = useState(true);
   const [pendingVpnOff, setPendingVpnOff] = useState<{ vpn: VpnConnection; dependents: VpnDependent[]; simple: boolean } | null>(null);
   const updates = useUpdates();
   /** Release notes of the version this launch just updated to, shown once. */
@@ -212,7 +213,10 @@ function App() {
     // put the other window's change back on this window's next save.
     const unlistenSettings = listen<Settings>("settings-changed", (e) => setSettings(e.payload));
     // "Close to tray" off: the close button asks before quitting.
-    const unlistenClose = listen("app-close-requested", () => setConfirmQuit(true));
+    const unlistenClose = listen<boolean>("app-close-requested", ({ payload }) => {
+      setHasTray(payload);
+      setConfirmQuit(true);
+    });
     return () => {
       unlisten.then((f) => f());
       unlistenSettings.then((f) => f());
@@ -418,8 +422,8 @@ function App() {
           title={t("quitTitle")}
           message={
             Object.values(statuses).some((s) => s.status !== "disconnected" && s.status !== "error")
-              ? t("quitMessageRunning")
-              : t("quitMessage")
+              ? t(hasTray ? "quitMessageRunning" : "quitNoTrayRunning")
+              : t(hasTray ? "quitMessage" : "quitNoTray")
           }
           confirmLabel={t("quit")}
           tone="danger"

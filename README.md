@@ -191,7 +191,7 @@ The AppImage updates itself from inside the app. It bundles its own WebKit, whic
 ## Linux notes
 
 - Vault: needs a running Secret Service (`gnome-keyring`, or KeePassXC with Secret Service on). The app checks at startup and shows the fix if it is missing.
-- Tray: StatusNotifierItem. Works on KDE, XFCE and waybar's `tray` module. GNOME needs the AppIndicator extension. Left-click toggles the window.
+- Tray: StatusNotifierItem. Works on KDE, XFCE and waybar's `tray` module. GNOME needs the AppIndicator extension. Without a tray protunel still runs, and closing its window quits it. Left-click toggles the window.
 - Internal networks: the switch needs polkit (`pkexec`) and an installed package. The AppImage has no switch.
 - Without the switch: there is no system-wide proxy setting to write, so Settings › Network provides ready-to-paste lines instead. These are `env` lines for Hyprland's config (`hyprland.lua` or `hyprland.conf`, or `export` for a shell profile), a Chromium flag, and Firefox steps, all filled in with the router port.
 - Browsers: point them at `http://127.0.0.1:1090/protunel.pac` (the router port, which answers this one URL itself). While protunel runs they reach your internal networks; once it is closed they connect directly, so nothing needs switching back. Firefox takes it under Network Settings, Chromium-based browsers via `--proxy-pac-url`. They do not accept a `file://` PAC.

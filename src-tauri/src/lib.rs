@@ -163,19 +163,23 @@ pub fn run() {
         .on_window_event(|window, event| match event {
             // Closing the main window hides it to the tray, unless the user
             // chose "quit on close": then it exits like the tray's Exit (the
-            // same `RunEvent::Exit` cleanup runs).
+            // same `RunEvent::Exit` cleanup runs). Without a tray nothing would
+            // bring it back.
             tauri::WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
                 api.prevent_close();
+                let tray = tray::present(window.app_handle());
                 let to_tray = window
                     .app_handle()
                     .try_state::<AppState>()
-                    .is_none_or(|s| s.settings.get().close_to_tray);
+                    .is_none_or(|s| s.settings.get().close_to_tray)
+                    && tray;
                 if to_tray {
                     let _ = window.hide();
                 } else {
                     // Quitting closes every tunnel and shell: the page asks
-                    // first, then calls `quit_app`.
-                    let _ = window.emit_to(window.label(), events::APP_CLOSE_REQUESTED_EVENT, ());
+                    // first, then calls `quit_app`. It is told whether there is a
+                    // tray to suggest instead.
+                    let _ = window.emit_to(window.label(), events::APP_CLOSE_REQUESTED_EVENT, tray);
                 }
             }
             // The terminal window is hidden too, but its shells close as if it

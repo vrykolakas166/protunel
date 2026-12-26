@@ -928,6 +928,9 @@ only because `Cargo.toml` enables tray-icon's `ksni` feature (StatusNotifierItem
 the default AppIndicator backend emits no tray events at all. That dependency must
 track the tray-icon minor Tauri uses (0.25 for tauri 2.12), or two copies build and
 the feature stops applying.
+A Linux desktop may have no tray, or start it after protunel: `tray::setup` then keeps
+looking and never fails, and without one (`tray::present`) closing the main window asks
+to quit instead of hiding it.
 
 ### Frontend conventions
 

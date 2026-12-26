@@ -31,6 +31,7 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 - Gỡ bản .exe có tích ô xóa dữ liệu ứng dụng vẫn để lại mật khẩu trong kho thông tin đăng nhập của Windows. Giờ các mật khẩu này cũng được xóa. Với bản .msi, hãy dùng "Xóa toàn bộ dữ liệu" trước khi gỡ.
 - Gỡ protunel sau khi app bị tắt đột ngột có thể để proxy của Windows trỏ vào protunel, khiến trình duyệt mất mạng.
 - Cổng cục bộ của protunel có thể bị đóng với lỗi "Address already in use" sau khi chuyển giữa chế độ Đơn giản và Đầy đủ hoặc nhập cấu hình.
+- Trên Linux, protunel không mở được nếu màn hình không có khay hệ thống, chẳng hạn GNOME chưa cài tiện ích AppIndicator, hoặc khi nó khởi động trước thanh khay lúc đăng nhập. Giờ protunel vẫn mở, và biểu tượng khay hiện ra khi có khay.
 
 ## [0.14.6] - 2026-12-21
 

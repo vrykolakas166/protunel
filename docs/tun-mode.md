@@ -474,15 +474,36 @@ documentation range and a made-up domain that lead to an SSH server in a namespa
 - The script ended itself unless a file was touched every 2 minutes, with a second
   process to kill it if it hung. Both were checked in a namespace first.
 
-Not tried: `pkexec` passing a descriptor back, NetworkManager changing networks, sleep and wake,
-Docker or a firewall with rules of its own, name servers over IPv6 or TCP, a browser
-with DNS over HTTPS, other distributions, a real VPN.
+What this left open is in the trials below.
 
 **Then with the real helper and app** (same day, in a private network, with a stand-in
 for `pkexec`): prompt dismissed, refused and answered late; the switch turned off during
 the prompt; a new port; Simple mode and back; engine, helper and protunel killed in
 turn; the next launch; all of it without systemd-resolved, and names and killing the
 helper also with it. `tests/linux.rs` in the crate repeats the helper's part.
+
+**Then the packages, in virtual machines** (2026-12-26): Ubuntu 24.04 (kernel 6.8,
+systemd-networkd) and Fedora 45 (kernel 7.2, NetworkManager, SELinux enforcing), a local
+session on the first terminal, no polkit agent, and an SSH server elsewhere with an
+internal site.
+
+| Question | Result |
+|---|---|
+| Install, turn on from the tray | No password. By name, bare domain and address from curl; other sites as before |
+| Engine, helper, protunel killed | Nothing left within half a second; the first two come back by themselves |
+| Port taken at launch, then freed | One press of Retry opens the card |
+| Another network card becomes the way out | The card stays and the internet works. The tunnel noticed after 70 s (its keepalive was 17 s, three misses), and worked again from then |
+| Sleep, 60 s | Worked at once after waking. The virtual network kept its connections; a real one may drop them, and then the keepalive decides |
+| Docker | Its rules are untouched and published ports work. From a container internal sites open by address, not by name: Docker gives containers the real name servers |
+| systemd-resolved stopped, and started again | The switch works with nftables; after starting it again while on, the helper moved back to it |
+| Firefox with DNS over HTTPS | Reaches internal names with the usual fallback (`network.trr.mode` 2), not when set to never fall back (3) |
+| Update from 0.14.6 | See one-switch.md, step 5. The running old version keeps working until it is closed |
+| Package removed while on | The running protunel keeps the card until it is closed; then nothing is left. On Fedora two empty folders stay in `/usr/lib/protunel` |
+
+It also showed that protunel, 0.14.6 included, did not start on a desktop without a tray.
+
+Not tried on Linux: a real VPN and names only its DNS knows, a real change of Wi-Fi,
+Tailscale logged in, a firewall with rules of its own, name servers over TCP.
 
 The PAC address stays for the AppImage and for browsers already set up.
 

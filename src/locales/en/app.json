@@ -77,6 +77,8 @@
   "quitTitle": "Quit protunel?",
   "quitMessage": "protunel will close. To keep it in the tray instead, turn on Close to tray in Settings › General.",
   "quitMessageRunning": "Every tunnel and terminal session will be closed. To keep them running in the tray instead, turn on Close to tray in Settings › General.",
+  "quitNoTray": "protunel will close. This desktop has no system tray to keep it in.",
+  "quitNoTrayRunning": "Every tunnel and terminal session will be closed. This desktop has no system tray to keep them running in; minimize the window instead.",
   "quit": "Quit",
   "new": "New"
 }

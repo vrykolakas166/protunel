@@ -31,6 +31,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 - Uninstalling the .exe version with "Delete the application data" ticked left saved passwords in Windows' credential store. They are removed now. With the .msi, use "Remove all data" before uninstalling.
 - Uninstalling after protunel had been killed could leave the Windows proxy pointing at it, which cut browsers off.
 - protunel's local port could stay closed with "Address already in use" after switching between Simple and Full mode or importing a configuration.
+- On Linux desktops without a system tray, such as GNOME without the AppIndicator extension, protunel did not start at all. It also failed at login when it was faster than the desktop's panel. It now starts, and the tray icon appears once there is a tray.
 
 ## [0.14.6] - 2026-12-21
 

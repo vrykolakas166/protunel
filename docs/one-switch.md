@@ -128,8 +128,12 @@ stay in the vault, so migration never deletes vault entries.
    the service and protunel, and the proxy way without the service. The tray's item
    too, on and off, and Exit with the switch on.
 5. Linux: the card and names. Built (tun-mode.md, "Linux"), for the packages; the
-   AppImage keeps the address. Left to do: the package on a real machine, with a VPN,
-   sleep, a change of Wi-Fi, Docker and Tailscale.
+   AppImage keeps the address. The packages tried on Ubuntu 24.04 and Fedora 45 in
+   virtual machines (2026-12-26): install, update from the released 0.14.6 (connections,
+   passwords, settings and trusted servers stay, rules convert), the switch, removal.
+   "Remove all data" tried on Arch in a home of its own, with the vault open and
+   locked. Left to do: a real VPN with names only its DNS knows, a real change of
+   Wi-Fi, Tailscale logged in.
 6. Update tests on Windows, done (2026-12-26): released 0.10.0, 0.13.0 and 0.14.6 in
    Full mode, 0.10.0 and 0.13.0 in Simple mode, each running with its proxy on and
    replaced by the new installer with the updater's own arguments. Connections,

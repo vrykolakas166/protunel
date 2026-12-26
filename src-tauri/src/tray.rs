@@ -30,7 +30,56 @@ const KEEP_RECENT: usize = 20;
 /// A group longer than this is split into alphabetical submenus.
 const MAX_GROUP: usize = 30;
 
+/// How often to look for a desktop's tray that is not there yet.
+#[cfg(target_os = "linux")]
+const LOOK: std::time::Duration = std::time::Duration::from_secs(3);
+/// After this many looks there probably is none.
+#[cfg(target_os = "linux")]
+const PATIENCE: u32 = 10;
+
+/// On Linux a desktop may have no tray (GNOME without its extension), or start it
+/// after protunel: that is no reason not to run.
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
+    #[cfg(target_os = "linux")]
+    if let Err(e) = create(app) {
+        log::warn!("no tray yet: {e}");
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { wait_for_tray(app).await });
+    }
+    #[cfg(not(target_os = "linux"))]
+    create(app)?;
+    Ok(())
+}
+
+/// Whether a hidden window can be brought back from the tray.
+pub fn present(app: &AppHandle) -> bool {
+    app.tray_by_id(TRAY_ID).is_some()
+}
+
+#[cfg(target_os = "linux")]
+async fn wait_for_tray(app: AppHandle) {
+    for look in 1u32.. {
+        tokio::time::sleep(LOOK).await;
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if !present(&handle) && create(&handle).is_ok() {
+                log::info!("the tray is there");
+            }
+        });
+        if present(&app) {
+            return;
+        }
+        // Started minimized, into nothing: the window is the only way in.
+        let hidden = |label: &str| !app.get_webview_window(label).is_some_and(|w| w.is_visible().unwrap_or(false));
+        if look == PATIENCE && hidden("main") && hidden(crate::commands::TERMINAL_WINDOW) {
+            if let Some(main) = app.get_webview_window("main") {
+                let _ = main.show();
+            }
+        }
+    }
+}
+
+fn create(app: &AppHandle) -> tauri::Result<()> {
     let menu = build_menu(app)?;
     let info = app.package_info();
 

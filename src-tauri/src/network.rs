@@ -7,7 +7,8 @@
 pub fn list_local_ips() -> Result<Vec<String>, String> {
     let mut ips: Vec<String> = platform::active_ipv4()?
         .into_iter()
-        .filter(|ip| !ip.is_loopback())
+        // Nor the card's (`tun/`): nobody can reach this computer there.
+        .filter(|ip| !ip.is_loopback() && *ip != protunel_tun::proto::CARD_ADDRESS)
         .map(|ip| ip.to_string())
         .collect();
     ips.sort();

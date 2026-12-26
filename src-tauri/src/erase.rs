@@ -64,8 +64,12 @@ fn secrets_in(data: &Path) -> Result<Vec<Secret>, String> {
 fn forget_passwords(data: &Path, delete: impl Fn(&Secret) -> keyring::Result<()>) -> Result<(), String> {
     let mut failed = None;
     for secret in secrets_in(data)? {
-        if let Err(e) = delete(&secret) {
-            failed = Some(e.to_string());
+        match delete(&secret) {
+            Ok(()) => {}
+            // The vault itself, not this entry. On Linux a locked one asks for its
+            // password each time, so going on would ask once per connection.
+            Err(e @ keyring::Error::NoStorageAccess(_)) => return Err(e.to_string()),
+            Err(e) => failed = Some(e.to_string()),
         }
     }
     failed.map_or(Ok(()), Err)
@@ -211,6 +215,16 @@ mod tests {
         assert!(!scratch.0.join("protunel.db").exists());
         database(&scratch.0, &format!("CREATE TABLE tunnels(id TEXT); INSERT INTO tunnels VALUES('{}');", Uuid::new_v4()));
         assert!(forget_passwords(&scratch.0, |_| Err(keyring::Error::NoEntry)).is_err());
+
+        // Locked, and the person dismissed the prompt: no second one.
+        database(&scratch.0.join("backups").join("1"), &format!("CREATE TABLE tunnels(id TEXT); INSERT INTO tunnels VALUES('{}');", Uuid::new_v4()));
+        let asked = RefCell::new(0);
+        let locked = |_: &Secret| {
+            *asked.borrow_mut() += 1;
+            Err(keyring::Error::NoStorageAccess("locked".into()))
+        };
+        assert!(forget_passwords(&scratch.0, locked).is_err());
+        assert_eq!(*asked.borrow(), 1);
     }
 
     #[test]
