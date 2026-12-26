@@ -2,6 +2,9 @@
 import type { NetworkEntry, NetworkRoute } from "./types";
 
 /** What people type: separated by spaces, commas, semicolons or new lines. */
+/** How the Windows service says that Windows ignores its name rules (`helper/names.rs`). */
+export const NAMES_MANAGED = "managed by its administrator";
+
 export const splitNetworks = (text: string): string[] => [...new Set(text.split(/[\s,;]+/).filter(Boolean))];
 
 export const sameRoute = (a: NetworkRoute, b: NetworkRoute): boolean =>

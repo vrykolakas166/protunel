@@ -18,6 +18,7 @@
     "allow": "Nhập mật khẩu",
     "installing": "Đang cài đặt…",
     "namesFailed": "Chưa dùng được tên miền cho mọi ứng dụng: {{message}}",
+    "namesManaged": "Tên miền nội bộ chưa mở được trong mọi ứng dụng vì quy tắc DNS của máy này do quản trị viên quản lý. Các dải địa chỉ vẫn dùng được. Để dùng tên miền, hãy đặt proxy của ứng dụng là địa chỉ SOCKS5 trong Cài đặt › Mạng.",
     "setUp": "Thiết lập ứng dụng",
     "changePort": "Đổi cổng"
   },

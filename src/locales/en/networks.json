@@ -18,6 +18,7 @@
     "allow": "Enter password",
     "installing": "Installing…",
     "namesFailed": "Domains cannot be used by every program: {{message}}",
+    "namesManaged": "Internal domains do not open in every program: this computer's DNS rules are managed by its administrator. Address ranges work. For domains, set a program's proxy to the SOCKS5 address in Settings › Network.",
     "setUp": "Set up programs",
     "changePort": "Change port"
   },

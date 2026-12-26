@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { networksById, networksOf, splitNetworks } from "../src/networks";
+import { NAMES_MANAGED, networksById, networksOf, splitNetworks } from "../src/networks";
 import type { NetworkEntry } from "../src/types";
 
 test("networks are split on anything people put between them, each once", () => {
@@ -17,4 +17,8 @@ test("each connection gets its own networks", () => {
   expect(networksOf(entries, { kind: "tunnel", id: "a" })).toEqual(["10.0.0.0/8"]);
   expect(networksOf(entries, { kind: "direct" })).toEqual(["files.corp.example"]);
   expect(networksById(entries).b).toEqual(["10.1.0.0/16"]);
+});
+
+test("the service still words an administrator's DNS rules the way the page looks for", async () => {
+  expect(await Bun.file("crates/protunel-tun/src/helper/names.rs").text()).toContain(NAMES_MANAGED);
 });

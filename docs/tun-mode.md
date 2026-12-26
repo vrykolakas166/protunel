@@ -403,7 +403,8 @@ the placeholders 198.19.0.0/16.
   placeholder, `connect_direct` refuses it instead of looping.
 - Rules with a port, regular expressions and other wildcards are left out.
 - With policy rules set by an administrator, Windows ignores these. The page says so;
-  addresses go on working.
+  addresses go on working. They are looked for when the rules are written: ones that
+  come or go later count from the next time the switch is turned on.
 
 Tried with the real app, a stand-in SSH server and `*.localtest.me`, whose SSH server
 was itself `bastion.localtest.me`:
@@ -416,7 +417,12 @@ was itself `bastion.localtest.me`:
 | What if protunel is killed? | Card and rules gone within 1 s |
 | Anything left? | No: routes, DNS servers and Tailscale's two rules as before |
 
-Not tried: a name that only a VPN's DNS knows, a computer with administrator rules.
+An administrator's rule (2026-12-26, a made-up one in the policy key): the switch says
+so, addresses and the internet work, and names work again after the rule is gone and the
+switch is turned off and on. A rule put in the registry while the switch was on changed
+nothing, as Windows had not read it; a real policy refresh was not tried.
+
+Not tried: a name that only a VPN's DNS knows.
 
 **Tried on Linux** (2026-12-25, Arch, kernel 7.3). Everything ran in private network,
 mount and user namespaces: a made-up LAN with a name server, an SSH server with an

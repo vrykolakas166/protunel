@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getRouterConfig, installTunHelper, retryTun, setNetworkSwitch, updateRouterConfig } from "../api";
 import type { RouterRuntimeState } from "../hooks/useRouterEvents";
+import { NAMES_MANAGED } from "../networks";
 import { useTun } from "../hooks/useTun";
 import { isWindows } from "../platform";
 import type { NetworkState, RouterConfig, TunSkipped } from "../types";
@@ -177,7 +178,7 @@ export function AccessBar({ networks, router, onOpenSettings, onError }: Props) 
       )}
       {warning && (
         <p className="mt-2 break-words text-xs text-amber">
-          {viaCard ? t("access.namesFailed", { message: warning }) : warning}
+          {!viaCard ? warning : warning.includes(NAMES_MANAGED) ? t("access.namesManaged") : t("access.namesFailed", { message: warning })}
         </p>
       )}
       {networks?.error && (
