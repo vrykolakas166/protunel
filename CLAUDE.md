@@ -791,11 +791,12 @@ off = every tunnel stopped; the router and proxy remain up while a VPN the user
 turned on needs them. `RouterConfig.tunnels_allowed` is the persisted scope:
 with the switch off, tunnel rules and the tunnel default fall through, while
 VPN/direct/block rules still work. VPNs have separate saved on/off switches and
-reconnect at launch. Where `tun::available`, the card runs **as well as** the proxy
+reconnect at launch. Where no network leads to a tunnel the switch stands for the VPNs
+instead (`access::stands_for`, and `switchVpns` in `simpleMode.ts`: keep the two alike). Where `tun::available`, the card runs **as well as** the proxy
 (Full mode uses one or the other): browsers keep the router's VPN DNS and regex rules,
 other programs gain the networks, and a card that fails must never be shown as a
 failure. It serves only what is switched on (`tun::switched`) and never offers
-the service; turning a switch on asks to approve domains, as in Full mode. `SimpleHome` (parts in `components/simple/`) shows one state for the whole
+the service; turning a switch on asks to approve domains, as in Full mode. `SimpleHome` is Full mode's window without the tunnels (it shares `TunnelToolbar` and `VpnSection`; own parts in `components/simple/`) and shows one state for the whole
 (`simpleMode.ts` `simpleState`): a server on its second retry or later is a problem
 (`serverHealth` reads "attempt N:" off the status, worded in `ssh/mod.rs`), and nothing
 is "ready" before every server is. Errors are classified (`classifyError`) into what to

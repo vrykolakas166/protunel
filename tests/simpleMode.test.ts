@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { verdict } from "../src/components/simple/verdict";
-import { adminReport, classifyError, openNetworks, routedTunnels, serverHealth, simpleState } from "../src/simpleMode";
-import type { RouterConfig, RouterRule, Tunnel } from "../src/types";
+import { adminReport, classifyError, openNetworks, routedTunnels, serverHealth, simpleState, switchVpns, vpnHealth } from "../src/simpleMode";
+import type { RouterConfig, RouterRule, Tunnel, VpnConnection } from "../src/types";
 
 describe("classifyError", () => {
   test.each([
@@ -64,6 +64,25 @@ describe("routedTunnels", () => {
   test("a jump cycle terminates", () => {
     const cyclic = [tunnel("a", "b"), tunnel("b", "a")];
     expect(routedTunnels(cyclic, [rule("a")], config(null)).map((t) => t.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("without tunnels the switch stands for the VPNs", () => {
+  const vpn = (id: string, ready = true) => ({ id, ready }) as VpnConnection;
+  const toVpn = (id: string) => ({ ...rule("x"), action: "vpn", targetTunnelId: null, targetVpnId: id }) as RouterRule;
+  const ids = (list: VpnConnection[]) => list.map((v) => v.id);
+  const all = [vpn("a"), vpn("b"), vpn("new", false)];
+
+  test("those that networks lead to, else all that are ready", () => {
+    expect(ids(switchVpns(all, [toVpn("a")], config(null)))).toEqual(["a"]);
+    expect(ids(switchVpns(all, [], config(null)))).toEqual(["a", "b"]);
+  });
+  test("none once a network leads to a tunnel", () => {
+    expect(switchVpns(all, [toVpn("a"), rule("app")], config(null))).toEqual([]);
+    expect(switchVpns(all, [], config("db"))).toEqual([]);
+  });
+  test("one that ended by itself is not waited for", () => {
+    expect([undefined, "connecting", "connected", "error", "disconnected"].map((s) => vpnHealth(s as never))).toEqual(["waiting", "waiting", "ok", "bad", "bad"]);
   });
 });
 

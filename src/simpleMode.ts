@@ -55,6 +55,23 @@ export function routedTunnels(tunnels: Tunnel[], rules: RouterRule[], config: Ro
 }
 
 /**
+ * With no tunnel for the switch to connect, it stands for the VPNs: those that
+ * networks lead to, or all of them where none is listed (`access::stands_for`).
+ */
+export function switchVpns(vpns: VpnConnection[], rules: RouterRule[], config: RouterConfig | null): VpnConnection[] {
+  if (config?.defaultAction === "tunnel" && config.defaultTunnelId) return [];
+  if (rules.some((r) => r.enabled && r.action === "tunnel" && r.targetTunnelId)) return [];
+  const ready = vpns.filter((v) => v.ready);
+  const led = ready.filter((v) => rules.some((r) => r.enabled && r.action === "vpn" && r.targetVpnId === v.id));
+  return led.length > 0 ? led : ready;
+}
+
+/** A VPN that is switched on. One that ended by itself is not on its way up. */
+export function vpnHealth(status: StatusEvent["status"] | undefined): Health {
+  return status === "connected" ? "ok" : status === "error" || status === "disconnected" ? "bad" : "waiting";
+}
+
+/**
  * An SSH error in plain words, in the UI language, for the kinds the user can
  * act on (sign-in, unreachable); null otherwise. Callers keep the raw text
  * next to it for diagnosis. Used on the tunnel row and in the message bar.
@@ -112,16 +129,18 @@ interface ReportInput {
   version: string;
   state: SimpleState;
   servers: { tunnel: Tunnel; health: Health; message: string | null }[];
+  vpns?: { name: string; health: Health; message: string | null }[];
   router: string | null;
   card: string | null;
   open: string[];
 }
 
 /** For the administrator: plain English whatever the window's language, no secrets. */
-export function adminReport({ version, state, servers, router, card, open }: ReportInput): string {
+export function adminReport({ version, state, servers, vpns = [], router, card, open }: ReportInput): string {
   return [
     `protunel ${version}, Simple mode: ${state}, ${new Date().toISOString()}`,
     ...servers.map(({ tunnel, health, message }) => `- ${tunnel.name} (${tunnel.username}@${tunnel.host}:${tunnel.port}): ${health}${message ? `, ${message}` : ""}`),
+    ...vpns.map(({ name, health, message }) => `- VPN ${name}: ${health}${message ? `, ${message}` : ""}`),
     router && `Local port or Windows proxy: ${router}`,
     card && `Network card: ${card}`,
     `Opens: ${open.join(", ") || "nothing"}`,

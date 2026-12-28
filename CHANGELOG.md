@@ -29,6 +29,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 - When protunel's local port is in use, the main window says so and offers Retry, and keeps the port you chose.
 - On Hyprland, the lines protunel gives you to paste follow the config you have: hyprland.lua or hyprland.conf.
 - Settings › Backup has "Remove all data": it deletes every connection, saved password and setting on the computer and starts protunel as if newly installed.
+- Simple mode is laid out like Full mode, without the tunnels. If your networks are reached only through VPNs, its main switch turns those VPNs on and off.
 - In Simple mode the switch also opens the internal network to programs other than the browser, where the protunel network service is installed. Internal domains need administrator permission once, asked for when you turn the switch on.
 - In Simple mode, setting up from the administrator's file is one step: open it or drop it on the window, enter the passphrase, and the internal network turns on. Your own theme and language stay.
 - The Windows uninstaller now says what its checkbox deletes: connections, passwords, settings and plugins.

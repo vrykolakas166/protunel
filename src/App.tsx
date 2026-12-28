@@ -567,6 +567,7 @@ function App() {
           hostKeyMismatches={hostKeyMismatches}
           vpns={vpnState.vpns}
           vpnStatuses={vpnState.statuses}
+          networks={byConnection}
           onNewVpn={() => setAddVpnPath(null)}
           onDisconnectVpn={(vpn) => void requestVpnOff(vpn)}
           onMessage={(text, isError) => setMessage({ text, isError })}

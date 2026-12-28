@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { vpnErrorMessage } from "../vpnError";
 import { useTranslation } from "react-i18next";
-import { connectVpn, deleteVpn, importVpnProfile, renameVpn } from "../api";
+import { connectVpn, setSimpleVpn, deleteVpn, importVpnProfile, renameVpn } from "../api";
 import { openMenu } from "../contextMenu";
 import type { VpnConnection, VpnStatusEvent } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -31,10 +31,12 @@ interface Props {
   /** Opens Settings › Plugins, where profiles are imported. */
   onError: (text: string) => void;
   onDisconnect: (vpn: VpnConnection) => void;
+  /** Simple mode: a VPN's switch is remembered, and its networks are the administrator's. */
+  simple?: boolean;
 }
 
 /** The VPN connections, above the tunnel list. Hidden while there are none. */
-export function VpnSection({ vpns, statuses, networks, onError, onDisconnect }: Props) {
+export function VpnSection({ vpns, statuses, networks, onError, onDisconnect, simple = false }: Props) {
   const { t } = useTranslation("vpn");
   const { t: tc } = useTranslation("common");
   const [deleting, setDeleting] = useState<VpnConnection | null>(null);
@@ -43,6 +45,7 @@ export function VpnSection({ vpns, statuses, networks, onError, onDisconnect }: 
 
   if (vpns.length === 0) return null;
 
+  const connect = (vpn: VpnConnection) => void run(simple ? setSimpleVpn(vpn.id, true) : connectVpn(vpn.id));
   const run = (p: Promise<unknown>) => p.catch((e) => onError(String(e)));
 
   return (
@@ -52,7 +55,7 @@ export function VpnSection({ vpns, statuses, networks, onError, onDisconnect }: 
         {vpns.map((vpn) => {
           const st = statuses[vpn.id];
           const status = st?.status ?? "disconnected";
-          const on = ["connected", "connecting", "reconnecting"].includes(status);
+          const on = simple ? vpn.manualOn : ["connected", "connecting", "reconnecting"].includes(status);
           const detail = !vpn.ready
             ? t("needsDetails")
             : status === "connected"
@@ -64,7 +67,7 @@ export function VpnSection({ vpns, statuses, networks, onError, onDisconnect }: 
               data-tunnel-row
               onContextMenu={(e) =>
                 openMenu(e, [
-                  { label: on ? t("disconnect") : t("connect"), action: () => on ? onDisconnect(vpn) : void run(connectVpn(vpn.id)) },
+                  { label: on ? t("disconnect") : t("connect"), action: () => on ? onDisconnect(vpn) : connect(vpn) },
                   "separator",
                   { label: t("menuSettings"), action: () => setEditing(vpn) },
                   { label: t("menuImportProfile"), action: () => void run(importVpnProfile(vpn.id)) },
@@ -105,7 +108,7 @@ export function VpnSection({ vpns, statuses, networks, onError, onDisconnect }: 
                 </button>
               ) : (
               <button
-                onClick={() => on ? onDisconnect(vpn) : void run(connectVpn(vpn.id))}
+                onClick={() => on ? onDisconnect(vpn) : connect(vpn)}
                 aria-pressed={on}
                 aria-label={on ? t("disconnect") : t("connect")}
                 className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-40 ${
@@ -124,7 +127,7 @@ export function VpnSection({ vpns, statuses, networks, onError, onDisconnect }: 
         })}
       </ul>
 
-      {editing && <VpnSettingsDialog vpn={editing} onClose={() => setEditing(null)} onError={onError} />}
+      {editing && <VpnSettingsDialog showNetworks={!simple} vpn={editing} onClose={() => setEditing(null)} onError={onError} />}
       {renaming && <PromptDialog title={t("renameTitle")} label={t("nameLabel")} initial={renaming.name} confirmLabel={tc("save")}
         onConfirm={(name) => { const vpn = renaming; setRenaming(null); void run(renameVpn(vpn.id, name, vpn.group)); }}
         onCancel={() => setRenaming(null)} />}
