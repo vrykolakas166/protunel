@@ -305,7 +305,7 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
         </section>
       )}
 
-      {vpns.length > 0 && <VpnList vpns={vpns} vpnStatuses={vpnStatuses} onDisconnectVpn={onDisconnectVpn} onError={(text) => onMessage(text, true)} />}
+      <VpnList vpns={vpns} vpnStatuses={vpnStatuses} onNewVpn={onNewVpn} onDisconnectVpn={onDisconnectVpn} onError={(text) => onMessage(text, true)} />
 
       {tunnels.length === 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border p-3.5">
@@ -313,11 +313,6 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
           <button onClick={() => void chooseFile()} className={small}>{t("empty.import")}</button>
         </div>
       )}
-
-      <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs">
-        {tunnels.length > 0 && <button onClick={() => void chooseFile()} className={quiet}>{t("newFile")}</button>}
-        <button onClick={onNewVpn} className={quiet}>{t("empty.vpn")}</button>
-      </div>
       </div>
       {dialog}
     </div>

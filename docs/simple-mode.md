@@ -63,7 +63,8 @@ off is left to the machine, which may have a way of its own.
   VPN off, site silent, or not on the list.
 - The administrator's file is one step (`SetupFile`): passphrase, then set up and turn
   on. It takes the connections, rules, trusted servers and plugins, never the
-  exporter's theme or language. It can be dropped on the window.
+  exporter's theme or language. It can be dropped on the window; once there are tunnels,
+  that or Settings › Backup is how a newer file gets in.
 
 ## Open question for Full mode
 

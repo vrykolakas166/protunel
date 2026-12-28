@@ -19,12 +19,13 @@ const DOT: Record<string, string> = {
 interface Props {
   vpns: VpnConnection[];
   vpnStatuses: Record<string, VpnStatusEvent>;
+  onNewVpn: () => void;
   onDisconnectVpn: (vpn: VpnConnection) => void;
   onError: (text: string) => void;
 }
 
 /** The person's own VPN accounts, each with its own switch. */
-export function VpnList({ vpns, vpnStatuses, onDisconnectVpn, onError }: Props) {
+export function VpnList({ vpns, vpnStatuses, onNewVpn, onDisconnectVpn, onError }: Props) {
   const { t } = useTranslation("simple");
   const { t: tv } = useTranslation("vpn");
   const { t: tc } = useTranslation("common");
@@ -54,8 +55,20 @@ export function VpnList({ vpns, vpnStatuses, onDisconnectVpn, onError }: Props) 
 
   return (
     <section aria-label={tv("title")} className="space-y-1.5">
-      <h2 className="px-1 text-xs font-semibold text-text">{tv("title")}</h2>
-      <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
+      <div className="flex items-center justify-between gap-3 px-1">
+        <h2 className="text-xs font-semibold text-text">{tv("title")}</h2>
+        {/* As "New" in Full mode's toolbar. */}
+        <button
+          onClick={onNewVpn}
+          className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-on-accent shadow-sm transition-all hover:-translate-y-px hover:bg-accent-hover hover:shadow-md"
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M8 3v10M3 8h10" />
+          </svg>
+          {t("empty.vpn")}
+        </button>
+      </div>
+      {vpns.length > 0 && <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
         {vpns.map((v) => {
           const status = vpnStatuses[v.id]?.status ?? "disconnected";
           const detail = !v.ready ? tv("needsDetails")
@@ -95,7 +108,7 @@ export function VpnList({ vpns, vpnStatuses, onDisconnectVpn, onError }: Props) 
             </li>
           );
         })}
-      </ul>
+      </ul>}
       {editingVpn && <VpnSettingsDialog showNetworks={false} vpn={editingVpn} onClose={() => setEditingVpn(null)} onError={onError} />}
       {renamingVpn && <PromptDialog title={tv("renameTitle")} label={tv("nameLabel")} initial={renamingVpn.name} confirmLabel={tc("save")}
         onConfirm={(name) => { const v = renamingVpn; setRenamingVpn(null); void renameVpn(v.id, name, v.group).catch((e) => onError(String(e))); }}

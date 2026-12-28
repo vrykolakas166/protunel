@@ -72,7 +72,6 @@
     "busy": "Setting up…",
     "keeps": "Your own VPNs, theme and language stay as they are."
   },
-  "newFile": "Open a new file from your administrator",
   "empty": {
     "title": "Start with the file from your administrator",
     "body": "It sets up the servers for you. You only turn the internal network on or off.",
