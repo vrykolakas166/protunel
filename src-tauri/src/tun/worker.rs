@@ -27,6 +27,9 @@ const REPLY_TIMEOUT: Duration = Duration::from_secs(20);
 const RETRIES: [u64; 3] = [2, 5, 15];
 /// A session that lasted this long has earned a fresh set of retries.
 const STABLE: Duration = Duration::from_secs(60);
+/// Before names the helper refused are sent again: a machine that just started
+/// may have had no name server yet.
+const NAMES_AGAIN: Duration = Duration::from_secs(10);
 const RESOLVE_AGAIN: Duration = Duration::from_secs(60);
 
 pub type Fault = (Problem, String);
@@ -45,6 +48,8 @@ struct Session {
     routes: Vec<Net>,
     /// As last asked for, also when the helper refused.
     names: Names,
+    /// When the helper last refused them.
+    refused: Option<Instant>,
     since: Instant,
 }
 
@@ -148,7 +153,7 @@ async fn step(
     }
 
     let machine = tauri::async_runtime::spawn_blocking(machine::read).await.map_err(other)?.map_err(other)?;
-    let mut keep_out = machine.dns;
+    let mut keep_out = machine.keep_out();
     keep_out.extend(servers.addresses(app).await);
     let plan = plan(app, &machine.attached, &keep_out);
     let names = current_names(app);
@@ -174,7 +179,7 @@ async fn step(
             set_status(app, Status { phase: Phase::On, ..Status::default() });
         }
     }
-    if let Some(s) = session.as_mut().filter(|s| s.names != names) {
+    if let Some(s) = session.as_mut().filter(|s| s.names != names || s.refused.is_some_and(|at| at.elapsed() >= NAMES_AGAIN)) {
         // Addresses work without names, so a refusal is told and not fatal.
         let message = s.set_names(names).await?;
         set_status(app, Status { phase: Phase::On, problem: None, message });
@@ -200,7 +205,7 @@ async fn open(app: &AppHandle, spare: &mut Option<Helper>, port: u16, routes: Ve
     let opened = open_with(app, &mut helper, port, &routes).await;
     match opened {
         Ok((engine, folder)) => {
-            Ok(Session { helper, engine, _folder: folder, port, routes, names: Names::default(), since: Instant::now() })
+            Ok(Session { helper, engine, _folder: folder, port, routes, names: Names::default(), refused: None, since: Instant::now() })
         }
         Err(e) => {
             *spare = Some(helper).filter(|_| helper::KEPT);
@@ -296,9 +301,15 @@ impl Session {
         self.helper.send(&request)?;
         self.names = names;
         match answer(&mut self.helper.replies).await? {
-            Reply::Named => Ok(None),
+            Reply::Named => {
+                self.refused = None;
+                Ok(None)
+            }
             Reply::Error { message } => {
-                log::warn!("all apps: names: {message}");
+                // Once, not at every try.
+                if self.refused.replace(Instant::now()).is_none() {
+                    log::warn!("all apps: names: {message}");
+                }
                 Ok(Some(message))
             }
             reply => Err(unexpected(reply)),

@@ -66,10 +66,6 @@ impl Names {
         }
         Some(done)
     }
-
-    pub fn lists(&self) -> (Vec<String>, Vec<String>) {
-        (self.table.names.clone(), self.table.except.clone())
-    }
 }
 
 impl Drop for Names {

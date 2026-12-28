@@ -313,7 +313,8 @@ task); the helper (`protunel-network-service`, a LocalSystem service in
 - Anything protunel itself dials directly goes through `tun::connect_direct`,
   never plain `TcpStream::connect`: a routed address would come back to the
   router and loop. VPN servers (plugins dial them) and DNS servers (UDP) are cut
-  out of the routes (`plan.rs` `keep_out`).
+  out of the routes (`plan.rs` `keep_out`). The helper does the same
+  by itself (`plan::guard`, again every 2 s): any program of the person can ask it.
 - Names (`tun::names`, `helper/names.rs`): Windows policy rules send them to the
   engine's `mapdns`, which answers with a placeholder (198.19/16) and passes the name
   to the router. Whatever protunel or a plugin dials by name itself must be in
@@ -870,6 +871,7 @@ not TS — that keeps file contents off the IPC boundary and out of
 database and its backups, then leaves a flag and restarts; `erase::at_launch` (first
 thing in `run`, before the database and webview open the folders) renames them away
 and deletes them. The `.exe` uninstaller runs `protunel.exe --clean-up [--passwords]`.
+If the vault refuses, the page asks and calls it again with `keep_passwords`.
 A new vault entry must be listed by a table `secrets_in` reads; data in a new folder
 must be under one of `at_launch`'s.
 

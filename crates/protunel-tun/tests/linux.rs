@@ -133,6 +133,21 @@ fn seen_in(card: &mut fs::File, label: &str) -> bool {
     false
 }
 
+/// Puts a file of ours in the place of /etc/resolv.conf.
+fn resolv_conf(text: &str) -> std::path::PathBuf {
+    let file = std::env::temp_dir().join(format!("protunel-resolv-{}", std::process::id()));
+    fs::write(&file, text).unwrap();
+    // With systemd-resolved it is a link into /run, which is emptied here.
+    let resolv_conf = fs::canonicalize("/etc/resolv.conf").unwrap();
+    run("mount", &["-t", "tmpfs", "none", "/run"]);
+    if !resolv_conf.exists() {
+        fs::create_dir_all(resolv_conf.parent().unwrap()).unwrap();
+        fs::write(&resolv_conf, "").unwrap();
+    }
+    run("mount", &["--bind", file.to_str().unwrap(), resolv_conf.to_str().unwrap()]);
+    file
+}
+
 /// A name server on this address that sends every question back.
 fn name_server(address: &str) {
     let socket = UdpSocket::bind((address, 53)).unwrap();
@@ -151,6 +166,7 @@ fn the_card_comes_and_goes() {
         return;
     }
     run("ip", &["link", "set", "lo", "up"]);
+    let file = resolv_conf("");
     let mut helper = Helper::start();
     assert!(matches!(helper.ask(&Request::Routes { routes: vec![] }), Reply::Error { .. }), "no card yet");
     assert!(matches!(helper.ask(&Request::Open { routes: texts(&["0.0.0.0/0"]) }), Reply::Error { .. }));
@@ -184,6 +200,40 @@ fn the_card_comes_and_goes() {
     assert_eq!(lifeline.read(&mut [0]).unwrap(), 0);
     drop(tun);
     soon("nothing is left", || !card() && routes() == 0);
+    fs::remove_file(file).unwrap();
+}
+
+/// Whether `ip` goes into the card.
+fn taken(ip: &str) -> bool {
+    let route = Command::new("ip").args(["route", "get", ip]).output().unwrap();
+    String::from_utf8_lossy(&route.stdout).contains("dev protunel0")
+}
+
+#[test]
+#[ignore = "needs unprivileged user namespaces"]
+fn the_machines_own_servers_stay_out() {
+    if !inside("the_machines_own_servers_stay_out") {
+        return;
+    }
+    run("ip", &["link", "set", "lo", "up"]);
+    run("ip", &["address", "add", "192.168.7.5/24", "dev", "lo"]);
+    let file = resolv_conf("nameserver 10.0.0.53\n");
+    let mut helper = Helper::start();
+    // As a program that is not protunel would ask.
+    let (_tun, _lifeline) = helper.open(&["10.0.0.0/8", "10.0.0.53/32", "192.168.7.1/32", "172.16.9.9/32"]);
+    assert!(!taken("10.0.0.53") && !taken("192.168.7.1"));
+    assert!(taken("10.0.0.54") && taken("172.16.9.9"));
+
+    // Another network, while requests keep coming.
+    fs::write(&file, "nameserver 172.16.9.9\n").unwrap();
+    let start = Instant::now();
+    while taken("172.16.9.9") {
+        assert!(start.elapsed() < Duration::from_secs(5), "the new name server was not noticed");
+        assert_eq!(helper.ask(&Request::Hello { protocol: PROTOCOL }), Reply::Hello { protocol: PROTOCOL });
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(taken("10.0.0.53"), "it is an ordinary address now");
+    fs::remove_file(file).unwrap();
 }
 
 #[test]
@@ -197,22 +247,23 @@ fn names_lead_to_the_card_without_resolved() {
     run("ip", &["address", "add", "192.0.2.54/32", "dev", "lo"]);
     run("ip", &["address", "add", "2001:db8::53/128", "dev", "lo", "nodad"]);
     ["192.0.2.53", "192.0.2.54", "2001:db8::53"].into_iter().for_each(name_server);
-    let file = std::env::temp_dir().join(format!("protunel-resolv-{}", std::process::id()));
-    fs::write(&file, "nameserver 2001:db8::53\nnameserver 192.0.2.53\n").unwrap();
-    // With systemd-resolved it is a link into /run, which is emptied here.
-    let resolv_conf = fs::canonicalize("/etc/resolv.conf").unwrap();
-    run("mount", &["-t", "tmpfs", "none", "/run"]);
-    if !resolv_conf.exists() {
-        fs::create_dir_all(resolv_conf.parent().unwrap()).unwrap();
-        fs::write(&resolv_conf, "").unwrap();
-    }
-    run("mount", &["--bind", file.to_str().unwrap(), resolv_conf.to_str().unwrap()]);
+    let file = resolv_conf("nameserver 2001:db8::53\nnameserver 192.0.2.53\n");
     assert!(!resolv::resolved_runs());
 
     let mut helper = Helper::start();
     let (mut tun, lifeline) = helper.open(&["10.0.0.0/8"]);
     assert!(usual("192.0.2.53", "web.corp.example"), "before any name is listed");
     let names = Request::Names { names: texts(&[".corp.example"]), except: texts(&["vpn.corp.example"]) };
+    // Started before the network: refused, then done by itself once a server is there.
+    let servers = fs::read_to_string(&file).unwrap();
+    fs::write(&file, "").unwrap();
+    assert!(matches!(helper.ask(&names), Reply::Error { .. }));
+    fs::write(&file, servers).unwrap();
+    std::thread::sleep(Duration::from_secs(5));
+    let asked = lookup("192.0.2.53", "early.corp.example");
+    assert!(seen_in(&mut tun, "\u{5}early"));
+    drop(asked);
+    // Asked again, as protunel does after a refusal.
     assert_eq!(helper.ask(&names), Reply::Named);
     for server in ["192.0.2.53", "2001:db8::53"] {
         let asked = lookup(server, "web.corp.example");

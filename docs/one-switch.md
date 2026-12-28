@@ -94,8 +94,8 @@ note on how to undo that setting.
   and runs `protunel.exe --clean-up`, which puts back a proxy that a killed protunel
   left behind. With "delete app data" it also deletes the vault entries, before the
   database that lists them. The service clears its own DNS rules when removed.
-- Done: Settings › Backup has "Remove all data": the vault entries first, stopping if
-  the vault refuses, then a restart that removes the folders before opening anything.
+- Done: Settings › Backup has "Remove all data": the vault entries first, asking
+  whether to go on without them if the vault refuses, then a restart that removes the folders before opening anything.
 - The `.msi` has no such checkbox and runs as LocalSystem, which cannot see the
   user's vault or proxy setting, and Linux packages must not touch home folders.
   There, "Remove all data" before uninstalling is the way.

@@ -17,7 +17,7 @@ use std::io::Read;
 use std::os::fd::{AsFd, FromRawFd};
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{sync_channel, RecvTimeoutError, SyncSender};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use protunel_tun::linux::socket;
 use protunel_tun::proto::{encode, Lines, Reply, Request, CARD, PROTOCOL};
@@ -26,7 +26,7 @@ use protunel_tun::{names as patterns, net};
 use card::Card;
 use names::Names;
 
-/// How often to look for other name servers.
+/// How often to look for other name servers and networks.
 const LOOK: Duration = Duration::from_secs(2);
 /// How long an engine that was just told to end may take.
 const ENDING: Duration = Duration::from_secs(3);
@@ -42,6 +42,8 @@ struct Live {
     number: u64,
     /// Before the card: no lookup may lead to one that is gone.
     names: Option<Names>,
+    /// As last asked for (names, exceptions), also while they cannot be steered.
+    wanted: (Vec<String>, Vec<String>),
     card: Card,
 }
 
@@ -71,13 +73,16 @@ pub fn run() -> Result<(), String> {
     let mut live: Option<Live> = None;
     let mut number = 0;
     let mut greeted = false;
+    let mut looked = Instant::now();
     loop {
-        let event = match inbox.recv_timeout(LOOK) {
+        // Also while requests keep coming.
+        if looked.elapsed() >= LOOK {
+            look(&mut live);
+            looked = Instant::now();
+        }
+        let event = match inbox.recv_timeout(LOOK.saturating_sub(looked.elapsed())) {
             Ok(event) => event,
-            Err(RecvTimeoutError::Timeout) => {
-                look(&mut live);
-                continue;
-            }
+            Err(RecvTimeoutError::Timeout) => continue,
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
         };
         let request = match event {
@@ -115,9 +120,8 @@ pub fn run() -> Result<(), String> {
             Request::Names { names, except } => patterns::parse_all(&names, &except).and_then(|(names, except)| {
                 let live = live.as_mut().ok_or("the card is not open")?;
                 live.names = None;
-                if !names.is_empty() {
-                    live.names = Some(Names::new(names, except)?);
-                }
+                live.wanted = (names, except);
+                live.steer()?;
                 Ok(Reply::Named)
             }),
         };
@@ -127,11 +131,11 @@ pub fn run() -> Result<(), String> {
 
 fn open(control: &UnixStream, routes: &[String], number: u64, events: &SyncSender<Event>) -> Result<Live, String> {
     let nets = net::parse_all(routes)?;
-    let deadline = std::time::Instant::now() + ENDING;
+    let deadline = Instant::now() + ENDING;
     let (mut card, tun) = loop {
         match Card::open() {
             // The last engine is on its way out.
-            Err(_) if number > 1 && std::time::Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
+            Err(_) if number > 1 && Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
             result => break result?,
         }
     };
@@ -145,24 +149,36 @@ fn open(control: &UnixStream, routes: &[String], number: u64, events: &SyncSende
         let _ = mine.read(&mut [0]);
         let _ = events.send(Event::EngineEnded(number));
     });
-    Ok(Live { number, names: None, card })
+    Ok(Live { number, names: None, wanted: Default::default(), card })
+}
+
+impl Live {
+    /// Leads the wanted names to the card, from nothing.
+    fn steer(&mut self) -> Result<(), String> {
+        let (names, except) = self.wanted.clone();
+        if !names.is_empty() {
+            self.names = Some(Names::new(names, except)?);
+        }
+        Ok(())
+    }
 }
 
 fn look(live: &mut Option<Live>) {
     let Some(live) = live else { return };
-    let Some(names) = &mut live.names else { return };
-    match names.refresh() {
-        Some(Ok(())) => {}
+    if let Err(e) = live.card.check() {
+        eprintln!("routes: {e}");
+    }
+    let done = match live.names.as_mut().map(Names::refresh) {
         // Not steered at all is better than half: lookups work as usual.
-        Some(Err(e)) => eprintln!("names: {e}"),
-        None => {
-            let (list, except) = names.lists();
+        Some(Some(done)) => done,
+        // To be built anew, or it failed before: the network may be there now.
+        Some(None) | None => {
             live.names = None;
-            match Names::new(list, except) {
-                Ok(new) => live.names = Some(new),
-                Err(e) => eprintln!("names: {e}"),
-            }
+            live.steer()
         }
+    };
+    if let Err(e) = done {
+        eprintln!("names: {e}");
     }
 }
 

@@ -13,6 +13,44 @@ pub struct Attached {
     pub card: String,
 }
 
+/// What the machine's own connections need, our card left out.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Machine {
+    pub attached: Vec<Attached>,
+    pub dns: Vec<Ipv4Addr>,
+    pub gateways: Vec<Ipv4Addr>,
+}
+
+impl Machine {
+    /// Addresses that must never lead to the card. A gateway on an attached
+    /// network is safe already: nothing inside one is routed.
+    pub fn keep_out(&self) -> Vec<Ipv4Addr> {
+        let near = |ip: &Ipv4Addr| self.attached.iter().any(|a| a.net.contains(*ip));
+        self.dns.iter().copied().chain(self.gateways.iter().copied().filter(|ip| !near(ip))).collect()
+    }
+}
+
+/// The helper's own check, whatever it was asked for: what is left of `wanted`
+/// without this machine's networks, name servers and gateways. Any program of
+/// the person can ask the helper, and one that got a name server's address
+/// could answer every lookup.
+pub fn guard(wanted: &[Net], machine: &Machine) -> Result<Vec<Net>, String> {
+    let mut left: Vec<Net> = wanted.iter().copied().filter(|n| !machine.attached.iter().any(|a| a.net.covers(n))).collect();
+    for ip in machine.keep_out() {
+        left = left.iter().flat_map(|n| n.without(ip)).collect();
+        // Networks inside each other leave the same pieces.
+        left.sort();
+        left.dedup();
+        if left.len() > MAX_GUARDED {
+            return Err("too many routes around this computer's own servers".into());
+        }
+    }
+    Ok(left)
+}
+
+/// Far more than `MAX_ROUTES` networks that were already cut by `plan` need.
+const MAX_GUARDED: usize = 2048;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "reason")]
 pub enum Why {
@@ -136,6 +174,28 @@ mod tests {
         // The whole network is one kept-out address: nothing to route.
         let p = plan(&nets(&["10.1.1.1/32"]), &[], &keep);
         assert!(p.routes.is_empty());
+    }
+
+    #[test]
+    fn the_helper_never_gives_away_a_name_server() {
+        let ip = |s: &str| s.parse::<Ipv4Addr>().unwrap();
+        let machine = Machine {
+            attached: vec![on("Wi-Fi", "192.168.1.0/24")],
+            dns: vec![ip("192.168.1.1"), ip("10.0.0.53")],
+            gateways: vec![ip("192.168.1.254"), ip("172.31.0.1")],
+        };
+        assert_eq!(machine.keep_out(), [ip("192.168.1.1"), ip("10.0.0.53"), ip("172.31.0.1")]);
+        let asked = nets(&["192.168.1.1/32", "192.168.1.0/24", "192.168.1.128/25", "10.0.0.53/32", "10.0.0.0/8", "10.0.0.0/16", "172.31.0.0/24", "172.18.0.0/16"]);
+        let got = guard(&asked, &machine).unwrap();
+        for own in ["192.168.1.1", "192.168.1.200", "10.0.0.53", "172.31.0.1"] {
+            assert!(!got.iter().any(|r| r.contains(ip(own))), "{own}");
+        }
+        for other in ["10.0.0.54", "10.200.0.1", "172.31.0.2", "172.18.1.1"] {
+            assert!(got.iter().any(|r| r.contains(ip(other))), "{other}");
+        }
+        // What protunel planned for the same machine goes through as it is.
+        let planned = plan(&asked, &machine.attached, &machine.keep_out()).routes;
+        assert_eq!(guard(&planned, &machine).unwrap(), planned);
     }
 
     #[test]

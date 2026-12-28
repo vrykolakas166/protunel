@@ -8,8 +8,9 @@ use std::net::Ipv4Addr;
 use std::sync::Mutex;
 
 use protunel_tun::net::Net;
+use protunel_tun::plan::guard;
 use protunel_tun::proto::{CARD, CARD_ADDRESS, MTU, NAME_SERVER, PLACEHOLDERS};
-use protunel_tun::win::wide;
+use protunel_tun::win::{machine, wide};
 use windows_sys::core::{GUID, PCWSTR};
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::NetworkManagement::IpHelper::*;
@@ -88,12 +89,19 @@ fn check(what: &str, code: u32) -> Result<(), String> {
     }
 }
 
+#[derive(Default)]
+struct Routes {
+    /// As asked for; `current` is what `guard` left of it.
+    wanted: Vec<Net>,
+    current: BTreeSet<Net>,
+}
+
 pub struct Card {
     wintun: Wintun,
     adapter: Adapter,
     session: Session,
     luid: NET_LUID_LH,
-    routes: Mutex<BTreeSet<Net>>,
+    routes: Mutex<Routes>,
 }
 // Wintun allows one thread to receive while another sends; the rest is set
 // before the card is shared, or behind the mutex.
@@ -166,11 +174,23 @@ impl Card {
         check("changing the card's settings", unsafe { SetIpInterfaceEntry(&mut row) })
     }
 
-    /// Makes `wanted` the whole list. Only this card's routes are touched. New
-    /// ones first, so an address in both lists is never without a route.
+    /// Makes `wanted` the whole list, without what this machine needs itself.
     pub fn set_routes(&self, wanted: &[Net]) -> Result<(), String> {
-        let wanted: BTreeSet<Net> = wanted.iter().copied().collect();
-        let mut current = self.routes.lock().unwrap();
+        let mut routes = self.routes.lock().unwrap();
+        routes.wanted = wanted.to_vec();
+        self.apply(&mut routes)
+    }
+
+    /// Looks again at what this machine needs: it may be on another network.
+    pub fn check(&self) -> Result<(), String> {
+        self.apply(&mut self.routes.lock().unwrap())
+    }
+
+    /// Only this card's routes are touched. New ones first, so an address in both
+    /// lists is never without a route.
+    fn apply(&self, routes: &mut Routes) -> Result<(), String> {
+        let wanted: BTreeSet<Net> = guard(&routes.wanted, &machine::read()?)?.into_iter().collect();
+        let current = &mut routes.current;
         for net in wanted.difference(&current.clone()) {
             check(&format!("adding the route {net}"), unsafe { CreateIpForwardEntry2(&self.route(net)) })?;
             current.insert(*net);

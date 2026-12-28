@@ -727,11 +727,14 @@ fn reconcile_routes(id: Uuid, rules: &[RouterRule], old: &[String], new: &[Strin
     let same = |rule: &RouterRule, route: &str| {
         rule.pattern == route || matches!((rule.pattern.parse::<Network>(), route.parse::<Network>()), (Ok(a), Ok(b)) if a == b)
     };
-    let new: Vec<String> = new.iter().filter(|r| r.parse::<ipnet::IpNet>().is_ok()).cloned().collect();
+    // One spelling on both sides, or a route would not be found in its own profile.
+    let plain = |route: &String| route.parse::<ipnet::IpNet>().ok().map(|net| net.trunc().to_string());
+    let old: Vec<String> = old.iter().filter_map(plain).collect();
+    let new: Vec<String> = new.iter().filter_map(plain).collect();
     let new_set: HashSet<&str> = new.iter().map(String::as_str).collect();
     let mut remove = Vec::new();
     let mut keep = Vec::new();
-    for route in old {
+    for route in &old {
         if let Some(rule) = rules.iter().find(|r| r.target_vpn_id == Some(id) && r.action == RuleAction::Vpn
             && r.kind == RuleKind::IpCidr && same(r, route) && !remove.contains(&r.id)) {
             if new_set.contains(route.as_str()) {
@@ -872,6 +875,17 @@ mod profile_replacement_tests {
         assert!(!plan.remove.contains(&manual_rule));
         assert_eq!(plan.add, vec!["192.168.0.0/16"]);
         assert!(plan.keep.is_empty());
+    }
+
+    #[test]
+    fn the_same_profile_again_changes_nothing_however_routes_are_spelled() {
+        let vpn = Uuid::new_v4();
+        for (saved, tracked) in [("10.0.0.0/8", "10.0.0.0/8"), ("10.1.2.3/8", "10.1.2.3/8"), ("10.0.0.0/8", "10.1.2.3/8")] {
+            let rules = vec![rule(Uuid::new_v4(), vpn, saved)];
+            let plan = reconcile_routes(vpn, &rules, &[tracked.into()], &["10.1.2.3/8".into()], true);
+            assert!(plan.remove.is_empty() && plan.add.is_empty(), "{saved} {tracked}");
+            assert_eq!(plan.keep, ["10.0.0.0/8"]);
+        }
     }
 }
 

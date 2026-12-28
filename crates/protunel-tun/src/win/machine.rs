@@ -13,15 +13,10 @@ use windows_sys::Win32::Networking::WinSock::*;
 use super::wide;
 use crate::net::Net;
 use crate::plan::Attached;
+pub use crate::plan::Machine;
 use crate::proto::CARD;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Machine {
-    pub attached: Vec<Attached>,
-    pub dns: Vec<Ipv4Addr>,
-}
-
-/// The networks and DNS servers of every working card but ours.
+/// The networks, DNS servers and gateways of every working card but ours.
 pub fn read() -> Result<Machine, String> {
     let mut size: u32 = 15_000;
     // u64 for the alignment the structures need.
@@ -63,6 +58,11 @@ pub fn read() -> Result<Machine, String> {
     machine.attached.sort_by_key(|a| (a.net, a.card.clone()));
     machine.dns.sort();
     machine.dns.dedup();
+    let ours = card();
+    let others = routes()?.into_iter().filter(|r| Some(r.luid) != ours);
+    machine.gateways = others.map(|r| r.gateway).filter(|ip| !ip.is_unspecified()).collect();
+    machine.gateways.sort();
+    machine.gateways.dedup();
     Ok(machine)
 }
 
@@ -81,6 +81,8 @@ unsafe fn ipv4(address: &SOCKET_ADDRESS) -> Option<Ipv4Addr> {
 
 struct Route {
     net: Net,
+    /// Unspecified for a network the card is on.
+    gateway: Ipv4Addr,
     luid: u64,
     index: u32,
     metric: u32,
@@ -101,6 +103,7 @@ fn routes() -> Result<Vec<Route>, String> {
                     u32::from_be(r.DestinationPrefix.Prefix.Ipv4.sin_addr.S_un.S_addr).into(),
                     r.DestinationPrefix.PrefixLength,
                 ),
+                gateway: u32::from_be(r.NextHop.Ipv4.sin_addr.S_un.S_addr).into(),
                 luid: r.InterfaceLuid.Value,
                 index: r.InterfaceIndex,
                 metric: r.Metric.saturating_add(interface_metric(r.InterfaceLuid)),
