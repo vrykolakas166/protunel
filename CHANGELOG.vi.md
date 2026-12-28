@@ -24,6 +24,7 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 - Khi lưu một mạng đang thuộc kết nối khác, protunel hỏi trước khi chuyển.
 - Form tunnel không còn tùy chọn cổng SOCKS5 riêng cho từng tunnel. Tunnel đang có cổng riêng vẫn giữ cho tới khi bạn tắt.
 - Trình cài đặt Windows (.exe) có thêm trang Options: cài dịch vụ mạng và chọn plugin OpenVPN, FortiGate; protunel tải các plugin này ở lần mở đầu tiên. Bản .msi cài dịch vụ mạng cho mọi người dùng trên máy.
+- Sau khi chuyển sang mạng khác, chẳng hạn từ dây mạng sang Wi-Fi, tunnel tự kết nối lại sau khoảng 10 giây thay vì một phút.
 - Đã bỏ tính năng "Ứng dụng qua router"; công tắc mới thay thế tính năng này.
 - Khi cổng cục bộ của protunel đang bị chiếm, cửa sổ chính báo rõ, có nút Thử lại và giữ nguyên cổng bạn đã chọn.
 - Trên Hyprland, các dòng protunel đưa ra để dán khớp với tệp cấu hình bạn đang dùng: hyprland.lua hoặc hyprland.conf.

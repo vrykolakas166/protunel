@@ -43,6 +43,8 @@ Updated 2026-12-28 by the Linux session.
     **Approve**, and address ranges keep working. Nothing asks at the next launch.
   - The window comes to the front and only the console flashes; `.com` shows the warning.
   - Uninstalling removes `Program Files\protunel\network\approved`; updating keeps it.
+- [ ] Change of network with a tunnel on (Ethernet to Wi-Fi, All apps on and off): back in
+      about 10 s. Offline for 20 s on the same network: open shells survive.
 - [ ] Once more with a complete installer, engine included, before the release. The
       Windows machine has no clang, llvm-ar or make, so its engine is an empty stand-in.
 - [ ] An account without administrator rights; sleep and wake.
@@ -56,10 +58,7 @@ Updated 2026-12-28 by the Linux session.
 
 ## For the owner to decide
 
-- After a change of network, tunnels take about a minute to come back (keepalive 15 s,
-  four times). Proposed: reconnect at once when the session's local address is gone and
-  the machine has another. Cost: going back to the first network within that minute no
-  longer saves the open shells. Not new in 1.0.
+Nothing open.
 
 Decided 2026-12-28: no code signing, the app is for personal use.
 
@@ -67,6 +66,7 @@ Decided 2026-12-28: no code signing, the app is for personal use.
 
 Newest first, one line each.
 
+- 2026-12-28, Linux: tunnels reconnect about 10 s after a move to another network.
 - 2026-12-28, Linux: approval of domains and public ranges, tried in the virtual machine.
 - 2026-12-28, Linux: tried the whole app in a virtual machine, all passed; the helper's
   test now has a network around the local one.

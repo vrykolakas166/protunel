@@ -200,7 +200,10 @@ names (`key_id` param → `{ keyId }` in the JS call).
   traffic over one authenticated session; when it dies the loop reconnects behind the
   same listeners.
 - Liveness comes from russh keepalives killing the session; `HEALTH_CHECK_INTERVAL`
-  polling of `session.is_closed()` is only how fast the supervisor notices.
+  polling of `session.is_closed()` is only how fast the supervisor notices. A move to
+  another network ends it sooner (`network::Way::is_gone`, two looks in a row): only
+  when the address it came from is gone and the system would use another one, never
+  just because the machine is offline.
 - Retry policy: `is_fatal` (a fixed substring list of unrecoverable error texts) →
   `should_retry` → `backoff` (2/4/8/16s then flat 30s). A session that lived ≥60s
   resets the attempt counter to 1, so a flapping server still escalates.

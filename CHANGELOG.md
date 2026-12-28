@@ -24,6 +24,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 - Saving a network that already belongs to another connection asks before moving it.
 - The tunnel form no longer offers a SOCKS5 port per tunnel. Tunnels that have one keep it until you turn it off.
 - The Windows installer (.exe) has a new Options page: install the network service, and pick the OpenVPN and FortiGate plugins, which protunel downloads when it first starts. The .msi installs the network service for everyone on the computer.
+- After moving to another network, such as from Ethernet to Wi-Fi, tunnels reconnect in about 10 seconds instead of a minute.
 - Process capture has been removed; the new switch replaces it.
 - When protunel's local port is in use, the main window says so and offers Retry, and keeps the port you chose.
 - On Hyprland, the lines protunel gives you to paste follow the config you have: hyprland.lua or hyprland.conf.

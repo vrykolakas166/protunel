@@ -118,7 +118,9 @@ leads to `192.168.0.0/16` and a domain only that server knows. Once with a plain
 - `curl` without a proxy opens the internal page by address and by name.
 - On another network (`192.168.5.0/24`) with the switch on, its machines are reached at
   once and the old network's address goes to the card. The internal page took 66 s to
-  come back: the SSH session is only given up after its keepalives fail.
+  come back: the SSH session is only given up after its keepalives fail. Since then a
+  tunnel notices the move itself (`network::Way`): 11 s, also through a jump host. Offline
+  for 20 s and back on the same address, the session survives.
 - Closed, or killed with `kill -9`: no card, helper or engine left, and names work.
 
 **So the patched engine is the choice; no Rust rewrite.** The helper stays small:
