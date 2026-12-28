@@ -1,15 +1,40 @@
 //! The helper's Windows service, as seen by an ordinary user.
 
 use std::io;
+use std::path::PathBuf;
 use std::ptr::null;
 
 use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::Pipes::GetNamedPipeServerProcessId;
 use windows_sys::Win32::System::Services::*;
+use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramFiles, SHGetKnownFolderPath};
 
 use super::pipe::Pipe;
 use super::wide;
 use crate::proto::SERVICE;
+
+/// In [`home`].
+pub const EXE: &str = "protunel-network-service.exe";
+
+/// Asked of Windows, not of the environment: that comes from the user, and
+/// the helper runs with more rights than they have.
+pub fn known_folder(id: &windows_sys::core::GUID) -> Result<PathBuf, String> {
+    let mut path: *mut u16 = std::ptr::null_mut();
+    let e = unsafe { SHGetKnownFolderPath(id, 0, std::ptr::null_mut(), &mut path) };
+    let found = (e == 0).then(|| unsafe {
+        let len = (0..).take_while(|i| *path.add(*i) != 0).count();
+        PathBuf::from(String::from_utf16_lossy(std::slice::from_raw_parts(path, len)))
+    });
+    unsafe { CoTaskMemFree(path.cast()) };
+    found.ok_or_else(|| format!("finding a system folder: error {e:#x}"))
+}
+
+/// `Program Files\protunel\network`. The `.msi` puts the app itself in the folder
+/// above, so that one is shared.
+pub fn home() -> Result<PathBuf, String> {
+    Ok(known_folder(&FOLDERID_ProgramFiles)?.join("protunel").join("network"))
+}
 
 pub struct ScHandle(pub SC_HANDLE);
 impl Drop for ScHandle {

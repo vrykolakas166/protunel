@@ -47,7 +47,7 @@ impl Helper {
     fn start() -> Self {
         let (line, theirs) = UnixStream::pair().unwrap();
         line.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-        let process = Command::new(env!("CARGO_BIN_EXE_protunel-network-service")).stdin(Stdio::from(OwnedFd::from(theirs))).spawn().unwrap();
+        let process = Command::new(env!("CARGO_BIN_EXE_protunel-network-service")).env("PKEXEC_UID", "1000").stdin(Stdio::from(OwnedFd::from(theirs))).spawn().unwrap();
         let mut helper = Self { process, line, lines: Lines::default(), fds: Vec::new() };
         assert_eq!(helper.ask(&Request::Hello { protocol: PROTOCOL }), Reply::Hello { protocol: PROTOCOL });
         helper
@@ -75,7 +75,7 @@ impl Helper {
         let opening = self.ask(&Request::Open { routes: texts(routes) });
         assert!(matches!(opening, Reply::Opening { .. }), "{opening:?}");
         let (lifeline, card) = (self.fds.pop().unwrap(), self.fds.pop().unwrap());
-        assert_eq!(self.hear(), Reply::Up);
+        assert_eq!(self.hear(), Reply::Up { pending: vec![] });
         (card.into(), lifeline.into())
     }
 }
@@ -184,7 +184,7 @@ fn the_card_comes_and_goes() {
         }
     };
     assert!(buf[..n].windows(4).any(|w| w == [10, 1, 2, 3]));
-    assert_eq!(helper.ask(&Request::Routes { routes: texts(&["10.0.0.0/8", "10.9.0.0/16"]) }), Reply::Routed);
+    assert_eq!(helper.ask(&Request::Routes { routes: texts(&["10.0.0.0/8", "10.9.0.0/16"]) }), Reply::Routed { pending: vec![] });
     assert_eq!(routes(), 4);
 
     // The engine ends: the card goes, and the same helper opens another.
@@ -238,11 +238,45 @@ fn the_machines_own_servers_stay_out() {
     assert!(taken("10.0.0.53"), "it is an ordinary address now");
 
     // A network around the local one, whose name server is cut out of it.
-    assert_eq!(helper.ask(&Request::Routes { routes: texts(&["192.168.0.0/16"]) }), Reply::Routed);
+    assert_eq!(helper.ask(&Request::Routes { routes: texts(&["192.168.0.0/16"]) }), Reply::Routed { pending: vec![] });
     assert!(taken("192.168.6.1") && taken("192.168.200.1"));
     for near in ["192.168.7.1", "192.168.7.2", "192.168.7.200"] {
         assert!(!taken(near), "{near} is on the local network");
     }
+    fs::remove_file(file).unwrap();
+}
+
+/// What an administrator does; the list goes to a /var/lib of this test's own.
+fn approve(items: &[&str]) -> bool {
+    if !std::path::Path::new("/var/lib/protunel").exists() {
+        run("mount", &["-t", "tmpfs", "none", "/var/lib"]);
+    }
+    Command::new(env!("CARGO_BIN_EXE_protunel-network-approve")).env("PKEXEC_UID", "1000").args(items).status().unwrap().success()
+}
+
+#[test]
+#[ignore = "needs unprivileged user namespaces"]
+fn public_networks_wait_for_an_administrator() {
+    if !inside("public_networks_wait_for_an_administrator") {
+        return;
+    }
+    run("ip", &["link", "set", "lo", "up"]);
+    let file = resolv_conf("");
+    run("mount", &["-t", "tmpfs", "none", "/var/lib"]);
+    let mut helper = Helper::start();
+    let (_tun, _lifeline) = helper.open(&["10.0.0.0/8"]);
+    let routes = Request::Routes { routes: texts(&["10.0.0.0/8", "203.0.113.0/25", "203.0.113.128/26"]) };
+    let waiting = |list: &[&str]| Reply::Routed { pending: texts(list) };
+    assert_eq!(helper.ask(&routes), waiting(&["203.0.113.0/25", "203.0.113.128/26"]));
+    assert!(taken("10.1.2.3") && !taken("203.0.113.1"));
+    let names = Request::Names { names: texts(&["bank.example"]), except: vec![] };
+    assert_eq!(helper.ask(&names), Reply::Named { pending: texts(&["bank.example"]) });
+
+    assert!(!approve(&["203.0.113.0/24", "not a network"]));
+    assert_eq!(helper.ask(&routes), waiting(&["203.0.113.0/25", "203.0.113.128/26"]));
+    assert!(approve(&["203.0.113.0/24"]));
+    assert_eq!(helper.ask(&routes), waiting(&[]));
+    assert!(taken("203.0.113.1") && taken("10.1.2.3"));
     fs::remove_file(file).unwrap();
 }
 
@@ -260,6 +294,7 @@ fn names_lead_to_the_card_without_resolved() {
     let file = resolv_conf("nameserver 2001:db8::53\nnameserver 192.0.2.53\n");
     assert!(!resolv::resolved_runs());
 
+    assert!(approve(&[".corp.example"]));
     let mut helper = Helper::start();
     let (mut tun, lifeline) = helper.open(&["10.0.0.0/8"]);
     assert!(usual("192.0.2.53", "web.corp.example"), "before any name is listed");
@@ -274,7 +309,7 @@ fn names_lead_to_the_card_without_resolved() {
     assert!(seen_in(&mut tun, "\u{5}early"));
     drop(asked);
     // Asked again, as protunel does after a refusal.
-    assert_eq!(helper.ask(&names), Reply::Named);
+    assert_eq!(helper.ask(&names), Reply::Named { pending: vec![] });
     for server in ["192.0.2.53", "2001:db8::53"] {
         let asked = lookup(server, "web.corp.example");
         assert!(seen_in(&mut tun, "\u{4}corp"), "through {server}");

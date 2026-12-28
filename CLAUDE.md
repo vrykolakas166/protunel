@@ -313,6 +313,13 @@ task); the helper (`protunel-network-service`, a LocalSystem service in
   client hangs up, however it ends, so there is no recovery file. Changing what
   the two say to each other means raising `proto::PROTOCOL`, and one more UAC
   prompt for every user.
+- Domains and public ranges need an administrator's yes once per account
+  (`protunel_tun::approval`; private ranges are free). The helper leaves the others out
+  and names them in `pending`; `tun::approve_networks` asks, by itself only right after the
+  switch or a save (`may_approve`). On Linux that is `protunel-network-approve`, a
+  program and polkit action of its own: never make it a command of the helper, which
+  starts without a password. On Windows the elevated service program asks in its own
+  window (`helper/consent.rs`), since UAC does not show arguments.
 - Anything protunel itself dials directly goes through `tun::connect_direct`,
   never plain `TcpStream::connect`: a routed address would come back to the
   router and loop. VPN servers (plugins dial them) and DNS servers (UDP) are cut

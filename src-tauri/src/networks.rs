@@ -582,6 +582,7 @@ pub async fn set_networks(app: AppHandle, state: State<'_, AppState>, route: Rou
         state.db.replace_networks(&after).map_err(|e| e.to_string())?;
         changed(&app);
         crate::router::apply_change(&app, false).await?;
+        crate::tun::networks_saved(&app);
     }
     Ok(())
 }

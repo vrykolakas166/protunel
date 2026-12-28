@@ -28,7 +28,9 @@ Unlike Full mode, both run together on purpose:
 Simple mode never offers to install the service and never raises an administrator
 prompt. The `.msi` brings the service, also when it updates; the `.exe` has it on its
 Options page. On Linux the switch may ask for a password where the package's policy
-does not already allow it.
+does not already allow it, and once for domains and public ranges (`tun-mode.md`,
+section 4): there the card is the only way in. On Windows those stay with the browser
+until somebody approves them in Full mode.
 
 The card serves only what is switched on (`tun::switched`): tunnel networks while
 Internal network is on, a VPN's while that VPN is on. An address behind a VPN that is

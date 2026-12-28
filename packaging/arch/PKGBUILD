@@ -31,6 +31,7 @@ conflicts=('protunel')
 source=("${url}/releases/download/v${pkgver}/protunel_${pkgver}_amd64.deb")
 sha256sums=('SKIP')
 options=(!debug)
+install=protunel-bin.install
 
 package() {
   bsdtar -xf data.tar.* -C "${pkgdir}"

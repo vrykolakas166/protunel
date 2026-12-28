@@ -18,8 +18,9 @@ Updated 2026-12-28 by the Linux session.
 
 - The full trial on Linux passed, in a virtual machine (`tun-mode.md`, `simple-mode.md`).
 - Next: what is left needs real machines and accounts, or the owner's decision (below).
-- In progress, Linux session: approval of names and public ranges (`tun-mode.md`,
-  section 4). It touches `crates/protunel-tun`, `src-tauri/src/tun`, `AccessBar.tsx`.
+- Domains and public ranges now need an administrator's approval once (`tun-mode.md`,
+  section 4). Tried on Linux; on Windows it only compiles, so that comes first there.
+- Nobody is in the middle of anything.
 
 ## To do
 
@@ -34,6 +35,14 @@ Updated 2026-12-28 by the Linux session.
 ### Windows
 
 - [x] The local network stays out of the card (`tun-mode.md`, 2026-12-28).
+- [ ] Approval, never run on Windows. `PROTOCOL` is 3, so the installed service is offered
+      an update first. Then, with a domain listed:
+  - Installing or updating the service: UAC, then a window listing the domain. Yes: it
+    opens in every program. No: nothing is installed.
+  - Adding another domain with the switch on asks at once; "No" leaves the amber box with
+    **Approve**, and address ranges keep working. Nothing asks at the next launch.
+  - The window comes to the front and only the console flashes; `.com` shows the warning.
+  - Uninstalling removes `Program Files\protunel\network\approved`; updating keeps it.
 - [ ] Once more with a complete installer, engine included, before the release. The
       Windows machine has no clang, llvm-ar or make, so its engine is an empty stand-in.
 - [ ] An account without administrator rights; sleep and wake.
@@ -48,12 +57,17 @@ Updated 2026-12-28 by the Linux session.
 ## For the owner to decide
 
 - After a change of network, tunnels take about a minute to come back (keepalive 15 s,
-  four times). Reconnect at once when the local address is gone? Not new in 1.0.
+  four times). Proposed: reconnect at once when the session's local address is gone and
+  the machine has another. Cost: going back to the first network within that minute no
+  longer saves the open shells. Not new in 1.0.
+
+Decided 2026-12-28: no code signing, the app is for personal use.
 
 ## Log
 
 Newest first, one line each.
 
+- 2026-12-28, Linux: approval of domains and public ranges, tried in the virtual machine.
 - 2026-12-28, Linux: tried the whole app in a virtual machine, all passed; the helper's
   test now has a network around the local one.
 - 2026-12-28, Windows: reviewed and merged the Linux commits, fixed four findings

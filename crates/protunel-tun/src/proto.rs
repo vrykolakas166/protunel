@@ -3,14 +3,15 @@
 //! protunel sends `hello`, then `open`; the helper answers `opening` with the
 //! name of the pipe the engine must connect to, and `up` when the card works.
 //! `routes` replaces the whole list, and so does `names`. When protunel hangs up, for any reason,
-//! the helper removes the card and stops.
+//! the helper removes the card and stops. `pending` is what it left out of the last
+//! list because no administrator has approved it ([`crate::approval`]).
 
 use std::net::Ipv4Addr;
 
 use serde::{Deserialize, Serialize};
 
 /// Raised when an older helper would misunderstand this protunel.
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 pub const MAX_LINE: usize = 64 * 1024;
 
 pub const SERVICE: &str = "ProtunelNetwork";
@@ -41,10 +42,10 @@ pub enum Reply {
     /// On Linux the card's descriptor and the engine's lifeline come with this
     /// message instead, and `pipe` is only the card's name.
     Opening { pipe: String },
-    Up,
+    Up { pending: Vec<String> },
     /// The new list is in place.
-    Routed,
-    Named,
+    Routed { pending: Vec<String> },
+    Named { pending: Vec<String> },
     /// The engine hung up and the card is gone. `open` may be sent again.
     Down { message: String },
     /// The last request failed. After `open`, the card is gone.
@@ -59,6 +60,8 @@ pub mod exit {
     pub const FILES: u32 = 4;
     pub const SERVICE: u32 = 5;
     pub const RESTART: u32 = 6;
+    /// The person said no in the helper's own window.
+    pub const DECLINED: u32 = 7;
 }
 
 pub fn install_failure(code: u32) -> &'static str {

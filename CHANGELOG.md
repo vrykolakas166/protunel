@@ -12,7 +12,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 - One switch, "Internal network access", replaces the Router panel in Full mode. Each SSH or VPN connection now lists the networks it leads to: address ranges and domains, which include their subdomains. The narrowest network wins, so there is no rule order to keep.
 - On Windows the switch opens those networks to every program, such as DBeaver or a terminal, with no setup in the program (TCP over IPv4). This needs the protunel network service, installed once with administrator permission. Without it, browsers and programs that use the Windows proxy still work, and protunel offers to open the networks to all programs.
-- On Linux the same switch opens your internal networks to every program (.deb, .rpm and Arch packages). It needs no password beyond the one for installing the package, and nothing keeps running once it is off. The AppImage has no switch: programs use the address in the main window, as before.
+- On Linux the same switch opens your internal networks to every program (.deb, .rpm and Arch packages). It needs no password beyond the one for installing the package, except once for each domain or public range, and nothing keeps running once it is off. The AppImage has no switch: programs use the address in the main window, as before.
 - Simple mode has a new window. It says whether internal sites really open: connecting, ready, some won't open, or none, instead of staying green while every server is down. When something fails it says what to do and copies the details for your administrator.
 - In Simple mode, "A page won't open?" checks an address you paste: whether it is part of the internal network, whether its server is connected, and whether the site answers.
 
@@ -20,6 +20,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 - Router rules are moved to your connections the first time this version starts. protunel shows once what could not be moved: regular expressions, wildcards inside a name, rules for one port, blocking, turned-off rules and a default route through a connection. A copy of the old configuration is kept in the backups folder.
 - Settings has a new Network page: networks that always go direct, the SOCKS5 address for programs with their own proxy setting, and recent connections with the way they took.
+- With the switch open to every program, domains and public address ranges need an administrator's approval once. protunel lists the ones that wait and asks for them together. Private ranges such as 10.0.0.0/8 need none.
 - Saving a network that already belongs to another connection asks before moving it.
 - The tunnel form no longer offers a SOCKS5 port per tunnel. Tunnels that have one keep it until you turn it off.
 - The Windows installer (.exe) has a new Options page: install the network service, and pick the OpenVPN and FortiGate plugins, which protunel downloads when it first starts. The .msi installs the network service for everyone on the computer.
@@ -27,7 +28,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 - When protunel's local port is in use, the main window says so and offers Retry, and keeps the port you chose.
 - On Hyprland, the lines protunel gives you to paste follow the config you have: hyprland.lua or hyprland.conf.
 - Settings › Backup has "Remove all data": it deletes every connection, saved password and setting on the computer and starts protunel as if newly installed.
-- In Simple mode the switch also opens the internal network to programs other than the browser, where the protunel network service is installed. Nothing asks for administrator permission.
+- In Simple mode the switch also opens the internal network to programs other than the browser, where the protunel network service is installed. On Windows nothing asks for administrator permission; on Linux internal domains need it once.
 - In Simple mode, setting up from the administrator's file is one step: open it or drop it on the window, enter the passphrase, and the internal network turns on. Your own theme and language stay.
 
 ### Fixes

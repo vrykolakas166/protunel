@@ -21,4 +21,20 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/protunel/resources/protunel-network-helper</annotate>
   </action>
+  <!-- Any program of theirs can start the one above, so leading a domain or a public
+       range to it takes a password. A program of its own: with one for both, pkexec
+       might take the action that asks for nothing. -->
+  <action id="com.admin.protunel.network.approve">
+    <description>Approve networks for protunel</description>
+    <description xml:lang="vi">Duyệt mạng cho protunel</description>
+    <message>Allow protunel to lead the networks at the end of this line through its connections, for every program on this computer? Agree only if you recognise them. $(command_line)</message>
+    <message xml:lang="vi">Cho phép protunel dẫn các mạng ở cuối dòng này qua kết nối của nó, cho mọi ứng dụng trên máy này? Chỉ đồng ý khi bạn nhận ra chúng. $(command_line)</message>
+    <icon_name>protunel</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/protunel/resources/protunel-network-approve</annotate>
+  </action>
 </policyconfig>

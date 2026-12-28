@@ -135,6 +135,9 @@ export const tunSnapshot = () => invoke<TunSnapshot>("tun_snapshot");
 /** Asks Windows for permission; false when the person said no. */
 export const installTunHelper = () => invoke<boolean>("install_tun_helper");
 
+/** Asks for an administrator; false when the person said no. */
+export const approveNetworks = () => invoke<boolean>("approve_networks");
+
 export const retryTun = () => invoke<void>("retry_tun");
 
 export const listRouterRules = () => invoke<RouterRule[]>("list_router_rules");

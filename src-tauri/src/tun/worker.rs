@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use protunel_tun::net::Net;
@@ -16,7 +17,7 @@ use tauri::{AppHandle, Manager};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::helper::{self, Engine, Helper, NAME};
-use super::{announce, current_names, plan, server_hosts, set_status, wanted, Names, Phase, Problem, Status, Tun};
+use super::{announce, current_names, plan, server_hosts, set_pending, set_status, wanted, Names, Phase, Problem, Status, Tun};
 use crate::vpn::process::TempDir;
 use crate::AppState;
 
@@ -50,6 +51,10 @@ struct Session {
     names: Names,
     /// When the helper last refused them.
     refused: Option<Instant>,
+    /// Left out by the helper until an administrator approves them.
+    pending: (Vec<Net>, Vec<String>),
+    /// `Tun::approvals` when both lists were last sent.
+    approvals: u64,
     since: Instant,
 }
 
@@ -125,6 +130,7 @@ fn close(app: &AppHandle, session: &mut Option<Session>, spare: &mut Option<Help
         log::info!("all apps: card closed");
     }
     app.state::<Tun>().routed.write().unwrap().clear();
+    set_pending(app, Vec::new());
 }
 
 /// Brings everything to where it should be. An error ends the session.
@@ -162,27 +168,38 @@ async fn step(
         announce(app);
     }
 
+    let approvals = app.state::<Tun>().approvals.load(Ordering::Relaxed);
+    let again = session.as_ref().is_some_and(|s| s.approvals != approvals);
     match session {
         Some(s) => {
             s.check()?;
-            if s.routes != plan.routes {
+            if s.routes != plan.routes || again {
                 // Both lists count as routed until the helper has answered.
                 app.state::<Tun>().routed.write().unwrap().extend(&plan.routes);
                 s.set_routes(&plan.routes).await?;
-                *app.state::<Tun>().routed.write().unwrap() = with_placeholders(&plan.routes);
+                *app.state::<Tun>().routed.write().unwrap() = with_placeholders(&s.allowed());
             }
         }
         None => {
             set_status(app, Status { phase: Phase::Starting, ..Status::default() });
             *app.state::<Tun>().routed.write().unwrap() = with_placeholders(&plan.routes);
-            *session = Some(open(app, spare, port, plan.routes).await?);
+            let opened = open(app, spare, port, plan.routes).await?;
+            *app.state::<Tun>().routed.write().unwrap() = with_placeholders(&opened.allowed());
+            *session = Some(opened);
             set_status(app, Status { phase: Phase::On, ..Status::default() });
         }
     }
-    if let Some(s) = session.as_mut().filter(|s| s.names != names || s.refused.is_some_and(|at| at.elapsed() >= NAMES_AGAIN)) {
+    if let Some(s) = session.as_mut().filter(|s| again || s.names != names || s.refused.is_some_and(|at| at.elapsed() >= NAMES_AGAIN)) {
         // Addresses work without names, so a refusal is told and not fatal.
         let message = s.set_names(names).await?;
         set_status(app, Status { phase: Phase::On, problem: None, message });
+    }
+    if let Some(s) = session {
+        s.approvals = approvals;
+        // As the person listed them: a network goes to the helper in pieces.
+        let ranges = plan.networks.iter().filter(|n| s.pending.0.iter().any(|p| n.covers(p))).map(Net::to_string);
+        set_pending(app, ranges.chain(s.pending.1.iter().cloned()).collect());
+        super::ask_for_pending(app);
     }
     Ok(())
 }
@@ -197,15 +214,19 @@ async fn open(app: &AppHandle, spare: &mut Option<Helper>, port: u16, routes: Ve
     let mut helper = match spare.take().and_then(helper::usable) {
         Some(helper) => {
             // No question was needed, so none may come later.
-            app.state::<Tun>().may_ask.store(false, std::sync::atomic::Ordering::Relaxed);
+            app.state::<Tun>().may_ask.store(false, Ordering::Relaxed);
             helper
         }
         None => helper::connect(app).await?,
     };
     let opened = open_with(app, &mut helper, port, &routes).await;
     match opened {
-        Ok((engine, folder)) => {
-            Ok(Session { helper, engine, _folder: folder, port, routes, names: Names::default(), refused: None, since: Instant::now() })
+        Ok((engine, folder, pending)) => {
+            let approvals = app.state::<Tun>().approvals.load(Ordering::Relaxed);
+            Ok(Session {
+                helper, engine, _folder: folder, port, routes, names: Names::default(), refused: None,
+                pending: (pending, Vec::new()), approvals, since: Instant::now(),
+            })
         }
         Err(e) => {
             *spare = Some(helper).filter(|_| helper::KEPT);
@@ -214,7 +235,7 @@ async fn open(app: &AppHandle, spare: &mut Option<Helper>, port: u16, routes: Ve
     }
 }
 
-async fn open_with(app: &AppHandle, helper: &mut Helper, port: u16, routes: &[Net]) -> Result<(Engine, TempDir), Fault> {
+async fn open_with(app: &AppHandle, helper: &mut Helper, port: u16, routes: &[Net]) -> Result<(Engine, TempDir, Vec<Net>), Fault> {
     helper.send(&Request::Open { routes: texts(routes) })?;
     let pipe = loop {
         match answer(&mut helper.replies).await? {
@@ -229,9 +250,13 @@ async fn open_with(app: &AppHandle, helper: &mut Helper, port: u16, routes: &[Ne
     std::fs::write(&config, engine_config(&pipe, port)?).map_err(other)?;
     let engine = helper.start_engine(app, &config, folder.path())?;
     match answer(&mut helper.replies).await? {
-        Reply::Up => Ok((engine, folder)),
+        Reply::Up { pending } => Ok((engine, folder, nets(&pending))),
         reply => Err(unexpected(reply)),
     }
+}
+
+fn nets(list: &[String]) -> Vec<Net> {
+    list.iter().filter_map(|n| protunel_tun::net::parse(n).ok()).collect()
 }
 
 fn texts(routes: &[Net]) -> Vec<String> {
@@ -270,6 +295,11 @@ fn unexpected(reply: Reply) -> Fault {
 }
 
 impl Session {
+    /// The routes that lead to the card.
+    fn allowed(&self) -> Vec<Net> {
+        self.routes.iter().filter(|r| !self.pending.0.contains(r)).copied().collect()
+    }
+
     /// Still up, as far as the helper and the engine have said.
     fn check(&mut self) -> Result<(), Fault> {
         match self.helper.replies.try_recv() {
@@ -287,8 +317,9 @@ impl Session {
     async fn set_routes(&mut self, routes: &[Net]) -> Result<(), Fault> {
         self.helper.send(&Request::Routes { routes: texts(routes) })?;
         match answer(&mut self.helper.replies).await? {
-            Reply::Routed => {
+            Reply::Routed { pending } => {
                 self.routes = routes.to_vec();
+                self.pending.0 = nets(&pending);
                 Ok(())
             }
             reply => Err(unexpected(reply)),
@@ -301,8 +332,9 @@ impl Session {
         self.helper.send(&request)?;
         self.names = names;
         match answer(&mut self.helper.replies).await? {
-            Reply::Named => {
+            Reply::Named { pending } => {
                 self.refused = None;
+                self.pending.1 = pending;
                 Ok(None)
             }
             Reply::Error { message } => {

@@ -56,7 +56,7 @@ jobs:
           VER="${TAG#v}"
           [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad tag: $TAG"; exit 1; }
           install -d -o builder -g builder /home/builder/build
-          install -m 644 -o builder -g builder packaging/arch/PKGBUILD /home/builder/build/
+          install -m 644 -o builder -g builder packaging/arch/PKGBUILD packaging/arch/protunel-bin.install /home/builder/build/
           cd /home/builder/build
           sed -i "s/^pkgver=.*/pkgver=${VER}/; s/^pkgrel=.*/pkgrel=1/" PKGBUILD
           sign=""; [ "${SIGN:-}" = 1 ] && sign="--sign --key $GPG_KEY_ID"

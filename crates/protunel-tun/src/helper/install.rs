@@ -3,22 +3,20 @@
 //! from there: this copies itself and wintun.dll to `Program Files`.
 
 use std::ffi::c_void;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use protunel_tun::proto::{exit, install_failure, SERVICE};
-use protunel_tun::win::service::{manager, open, status, ScHandle};
+use protunel_tun::win::service::{home, known_folder, manager, open, status, ScHandle, EXE};
 use protunel_tun::win::wide;
 use sha2::{Digest, Sha256};
 use windows_sys::Win32::Foundation::{LocalFree, ERROR_SERVICE_MARKED_FOR_DELETE, ERROR_SERVICE_NOT_ACTIVE};
 use windows_sys::Win32::Security::Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1};
 use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
 use windows_sys::Win32::Storage::FileSystem::DELETE;
-use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::Services::*;
-use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramFiles, FOLDERID_System, SHGetKnownFolderPath};
+use windows_sys::Win32::UI::Shell::FOLDERID_System;
 
-const EXE: &str = "protunel-network-service.exe";
 const DLL: &str = "wintun.dll";
 /// Wintun 0.14.1, amd64, from https://www.wintun.net/builds/wintun-0.14.1.zip.
 /// Checked because it is about to be copied from a folder anyone can write to.
@@ -30,25 +28,6 @@ const ACCESS: &str = "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWD
 
 fn last(what: &str) -> String {
     format!("{what}: {}", std::io::Error::last_os_error())
-}
-
-/// Asked of Windows, not of the environment: that comes from the user, and
-/// this runs with more rights than they have.
-fn known_folder(id: &windows_sys::core::GUID) -> Result<PathBuf, String> {
-    let mut path: *mut u16 = std::ptr::null_mut();
-    let e = unsafe { SHGetKnownFolderPath(id, 0, std::ptr::null_mut(), &mut path) };
-    let found = (e == 0).then(|| unsafe {
-        let len = (0..).take_while(|i| *path.add(*i) != 0).count();
-        PathBuf::from(String::from_utf16_lossy(std::slice::from_raw_parts(path, len)))
-    });
-    unsafe { CoTaskMemFree(path.cast()) };
-    found.ok_or_else(|| format!("finding a system folder: error {e:#x}"))
-}
-
-/// `Program Files\protunel\network`. The `.msi` puts the app itself in the folder
-/// above, so that one is shared.
-fn home() -> Result<PathBuf, String> {
-    Ok(known_folder(&FOLDERID_ProgramFiles)?.join("protunel").join("network"))
 }
 
 /// Installs, or replaces, the service. The number is a `proto::exit` code.
@@ -219,6 +198,7 @@ pub fn uninstall() -> Result<(), String> {
             _ => {}
         }
     }
+    let _ = std::fs::remove_dir_all(home.join("approved"));
     // Not `remove_dir_all`: only what was put there. The folder above goes too
     // unless the app lives in it: a folder that is not empty stays.
     let _ = std::fs::remove_dir(&home);

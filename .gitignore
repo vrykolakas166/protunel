@@ -27,6 +27,7 @@ dist-ssr
 packaging/arch/*
 !packaging/arch/PKGBUILD
 !packaging/arch/install.sh
+!packaging/arch/protunel-bin.install
 !packaging/arch/protunel-repo.asc
 
 # ssh-it fixture keys, generated per run

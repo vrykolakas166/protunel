@@ -314,6 +314,7 @@ pub fn run() {
             platform::platform_status,
             tun::tun_snapshot,
             tun::install_tun_helper,
+            tun::approve_networks,
             tun::retry_tun,
         ])
         .build(tauri::generate_context!())

@@ -76,11 +76,17 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
   // The switch follows the hand, not the answer; one that could not start stays on.
   const switchedOn = turning ? turning === "on" : on || (router.status === "error" && config?.tunnelsAllowed === true);
   const failedToStart = switchedOn && router.status === "error" && !turning;
-  const card = tun?.phase === "on";
+  // Domains no administrator approved yet do not go through the card.
+  const pending = tun?.pending ?? [];
+  const card = tun?.phase === "on" && pending.length === 0;
   // Linux with the helper has only the card; an AppImage has an address to paste.
   const byHand = !isWindows && !tun?.supported;
   const proxyProblem = isWindows && !card ? router.message : null;
-  const cardProblem = !isWindows && !byHand && tun?.phase === "error" ? (tun.message ?? "") : null;
+  const cardProblem = isWindows || byHand
+    ? null
+    : tun?.phase === "error"
+      ? (tun.message ?? "")
+      : pending.length > 0 && !tun?.approving ? `not approved: ${pending.join(", ")}` : null;
 
   // There the card is the only way in, so nothing opens before it is up.
   const cardWaiting = on && !isWindows && !byHand && !card && cardProblem === null;
@@ -151,7 +157,7 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
   };
   const copyForAdmin = async () => {
     const version = await getVersion().catch(() => "?");
-    await writeText(adminReport({ version, state, servers, router: router.message, card: tun?.message ?? null, open: openNetworks(rules, on, vpns) }));
+    await writeText(adminReport({ version, state, servers, router: router.message, card: tun?.message ?? (pending.length > 0 ? `not approved: ${pending.join(", ")}` : null), open: openNetworks(rules, on, vpns) }));
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

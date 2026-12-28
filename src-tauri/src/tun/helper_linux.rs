@@ -31,6 +31,7 @@ const PKCHECK: &str = "/usr/bin/pkcheck";
 const ACTION: &str = "com.admin.protunel.network";
 const INSTALLED: &str = "/usr/lib/protunel/resources/protunel-network-helper";
 const HELPER: &str = "protunel-network-helper";
+const APPROVE: &str = "protunel-network-approve";
 const ENGINE: &str = "protunel-tun-engine";
 /// `pkexec`'s own exit codes.
 const DISMISSED: i32 = 126;
@@ -82,14 +83,7 @@ pub async fn connect(app: &AppHandle) -> Result<Helper, Fault> {
     let (line, theirs) = UnixStream::pair().map_err(other)?;
     let mut command = tokio::process::Command::new(PKEXEC);
     command.arg(program).stdin(Stdio::from(OwnedFd::from(theirs))).stdout(Stdio::null()).stderr(Stdio::null()).kill_on_drop(true);
-    // SAFETY: setsid is async-signal-safe. Without a terminal of its own,
-    // pkexec cannot fall back to asking in the one protunel was started from.
-    unsafe {
-        command.pre_exec(|| {
-            libc::setsid();
-            Ok(())
-        });
-    }
+    without_terminal(&mut command);
     let mut asking = command.spawn().map_err(|e| other(format!("pkexec: {e}")))?;
     drop(command);
 
@@ -142,6 +136,34 @@ pub async fn connect(app: &AppHandle) -> Result<Helper, Fault> {
     // pkexec became the helper; from here on hanging up is what ends it.
     tauri::async_runtime::spawn(async move { asking.wait().await });
     Ok(helper)
+}
+
+/// Without a terminal of its own, pkexec cannot fall back to asking in the one
+/// protunel was started from.
+fn without_terminal(command: &mut tokio::process::Command) {
+    // SAFETY: setsid is async-signal-safe.
+    unsafe {
+        command.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+}
+
+/// Asks for an administrator's password; the dialog names `items`. False when the
+/// person closed it. "refused" is for the page to explain.
+pub async fn approve(app: &AppHandle, items: Vec<String>) -> Result<bool, String> {
+    protunel_tun::approval::check(&items)?;
+    let program = resource(app, APPROVE)?.canonicalize().map_err(|e| e.to_string())?;
+    let mut command = tokio::process::Command::new(PKEXEC);
+    command.arg(program).args(items).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).kill_on_drop(true);
+    without_terminal(&mut command);
+    match command.status().await.map_err(|e| format!("pkexec: {e}"))?.code() {
+        Some(0) => Ok(true),
+        Some(DISMISSED) => Ok(false),
+        Some(REFUSED) => Err("refused".into()),
+        code => Err(format!("the approval failed ({code:?})")),
+    }
 }
 
 /// `pkexec` would start this without a question.
@@ -226,8 +248,13 @@ mod tests {
         let policy = include_str!("../../installer/com.admin.protunel.policy");
         assert!(policy.contains(&format!("<action id=\"{ACTION}\">")));
         assert!(policy.contains(&format!("exec.path\">{INSTALLED}</annotate>")));
+        let (start, approval) = policy.split_once(&format!("<action id=\"{ACTION}.approve\">")).unwrap();
         for (who, what) in [("any", "auth_admin"), ("inactive", "auth_admin"), ("active", "yes")] {
-            assert!(policy.contains(&format!("<allow_{who}>{what}</allow_{who}>")), "{who}");
+            assert!(start.contains(&format!("<allow_{who}>{what}</allow_{who}>")), "{who}");
+            // Always the password, and always what it is for.
+            assert!(approval.contains(&format!("<allow_{who}>auth_admin</allow_{who}>")), "{who}");
         }
+        assert!(approval.contains(&format!("exec.path\">{}</annotate>", INSTALLED.replace(HELPER, APPROVE))));
+        assert_eq!(approval.matches("$(command_line)</message>").count(), 2);
     }
 }

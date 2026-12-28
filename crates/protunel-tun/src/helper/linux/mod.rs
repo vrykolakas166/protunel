@@ -19,7 +19,9 @@ use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{sync_channel, RecvTimeoutError, SyncSender};
 use std::time::{Duration, Instant};
 
+use protunel_tun::approval::{list_of, Approved};
 use protunel_tun::linux::socket;
+use protunel_tun::net::Net;
 use protunel_tun::proto::{encode, Lines, Reply, Request, CARD, PROTOCOL};
 use protunel_tun::{names as patterns, net};
 
@@ -42,7 +44,7 @@ struct Live {
     number: u64,
     /// Before the card: no lookup may lead to one that is gone.
     names: Option<Names>,
-    /// As last asked for (names, exceptions), also while they cannot be steered.
+    /// As last asked for and allowed (names, exceptions), also while they cannot be steered.
     wanted: (Vec<String>, Vec<String>),
     card: Card,
 }
@@ -109,28 +111,30 @@ pub fn run() -> Result<(), String> {
             Request::Open { routes } => {
                 number += 1;
                 live = None;
-                open(&control, &routes, number, &events).map(|opened| {
+                open(&control, &routes, number, &events).map(|(opened, pending)| {
                     live = Some(opened);
-                    Reply::Up
+                    Reply::Up { pending }
                 })
             }
             Request::Routes { routes } => net::parse_all(&routes).and_then(|nets| {
-                live.as_mut().ok_or("the card is not open")?.card.set_routes(&nets).map(|()| Reply::Routed)
+                let (nets, pending) = allowed(&nets);
+                live.as_mut().ok_or("the card is not open")?.card.set_routes(&nets).map(|()| Reply::Routed { pending })
             }),
             Request::Names { names, except } => patterns::parse_all(&names, &except).and_then(|(names, except)| {
                 let live = live.as_mut().ok_or("the card is not open")?;
                 live.names = None;
+                let (names, pending) = approved().names(names);
                 live.wanted = (names, except);
                 live.steer()?;
-                Ok(Reply::Named)
+                Ok(Reply::Named { pending })
             }),
         };
         say(&control, &answer.unwrap_or_else(|message| Reply::Error { message }));
     }
 }
 
-fn open(control: &UnixStream, routes: &[String], number: u64, events: &SyncSender<Event>) -> Result<Live, String> {
-    let nets = net::parse_all(routes)?;
+fn open(control: &UnixStream, routes: &[String], number: u64, events: &SyncSender<Event>) -> Result<(Live, Vec<String>), String> {
+    let (nets, pending) = allowed(&net::parse_all(routes)?);
     let deadline = Instant::now() + ENDING;
     let (mut card, tun) = loop {
         match Card::open() {
@@ -149,7 +153,20 @@ fn open(control: &UnixStream, routes: &[String], number: u64, events: &SyncSende
         let _ = mine.read(&mut [0]);
         let _ = events.send(Event::EngineEnded(number));
     });
-    Ok(Live { number, names: None, wanted: Default::default(), card })
+    Ok((Live { number, names: None, wanted: Default::default(), card }, pending))
+}
+
+/// What an administrator allowed the person `pkexec` started this for; its variable
+/// is the only one here that they did not choose. Read each time: it may have grown.
+fn approved() -> Approved {
+    let list = std::env::var("PKEXEC_UID").map_err(|e| e.to_string()).and_then(|uid| list_of(&uid));
+    list.map(|path| Approved::load(&path)).unwrap_or_default()
+}
+
+/// The routes that may be made, and the others for protunel to ask about.
+fn allowed(nets: &[Net]) -> (Vec<Net>, Vec<String>) {
+    let (yes, no) = approved().ranges(nets);
+    (yes, no.iter().map(Net::to_string).collect())
 }
 
 impl Live {

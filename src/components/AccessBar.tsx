@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { getRouterConfig, installTunHelper, retryTun, setNetworkSwitch, updateRouterConfig } from "../api";
+import { approveNetworks, getRouterConfig, installTunHelper, retryTun, setNetworkSwitch, updateRouterConfig } from "../api";
 import type { RouterRuntimeState } from "../hooks/useRouterEvents";
 import { NAMES_MANAGED } from "../networks";
 import { useTun } from "../hooks/useTun";
@@ -81,6 +81,14 @@ export function AccessBar({ networks, router, onOpenSettings, onError }: Props) 
   const needsService = cardFailed && (tun?.problem === "helperMissing" || tun?.problem === "helperOutdated");
   const warning = !routerFailed && !cardFailed && on ? (viaCard ? tun?.message : router.message) : null;
 
+  const pending = on && viaCard && !routerFailed && !cardFailed ? (tun?.pending ?? []) : [];
+  const approve = () =>
+    run(() =>
+      approveNetworks().catch((e) => {
+        throw e === "refused" ? t("problem.refused") : e;
+      }),
+    );
+
   const failed = on && (routerFailed || cardFailed);
   const state = !hasSwitch
     ? t("access.linux", { address: `127.0.0.1:${router.port ?? config.port}` })
@@ -106,7 +114,7 @@ export function AccessBar({ networks, router, onOpenSettings, onError }: Props) 
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-sm font-semibold text-text">{t("access.title")}</h2>
           <p className="text-[11px] text-muted">
-            {entries.length === 0 && covered.length === 0 ? (
+            {entries.length === 0 && covered.length === 0 && pending.length === 0 ? (
               t("access.none")
             ) : (
               <>
@@ -150,6 +158,18 @@ export function AccessBar({ networks, router, onOpenSettings, onError }: Props) 
           <p className="min-w-0 flex-1 basis-60 text-xs text-text">{t("access.openAllHint")}</p>
           <button type="button" onClick={() => void install()} disabled={busy} className={primary}>
             {t(installing ? "access.installing" : "access.openAll")}
+          </button>
+        </div>
+      )}
+
+      {pending.length > 0 && (
+        <div role="status" className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-amber/40 bg-amber/10 p-2.5">
+          <div className="min-w-0 flex-1 basis-60 text-xs text-text">
+            <p>{t("access.pending", { count: pending.length })}</p>
+            <p className="mt-1 max-h-24 overflow-y-auto break-words font-mono text-[11px]">{pending.map((n) => n.replace(/^\*\./, "")).join(", ")}</p>
+          </div>
+          <button type="button" onClick={() => void approve()} disabled={busy || tun?.approving} className={primary}>
+            {t(tun?.approving ? "access.approving" : "access.approve")}
           </button>
         </div>
       )}

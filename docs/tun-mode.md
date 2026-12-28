@@ -299,8 +299,7 @@ the switch.
 that uses its public API. It is not open source in that form, so it has to be
 checked against SignPath's terms if that route is taken for signing. Without a
 signature of our own, the prompt will say "Unknown publisher", which is a poor
-way to ask for administrator rights. **Code signing should be settled before this
-ships on Windows.**
+way to ask for administrator rights. It was decided to live with that (section 9).
 
 ### Linux
 
@@ -343,8 +342,8 @@ VPN passwords.
 
 ### Approving names and public ranges
 
-**Proposed 2026-12-28, not built.** Today any program of the logged-in user can ask
-the helper to lead any domain, or any range up to `/8`, to itself, for everyone on the
+**Built 2026-12-28.** Any program of the logged-in user can talk to the helper. Without
+this, it could lead any domain, or any range up to `/8`, to itself, for everyone on the
 machine. TLS still protects most of what follows, but nobody is asked. Other clients
 either accept this (Mullvad's `security.md` puts it outside its threat model) or
 separate two things: turning on is free, and changing *what* is redirected needs an
@@ -361,11 +360,11 @@ administrator (NetworkManager, WireGuard and OpenVPN on Windows). This does the 
 An approved domain or range covers everything under or inside it.
 
 **The helper decides, not protunel.** It applies what is allowed and answers with the
-rest, so one new domain never closes the card. `Routed` and `Named` gain a list,
-`pending`, and `PROTOCOL` goes up. The switch stays on and the page says "2 domains
-wait for approval", with an **Approve** button. As now, nothing prompts at launch or by a
-retry. Turning the switch on, or saving a network while it is on, asks for everything
-that is pending in one prompt.
+rest, so one new domain never closes the card. `Up`, `Routed` and `Named` carry the rest as
+`pending`. The switch stays on and the page lists what waits, with an **Approve**
+button. Nothing prompts at launch or by a retry. Turning the switch on, or saving a
+network while it is on, asks for what is pending in one question, up to 30 items.
+Simple mode asks on Linux only: on Windows browsers have the proxy.
 
 **The list** belongs to one account and only administrators can write it:
 
@@ -375,16 +374,18 @@ that is pending in one prompt.
   `ProgramData`, where ordinary users may create folders. The service already learns
   the caller's SID from the pipe.
 
-**Approving** runs the installed helper with rights, as `approve <account> <items>`:
-through UAC on Windows (the copy in `Program Files`, never the one in the user's
-folder), and on Linux through a second polkit action, `com.admin.protunel.network.approve`,
-with `auth_admin`. It checks each item as strictly as the helper does. The items come as
-arguments, not in a file that could be changed after the prompt.
+**Approving** runs a program with rights that checks each item as strictly as the helper
+does; one bad item and nothing is approved. The items come as arguments, not in a file
+that could be changed after the prompt.
 
-**The person must see what they approve.** UAC names only the program, so the elevated
-helper shows the items in a window of its own and waits for a yes. On Linux the polkit
-message has to show them. Without this, malware could hide its domain behind a prompt
-that looks like ours. A bare top-level domain, such as `com`, gets a warning.
+- Windows: `protunel-network-service approve <SID> <items>` through UAC, the copy in
+  `Program Files`. UAC names only the program, so the elevated copy shows the items in a
+  window of its own and waits for a yes. A bare top-level domain, such as `com`, gets a
+  warning. `install <SID> <items>` does both in one prompt.
+- Linux: `protunel-network-approve <items>` through a second polkit action,
+  `com.admin.protunel.network.approve`, with `auth_admin`; its message shows the
+  arguments. A program of its own, because `pkexec` may take the action that asks for
+  nothing when two actions name one program.
 
 **The helper also guards the machine's own DNS** (built 2026-12-28, `plan::guard`), or
 approval of names would be worth little: a program could take `192.168.1.1/32`, a
@@ -394,20 +395,18 @@ own plan does. It looks again every 2 s, so a server that is new on a changed ne
 can be exposed that long. A local DNS program (dnsmasq, for example) hides its servers:
 those are not known, so not guarded.
 
-**Existing setups.** The first time the switch goes on after the update there is one
-prompt, if any domain is listed. Installing the service from protunel approves the
-listed items in the same UAC prompt. An administrator can put the file in place
-beforehand. Uninstalling removes the lists.
+**Existing setups.** After the update, listed domains stay closed until they are approved,
+once. An administrator can put the file in place beforehand. Uninstalling removes the
+lists; an update keeps them.
 
 **What remains.** A program of the same user can still redirect private ranges, can use
 what was approved, and holds the card on Linux, so it can also send made-up packets to
 this machine. Closing that would mean a helper that only talks to a verified protunel,
 which on Linux an ordinary user's programs can always imitate.
 
-**To check before building:** that polkit's message can show the arguments, and that
-`org.freedesktop.policykit.exec.argv1` separates the two actions for one program, on
-Ubuntu 24.04, Fedora and Arch; how long a command line UAC takes with many domains; how
-VPNs that report public ranges behave, since theirs can change at each connection.
+**Not tried yet:** Windows (UAC, then the window), and the dialogs of GNOME and KDE with
+many domains. A VPN that reports other public ranges at each connection would need a new
+approval for each.
 
 ### Engine
 
@@ -672,11 +671,10 @@ Each step is approved and released on its own.
    (`auth_admin_keep`), so one per launch if it was left on. The cost on Windows:
    once the service is installed, any program running as that user could ask it to
    redirect networks, within the helper's limits.
-   Since then (2026-12-26) Linux packages do not prompt either. Open: whether to
-   build "Approving names and public ranges" (section 4) before 1.0. Recommended: yes,
-   the helper's own check on name servers is built already.
+   Since then Linux packages do not prompt either (2026-12-26), and domains and public
+   ranges need approval once (section 4, 2026-12-28).
 2. **Release order.** Recommended: ship step 1 by itself first. It changes a
    switch everyone uses, and is easier to check without the TUN.
-3. **Code signing** before step 3 ships. Recommended: yes.
+3. **Code signing.** Decided 2026-12-28: none, the app is for personal use.
 4. **A Windows machine** for the checks by hand in step 3. The runner cannot cover
    installing, sleep, Wi-Fi or antivirus.

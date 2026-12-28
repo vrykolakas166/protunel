@@ -1,0 +1,4 @@
+# What was approved for the network helper goes with the package, not with an update.
+post_remove() {
+  rm -rf /var/lib/protunel
+}

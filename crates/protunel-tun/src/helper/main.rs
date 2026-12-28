@@ -4,6 +4,10 @@
 //!
 //!   protunel-network-service install     from an elevated prompt, asked for by protunel
 //!   protunel-network-service uninstall   the same
+//!   protunel-network-service approve <SID> <network>...
+//!                                        the same: adds to what that account may lead to
+//!                                        the card, once the person said yes in its window
+//!   protunel-network-service install <SID> <network>...    both
 //!   protunel-network-service             what Windows starts
 //!
 //! On Linux it is `protunel-network-helper`, which protunel starts through `pkexec`
@@ -11,6 +15,8 @@
 
 #[cfg(windows)]
 mod card;
+#[cfg(windows)]
+mod consent;
 #[cfg(windows)]
 mod install;
 #[cfg(windows)]
@@ -28,11 +34,13 @@ fn failed(message: String) -> (u32, String) {
 #[cfg(windows)]
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let result = match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
-        [] => svc::run().map_err(failed),
-        ["install"] => install::install(),
-        ["uninstall"] => install::uninstall().map_err(failed),
-        _ => Err(failed("usage: protunel-network-service install|uninstall".into())),
+    let result = match (args.first().map(String::as_str), args.get(1..).unwrap_or_default()) {
+        (None, _) => svc::run().map_err(failed),
+        (Some("install"), []) => install::install(),
+        (Some("install"), [account, items @ ..]) => consent::ask(account, items, install::install),
+        (Some("approve"), [account, items @ ..]) => consent::ask(account, items, || Ok(())),
+        (Some("uninstall"), []) => install::uninstall().map_err(failed),
+        _ => Err(failed("usage: protunel-network-service install|uninstall|approve".into())),
     };
     if let Err((code, message)) = result {
         eprintln!("{message}");

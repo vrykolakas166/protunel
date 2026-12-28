@@ -6,13 +6,14 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use protunel_tun::{names, net};
+use protunel_tun::approval::{list_of, Approved};
+use protunel_tun::net::{self, Net};
 use protunel_tun::proto::{encode, Lines, Reply, Request, MTU, PROTOCOL};
+use protunel_tun::win::account_of;
 use protunel_tun::win::pipe::{only_user, Pipe};
-use protunel_tun::{frame, win};
-use windows_sys::Win32::Foundation::{LocalFree, HANDLE};
-use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
-use windows_sys::Win32::Security::{GetTokenInformation, RevertToSelf, TokenUser, TOKEN_QUERY, TOKEN_USER};
+use protunel_tun::{frame, names, win};
+use windows_sys::Win32::Foundation::HANDLE;
+use windows_sys::Win32::Security::{RevertToSelf, TOKEN_QUERY};
 use windows_sys::Win32::System::Pipes::ImpersonateNamedPipeClient;
 use windows_sys::Win32::System::Threading::{GetCurrentThread, OpenThreadToken, WaitForSingleObject};
 
@@ -57,19 +58,21 @@ pub fn serve(control: &Pipe) {
                     } else {
                         // Waits for the threads of a card that just went.
                         drop(live.take());
-                        Live::open(control, &routes, &current).map(|opened| {
+                        Live::open(control, &routes, &current).map(|(opened, pending)| {
                             live = Some(opened);
-                            Reply::Up
+                            Reply::Up { pending }
                         })
                     }
                 }
                 Request::Routes { routes } => net::parse_all(&routes).and_then(|nets| {
                     let card = current.lock().unwrap().clone().ok_or("the card is not open")?;
-                    card.set_routes(&nets).map(|()| Reply::Routed)
+                    let (nets, pending) = allowed(&approved(&client_sid(control)?), &nets);
+                    card.set_routes(&nets).map(|()| Reply::Routed { pending })
                 }),
                 Request::Names { names, except } => names::parse_all(&names, &except).and_then(|(names, except)| {
                     let card = current.lock().unwrap().clone().ok_or("the card is not open")?;
-                    card.set_names(&names, &except).map(|()| Reply::Named)
+                    let (names, pending) = approved(&client_sid(control)?).names(names);
+                    card.set_names(&names, &except).map(|()| Reply::Named { pending })
                 }),
             };
             say(control, &result.unwrap_or_else(|message| Reply::Error { message }));
@@ -99,13 +102,14 @@ impl Drop for Live {
 }
 
 impl Live {
-    fn open(control: &Pipe, routes: &[String], current: &Current) -> Result<Self, String> {
-        let nets = net::parse_all(routes)?;
+    fn open(control: &Pipe, routes: &[String], current: &Current) -> Result<(Self, Vec<String>), String> {
+        let sid = client_sid(control)?;
+        let (nets, pending) = allowed(&approved(&sid), &net::parse_all(routes)?);
         // Not guessable, and open only to the account that asked.
         let mut random = [0u8; 16];
         getrandom::fill(&mut random).map_err(|e| e.to_string())?;
         let name = format!(r"\\.\pipe\protunel-tun-{:032x}", u128::from_ne_bytes(random));
-        let sddl = only_user(&client_sid(control)?);
+        let sddl = only_user(&sid);
         let pipe = Pipe::create(&name, &sddl, PACKET_PIPE_BUFFER).map_err(|e| format!("creating the engine's pipe: {e}"))?;
         say(control, &Reply::Opening { pipe: name });
         // The engine first: no route may lead to a card that nobody serves.
@@ -151,7 +155,7 @@ impl Live {
                 say(&control, &Reply::Down { message });
             })
         };
-        Ok(Self { pipe, watcher: Some(watcher) })
+        Ok((Self { pipe, watcher: Some(watcher) }, pending))
     }
 }
 
@@ -187,6 +191,17 @@ fn card_to_pipe(card: &Card, pipe: &Pipe, stop: &AtomicBool) -> Result<(), Strin
     Ok(())
 }
 
+/// What an administrator allowed this account. Read each time: it may have grown.
+fn approved(sid: &str) -> Approved {
+    list_of(sid).map(|path| Approved::load(&path)).unwrap_or_default()
+}
+
+/// The routes that may be made, and the others for protunel to ask about.
+fn allowed(approved: &Approved, nets: &[Net]) -> (Vec<Net>, Vec<String>) {
+    let (yes, no) = approved.ranges(nets);
+    (yes, no.iter().map(Net::to_string).collect())
+}
+
 /// The account at the other end of the control pipe, as a SID string.
 fn client_sid(control: &Pipe) -> Result<String, String> {
     let last = |what: &str| format!("{what}: {}", std::io::Error::last_os_error());
@@ -205,20 +220,6 @@ fn client_sid(control: &Pipe) -> Result<String, String> {
         if opened == 0 {
             return Err(error);
         }
-        let token = win::pipe::Handle(token);
-        let mut buf = [0u64; 32];
-        let mut size = 0;
-        if GetTokenInformation(token.0, TokenUser, buf.as_mut_ptr().cast(), size_of_val(&buf) as u32, &mut size) == 0 {
-            return Err(last("reading the caller's account"));
-        }
-        let user = &*buf.as_ptr().cast::<TOKEN_USER>();
-        let mut text: *mut u16 = std::ptr::null_mut();
-        if ConvertSidToStringSidW(user.User.Sid, &mut text) == 0 {
-            return Err(last("reading the caller's SID"));
-        }
-        let len = (0..).take_while(|i| *text.add(*i) != 0).count();
-        let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, len));
-        LocalFree(text.cast());
-        Ok(sid)
+        account_of(&win::pipe::Handle(token))
     }
 }

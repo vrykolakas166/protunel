@@ -11,7 +11,7 @@ fn main() {
     let names: &[&str] = if std::env::var("CARGO_CFG_WINDOWS").is_ok() {
         &["protunel-network-service.exe", "protunel-tun-engine.exe", "wintun.dll", "tun-licenses.txt"]
     } else {
-        &["protunel-network-helper", "protunel-tun-engine", "tun-licenses.txt"]
+        &["protunel-network-helper", "protunel-network-approve", "protunel-tun-engine", "tun-licenses.txt"]
     };
     for name in names {
         let file = resources_dir.join(name);

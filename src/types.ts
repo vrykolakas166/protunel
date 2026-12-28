@@ -204,6 +204,10 @@ export interface TunSnapshot {
   networks: string[];
   names: string[];
   skipped: TunSkipped[];
+  /** Domains and public ranges that stay closed until an administrator approves them. */
+  pending: string[];
+  /** The system is asking for that right now. */
+  approving: boolean;
 }
 
 /** What became of an address the person typed. */

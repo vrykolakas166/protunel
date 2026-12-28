@@ -15,11 +15,15 @@ mod helper;
 mod helper;
 #[cfg(windows)]
 mod install;
+#[cfg(target_os = "linux")]
+use helper as approver;
+#[cfg(windows)]
+use install as approver;
 mod worker;
 
 use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, RwLock};
 
 use ipnet::IpNet;
@@ -87,6 +91,10 @@ pub struct TunSnapshot {
     /// The names that do, as rules write them.
     pub names: Vec<String>,
     pub skipped: Vec<Skipped>,
+    /// In neither list: closed until an administrator approves them.
+    pub pending: Vec<String>,
+    /// The system is asking for that right now.
+    pub approving: bool,
 }
 
 #[derive(Default)]
@@ -103,6 +111,14 @@ pub struct Tun {
     /// The person just asked for the card, so the helper may ask for a password.
     /// Used up by one try: nothing that happens by itself opens that dialog.
     may_ask: AtomicBool,
+    /// What the helper left out (`protunel_tun::approval`), as it takes them back.
+    pending: Mutex<Vec<String>>,
+    /// The person just turned the switch on or changed networks, so what turns out to
+    /// be pending may be asked about. Used up by the next look, like `may_ask`.
+    may_approve: AtomicBool,
+    approving: AtomicBool,
+    /// Goes up with every approval: the helper is then sent everything again.
+    approvals: AtomicU64,
 }
 
 impl Tun {
@@ -141,7 +157,61 @@ pub fn switched_on(config: &crate::settings::RouterConfig) -> bool {
 
 /// The person turned the switch on or pressed a button about it.
 pub fn asked_for(app: &AppHandle) {
-    app.state::<Tun>().may_ask.store(true, Ordering::Relaxed);
+    let tun = app.state::<Tun>();
+    tun.may_ask.store(true, Ordering::Relaxed);
+    tun.may_approve.store(true, Ordering::Relaxed);
+}
+
+/// The person saved networks, and the router has them already.
+pub fn networks_saved(app: &AppHandle) {
+    if wanted(app) {
+        app.state::<Tun>().may_approve.store(true, Ordering::Relaxed);
+        refresh(app);
+    }
+}
+
+fn set_pending(app: &AppHandle, pending: Vec<String>) {
+    let tun = app.state::<Tun>();
+    if std::mem::replace(&mut *tun.pending.lock().unwrap(), pending.clone()) != pending {
+        if !pending.is_empty() {
+            log::info!("all apps: waiting for approval: {}", pending.join(" "));
+        }
+        announce(app);
+    }
+}
+
+/// Everything was sent: asks about what is left, if the person just did something
+/// that calls for it. The switch works meanwhile.
+fn ask_for_pending(app: &AppHandle) {
+    let tun = app.state::<Tun>();
+    if tun.may_approve.swap(false, Ordering::Relaxed) && !tun.pending.lock().unwrap().is_empty() {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(e) = approve_networks(app).await {
+                log::warn!("all apps: approval: {e}");
+            }
+        });
+    }
+}
+
+/// Has an administrator approve what is pending, or as much of it as one question
+/// takes. False when the person said no.
+#[tauri::command]
+pub async fn approve_networks(app: AppHandle) -> Result<bool, String> {
+    let tun = app.state::<Tun>();
+    let items = protunel_tun::approval::first_batch(&tun.pending.lock().unwrap());
+    if items.is_empty() || tun.approving.swap(true, Ordering::Relaxed) {
+        return Ok(false);
+    }
+    announce(&app);
+    let done = approver::approve(&app, items).await;
+    tun.approving.store(false, Ordering::Relaxed);
+    if done == Ok(true) {
+        tun.approvals.fetch_add(1, Ordering::Relaxed);
+        refresh(&app);
+    }
+    announce(&app);
+    done
 }
 
 /// Looks again at the switch, the rules, the VPNs and the router.
@@ -395,13 +465,18 @@ pub async fn tun_snapshot(app: AppHandle) -> Result<TunSnapshot, String> {
     .map_err(|e| e.to_string())?;
     let plan = plan(&app, &attached, &[]);
     let names = current_names(&app);
+    let tun = app.state::<Tun>();
+    let pending = tun.pending.lock().unwrap().clone();
+    let open = |n: &String| !pending.contains(n);
     Ok(TunSnapshot {
         supported: cfg!(windows) || installed,
         helper_installed: installed,
         status,
-        networks: plan.networks.iter().map(Net::to_string).collect(),
-        names: names.domains.iter().map(|n| shown_name(n)).collect(),
+        networks: plan.networks.iter().map(Net::to_string).filter(open).collect(),
+        names: names.domains.iter().filter(|n| open(n)).map(|n| shown_name(n)).collect(),
         skipped: plan.skipped.into_iter().chain(names.skipped).collect(),
+        approving: tun.approving.load(Ordering::Relaxed),
+        pending: pending.iter().map(|n| shown_name(n)).collect(),
     })
 }
 
@@ -411,7 +486,15 @@ pub async fn tun_snapshot(app: AppHandle) -> Result<TunSnapshot, String> {
 pub async fn install_tun_helper(app: AppHandle) -> Result<bool, String> {
     #[cfg(windows)]
     {
-        let installed = install::install(&app).await?;
+        // Its lists ask for the same rights, so one prompt does for both.
+        let named = current_names(&app).domains;
+        let ranges = plan(&app, &[], &[]).networks;
+        // Empty the first time; an update keeps what is there.
+        let approved = protunel_tun::win::account().and_then(|sid| protunel_tun::approval::list_of(&sid));
+        let approved = approved.map(|list| protunel_tun::approval::Approved::load(&list)).unwrap_or_default();
+        let ranges = approved.ranges(&ranges).1.iter().map(Net::to_string).collect::<Vec<_>>();
+        let items: Vec<String> = ranges.into_iter().chain(approved.names(named).1).collect();
+        let installed = install::install(&app, protunel_tun::approval::first_batch(&items)).await?;
         if installed {
             app.state::<Tun>().retry.notify_one();
         }

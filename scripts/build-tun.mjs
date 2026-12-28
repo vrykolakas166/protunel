@@ -64,7 +64,10 @@ function buildHelper() {
   execFileSync("cargo", ["build", "--release", "--locked", "--features", "helper"], { cwd: crate, stdio: "inherit" });
   const release = join(crate, "target", "release");
   if (windows) copyFileSync(join(release, "protunel-network-service.exe"), join(resources, "protunel-network-service.exe"));
-  else program(join(release, "protunel-network-service"), join(resources, "protunel-network-helper"));
+  else {
+    program(join(release, "protunel-network-service"), join(resources, "protunel-network-helper"));
+    program(join(release, "protunel-network-approve"), join(resources, "protunel-network-approve"));
+  }
 }
 
 function findTools() {
