@@ -18,7 +18,8 @@ Updated 2026-12-28 by the Linux session.
 
 - The full trial on Linux passed, in a virtual machine (`tun-mode.md`, `simple-mode.md`).
 - Next: what is left needs real machines and accounts, or the owner's decision (below).
-- Nobody is in the middle of anything.
+- In progress, Linux session: approval of names and public ranges (`tun-mode.md`,
+  section 4). It touches `crates/protunel-tun`, `src-tauri/src/tun`, `AccessBar.tsx`.
 
 ## To do
 
@@ -46,11 +47,6 @@ Updated 2026-12-28 by the Linux session.
 
 ## For the owner to decide
 
-- Approving names and public ranges for the helper before 1.0 (`tun-mode.md`,
-  section 4)? Proposed, not built: today no password is asked when a name or range is
-  added. What is built is `plan::guard`, which only keeps local networks, name servers
-  and gateways out.
-- Code signing for the Windows installers before 1.0?
 - After a change of network, tunnels take about a minute to come back (keepalive 15 s,
   four times). Reconnect at once when the local address is gone? Not new in 1.0.
 
