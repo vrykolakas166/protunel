@@ -113,5 +113,7 @@
     "firefoxHeading": "Firefox",
     "firefoxSteps": "Settings → Network Settings → Manual proxy configuration: SOCKS Host <code>127.0.0.1</code>, port <code>{{port}}</code>, SOCKS v5, and tick <code>Proxy DNS when using SOCKS v5</code>.",
     "failClosed": "Apps pointed at the SOCKS port directly (every way above except the PAC URL) lose the network while protunel is closed. Turn on start-with-system in Settings to keep it running."
-  }
+  },
+  "notLoaded": "The saved networks could not be read, so nothing was saved. {{message}}",
+  "loadAgain": "Try again"
 }

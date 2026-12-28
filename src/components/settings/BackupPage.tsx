@@ -26,17 +26,21 @@ export function BackupPage({
   const { t } = useTranslation("settingsPanel");
   const [asking, setAsking] = useState(false);
   const [removing, setRemoving] = useState(false);
+  /** Why the passwords could not be deleted; asks whether to go on without them. */
+  const [refused, setRefused] = useState<string | null>(null);
 
-  const removeAll = async () => {
+  const removeAll = async (keepPasswords: boolean) => {
     setAsking(false);
+    setRefused(null);
     setRemoving(true);
     onError(null);
     try {
       // protunel restarts: on success this page is gone in a moment.
-      await removeAllData();
+      await removeAllData(keepPasswords);
     } catch (err) {
       setRemoving(false);
-      onError(t("removeAll.failed", { message: String(err) }));
+      if (keepPasswords) onError(t("removeAll.failed", { message: String(err) }));
+      else setRefused(String(err));
     }
   };
   return (
@@ -83,8 +87,17 @@ export function BackupPage({
           title={t("removeAll.askTitle")}
           message={t("removeAll.ask")}
           confirmLabel={t("removeAll.confirm")}
-          onConfirm={() => void removeAll()}
+          onConfirm={() => void removeAll(false)}
           onCancel={() => setAsking(false)}
+        />
+      )}
+      {refused !== null && (
+        <ConfirmDialog
+          title={t("removeAll.refusedTitle")}
+          message={t("removeAll.refused", { message: refused })}
+          confirmLabel={t("removeAll.refusedConfirm")}
+          onConfirm={() => void removeAll(true)}
+          onCancel={() => setRefused(null)}
         />
       )}
     </>

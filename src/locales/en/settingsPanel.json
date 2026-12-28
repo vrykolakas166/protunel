@@ -163,6 +163,9 @@
     "askTitle": "Remove all protunel data?",
     "ask": "This deletes every tunnel, VPN, network, saved password, trusted server, plugin and setting on this computer, and protunel's own backups. It cannot be undone.\n\nAll connections and terminals close, and protunel starts again as if newly installed. Files you exported stay; export first if you may need this configuration again.",
     "confirm": "Remove everything",
-    "failed": "The data was not removed, though some passwords may be: {{message}}"
+    "failed": "The data was not removed, though some passwords may be: {{message}}",
+    "refusedTitle": "Passwords could not be deleted",
+    "refused": "The system's password vault did not delete them: {{message}}\n\nSome may already be gone. protunel can remove everything else, but the remaining passwords then stay in the vault, and protunel can no longer find them to delete them.",
+    "refusedConfirm": "Remove the rest"
   }
 }

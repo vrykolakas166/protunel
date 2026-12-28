@@ -213,6 +213,16 @@ fn names_lead_to_the_card_without_resolved() {
     let (mut tun, lifeline) = helper.open(&["10.0.0.0/8"]);
     assert!(usual("192.0.2.53", "web.corp.example"), "before any name is listed");
     let names = Request::Names { names: texts(&[".corp.example"]), except: texts(&["vpn.corp.example"]) };
+    // Started before the network: refused, then done by itself once a server is there.
+    let servers = fs::read_to_string(&file).unwrap();
+    fs::write(&file, "").unwrap();
+    assert!(matches!(helper.ask(&names), Reply::Error { .. }));
+    fs::write(&file, servers).unwrap();
+    std::thread::sleep(Duration::from_secs(5));
+    let asked = lookup("192.0.2.53", "early.corp.example");
+    assert!(seen_in(&mut tun, "\u{5}early"));
+    drop(asked);
+    // Asked again, as protunel does after a refusal.
     assert_eq!(helper.ask(&names), Reply::Named);
     for server in ["192.0.2.53", "2001:db8::53"] {
         let asked = lookup(server, "web.corp.example");

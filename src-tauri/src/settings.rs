@@ -224,13 +224,15 @@ impl RouterConfig {
     }
 
     /// After the rules became networks: what no list says goes direct, and the
-    /// bypass list became "always direct".
+    /// bypass list became "always direct". Names are always looked up to test them
+    /// against ranges: the option to turn that off went with the Router panel.
     pub fn on_networks(self) -> Self {
         Self {
             networks: true,
             default_action: RuleAction::Direct,
             default_tunnel_id: None,
             bypass_list: Self::default().bypass_list,
+            resolve_for_ip_rules: true,
             ..self
         }
     }

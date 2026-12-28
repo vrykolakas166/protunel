@@ -863,6 +863,7 @@ not TS — that keeps file contents off the IPC boundary and out of
 database and its backups, then leaves a flag and restarts; `erase::at_launch` (first
 thing in `run`, before the database and webview open the folders) renames them away
 and deletes them. The `.exe` uninstaller runs `protunel.exe --clean-up [--passwords]`.
+If the vault refuses, the page asks and calls it again with `keep_passwords`.
 A new vault entry must be listed by a table `secrets_in` reads; data in a new folder
 must be under one of `at_launch`'s.
 

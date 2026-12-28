@@ -163,6 +163,9 @@
     "askTitle": "Xóa toàn bộ dữ liệu protunel?",
     "ask": "Thao tác này xóa mọi tunnel, VPN, mạng, mật khẩu đã lưu, máy chủ đã tin cậy, plugin và cài đặt trên máy này, cùng các bản sao lưu của protunel. Không thể hoàn tác.\n\nMọi kết nối và terminal sẽ đóng, rồi protunel mở lại như mới cài. Các tệp bạn đã xuất vẫn còn; hãy xuất cấu hình trước nếu có thể cần lại.",
     "confirm": "Xóa tất cả",
-    "failed": "Chưa xóa được dữ liệu; có thể một số mật khẩu đã bị xóa: {{message}}"
+    "failed": "Chưa xóa được dữ liệu; có thể một số mật khẩu đã bị xóa: {{message}}",
+    "refusedTitle": "Không xóa được mật khẩu",
+    "refused": "Kho mật khẩu của hệ thống không xóa được: {{message}}\n\nCó thể một số mật khẩu đã bị xóa. protunel vẫn xóa được mọi thứ còn lại, nhưng các mật khẩu còn sót sẽ ở lại trong kho và protunel không còn tìm lại được để xóa.",
+    "refusedConfirm": "Xóa phần còn lại"
   }
 }

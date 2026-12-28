@@ -2,7 +2,8 @@
 //! before it deletes anything.
 //!
 //! Passwords go first, while the database that lists them is still there: if the
-//! vault refuses, nothing else is touched and the page says why. The folders are
+//! vault refuses, nothing else is touched, and the page says why and asks whether
+//! to go on without them. The folders are
 //! in use by this process and its webview, so the next start removes them, before
 //! it opens anything ([`at_launch`]).
 
@@ -82,14 +83,20 @@ fn from_vault(secret: &Secret) -> keyring::Result<()> {
     }
 }
 
-/// Removes passwords and restarts; the restart removes the rest.
+/// Removes passwords and restarts; the restart removes the rest. `keep_passwords`
+/// is the person's answer after the vault refused, or there is none: without it
+/// such a machine could never remove anything.
 #[tauri::command]
-pub async fn remove_all_data(app: AppHandle) -> Result<(), String> {
+pub async fn remove_all_data(app: AppHandle, keep_passwords: bool) -> Result<(), String> {
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let folder = data.clone();
-    tauri::async_runtime::spawn_blocking(move || forget_passwords(&folder, from_vault))
-        .await
-        .map_err(|e| e.to_string())??;
+    if keep_passwords {
+        log::warn!("removing all data, but not the passwords in the system's vault");
+    } else {
+        let folder = data.clone();
+        tauri::async_runtime::spawn_blocking(move || forget_passwords(&folder, from_vault))
+            .await
+            .map_err(|e| e.to_string())??;
+    }
     crate::commands::sync_autostart(&app, false)?;
     std::fs::write(data.join(FLAG), "").map_err(|e| e.to_string())?;
     log::info!("removing all data at the next start");

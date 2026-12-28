@@ -42,6 +42,8 @@ struct Live {
     number: u64,
     /// Before the card: no lookup may lead to one that is gone.
     names: Option<Names>,
+    /// As last asked for (names, exceptions), also while they cannot be steered.
+    wanted: (Vec<String>, Vec<String>),
     card: Card,
 }
 
@@ -115,9 +117,8 @@ pub fn run() -> Result<(), String> {
             Request::Names { names, except } => patterns::parse_all(&names, &except).and_then(|(names, except)| {
                 let live = live.as_mut().ok_or("the card is not open")?;
                 live.names = None;
-                if !names.is_empty() {
-                    live.names = Some(Names::new(names, except)?);
-                }
+                live.wanted = (names, except);
+                live.steer()?;
                 Ok(Reply::Named)
             }),
         };
@@ -145,24 +146,33 @@ fn open(control: &UnixStream, routes: &[String], number: u64, events: &SyncSende
         let _ = mine.read(&mut [0]);
         let _ = events.send(Event::EngineEnded(number));
     });
-    Ok(Live { number, names: None, card })
+    Ok(Live { number, names: None, wanted: Default::default(), card })
+}
+
+impl Live {
+    /// Leads the wanted names to the card, from nothing.
+    fn steer(&mut self) -> Result<(), String> {
+        let (names, except) = self.wanted.clone();
+        if !names.is_empty() {
+            self.names = Some(Names::new(names, except)?);
+        }
+        Ok(())
+    }
 }
 
 fn look(live: &mut Option<Live>) {
     let Some(live) = live else { return };
-    let Some(names) = &mut live.names else { return };
-    match names.refresh() {
-        Some(Ok(())) => {}
+    let done = match live.names.as_mut().map(Names::refresh) {
         // Not steered at all is better than half: lookups work as usual.
-        Some(Err(e)) => eprintln!("names: {e}"),
-        None => {
-            let (list, except) = names.lists();
+        Some(Some(done)) => done,
+        // To be built anew, or it failed before: the network may be there now.
+        Some(None) | None => {
             live.names = None;
-            match Names::new(list, except) {
-                Ok(new) => live.names = Some(new),
-                Err(e) => eprintln!("names: {e}"),
-            }
+            live.steer()
         }
+    };
+    if let Err(e) = done {
+        eprintln!("names: {e}");
     }
 }
 

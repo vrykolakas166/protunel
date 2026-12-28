@@ -209,12 +209,12 @@ pub fn convert(rules: Vec<RouterRule>, config: &RouterConfig, known: &HashSet<Uu
     rules.sort_by_key(|r| r.position);
     // Hosts kept off the system proxy never reached the rules at all.
     let mut bypass: Vec<Network> = Vec::new();
-    if config.set_system_proxy {
-        for pattern in config.bypass_list.split(';').map(str::trim).filter(|p| !p.is_empty() && *p != "<local>") {
-            match plain_pattern(pattern) {
-                Ok(network) => bypass.push(network),
-                Err(_) => out.bypass_dropped.push(pattern.to_string()),
-            }
+    // Whatever the proxy's switch says now: the person wrote the list for when it
+    // is on, and `/protunel.pac` always followed it.
+    for pattern in config.bypass_list.split(';').map(str::trim).filter(|p| !p.is_empty() && *p != "<local>") {
+        match plain_pattern(pattern) {
+            Ok(network) => bypass.push(network),
+            Err(_) => out.bypass_dropped.push(pattern.to_string()),
         }
     }
     for network in &bypass {
@@ -490,10 +490,7 @@ pub fn adopt(data_dir: &Path, db: &Db, store: &crate::settings::RouterStore) -> 
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         back_up(data_dir, db, &format!("{}-{stamp}", env!("CARGO_PKG_VERSION")))?;
     }
-    // The bypass list only ever worked with the system proxy, on Windows. Older
-    // versions saved the proxy as on here too, or it came with an import.
-    let written_for = RouterConfig { set_system_proxy: cfg!(windows) && config.set_system_proxy, ..config.clone() };
-    take_over(data_dir, db, rules, &written_for, true)?;
+    take_over(data_dir, db, rules, &config, true)?;
     store.update(config.on_networks())?;
     for old in ["capture.json", "capture_tracking.json"] {
         let _ = std::fs::remove_file(data_dir.join(old));
@@ -543,12 +540,26 @@ pub fn dismiss_conversion(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Until the old rules are converted the router runs on them: networks saved now
+/// would do nothing, and the conversion would replace them.
+fn may_change(state: &AppState, entries: &[Entry], route: Option<Route>, networks: &[Network]) -> Result<(), String> {
+    let own: Vec<&Network> = entries.iter().filter(|e| Some(e.route) == route).map(|e| &e.network).collect();
+    let same = own.len() == networks.len() && own.iter().all(|n| networks.contains(n));
+    if same || state.router.config().networks {
+        return Ok(());
+    }
+    Err("the old router rules are not converted yet, so networks cannot be changed; restart protunel to try again".into())
+}
+
 /// Checks a list before it is saved: an error for what is not a network, and the
 /// ones that would be taken from another connection. No `route`: a new one.
 #[tauri::command]
 pub fn check_networks(state: State<'_, AppState>, route: Option<Route>, networks: Vec<String>) -> Result<Vec<Taken>, String> {
     let networks = parse_list(&networks)?;
-    Ok(taken(&state.db.list_networks().map_err(|e| e.to_string())?, route, &networks))
+    let entries = state.db.list_networks().map_err(|e| e.to_string())?;
+    // Before the rest of the connection is saved.
+    may_change(&state, &entries, route, &networks)?;
+    Ok(taken(&entries, route, &networks))
 }
 
 /// Replaces what `route` leads to. Networks another connection has move here:
@@ -562,6 +573,7 @@ pub async fn set_networks(app: AppHandle, state: State<'_, AppState>, route: Rou
         }
     }
     let before = state.db.list_networks().map_err(|e| e.to_string())?;
+    may_change(&state, &before, Some(route), &networks)?;
     let after = assign(before.clone(), route, networks);
     if after != before {
         state.db.replace_networks(&after).map_err(|e| e.to_string())?;
@@ -761,15 +773,17 @@ mod tests {
     }
 
     #[test]
-    fn the_bypass_list_counts_only_with_the_system_proxy() {
+    fn the_bypass_list_counts_with_the_system_proxy_on_or_off() {
         let (ssh, _, known) = ids();
         let rules = vec![rule(0, RuleKind::HostWildcard, "*.corp.example", Some(ssh))];
         let mut config = RouterConfig { bypass_list: "<local>; *.files.corp.example;10.*".into(), set_system_proxy: true, ..config() };
         let done = convert(rules.clone(), &config, &known, &[]);
         assert_eq!(done.entries, [entry("files.corp.example", Route::Direct), entry("corp.example", ssh)]);
         assert!(done.changes.is_empty(), "{:?}", done.changes);
+        assert_eq!(done.bypass_dropped, ["10.*"]);
         config.set_system_proxy = false;
-        assert_eq!(convert(rules, &config, &known, &[]).entries.len(), 1);
+        let off = convert(rules, &config, &known, &[]);
+        assert_eq!((off.entries, off.bypass_dropped), (done.entries, done.bypass_dropped));
     }
 
     #[tokio::test]
@@ -832,8 +846,8 @@ mod tests {
         assert_eq!(db.list_router_rules().unwrap().len(), 2, "the old rules stay for going back");
         let report: Conversion = serde_json::from_slice(&std::fs::read(dir.join(REPORT_FILE)).unwrap()).unwrap();
         assert_eq!((report.dropped.len(), report.default_dropped), (1, Some(Outcome::Block)));
-        // The list never did anything where there is no system proxy.
-        assert_eq!(report.bypass_dropped, if cfg!(windows) { vec!["10.*"] } else { vec![] });
+        assert_eq!(report.bypass_dropped, ["10.*"]);
+        assert!(after.resolve_for_ip_rules, "nothing is left to turn it on with");
         let backup = std::fs::read_dir(dir.join("backups")).unwrap().next().unwrap().unwrap().path();
         assert!(backup.join("protunel.db").exists() && backup.join("router.json").exists());
         assert!(!dir.join("capture.json").exists());

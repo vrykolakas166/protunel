@@ -4,6 +4,8 @@ use std::ffi::CString;
 use std::net::{IpAddr, Ipv6Addr, SocketAddr, SocketAddrV6};
 use std::os::unix::net::UnixStream;
 
+use crate::proto::{CARD_ADDRESS, NAME_SERVER};
+
 const FILE: &str = "/etc/resolv.conf";
 /// systemd-resolved's list of the real servers, behind its own address.
 const UPLINK: &str = "/run/systemd/resolve/resolv.conf";
@@ -16,7 +18,8 @@ pub fn resolved_runs() -> bool {
     UnixStream::connect(RESOLVED).is_ok()
 }
 
-/// The servers lookups end up at.
+/// The servers lookups end up at. Never our own: systemd-resolved lists the card's
+/// with the others, and the forwarder would ask itself.
 pub fn servers(resolved: bool) -> Vec<SocketAddr> {
     let text = std::fs::read_to_string(if resolved { UPLINK } else { FILE }).unwrap_or_default();
     parse(&text)
@@ -29,12 +32,16 @@ fn parse(text: &str) -> Vec<SocketAddr> {
         if words.next() != Some("nameserver") {
             continue;
         }
-        if let Some(server) = words.next().and_then(address).filter(|s| !found.contains(s)) {
+        if let Some(server) = words.next().and_then(address).filter(|s| !ours(s) && !found.contains(s)) {
             found.push(server);
         }
     }
     found.truncate(MAX);
     found
+}
+
+fn ours(server: &SocketAddr) -> bool {
+    [CARD_ADDRESS, NAME_SERVER].iter().any(|ip| server.ip() == *ip)
 }
 
 fn address(text: &str) -> Option<SocketAddr> {
@@ -59,5 +66,13 @@ mod tests {
         let found: Vec<String> = parse(text).iter().map(|s| s.ip().to_string()).collect();
         assert_eq!(found, ["192.168.1.1", "2001:db8::1", "fe80::1"]);
         assert!(parse("nameserver fe80::1%no-such-card\n").is_empty());
+    }
+
+    #[test]
+    fn the_card_is_no_server_and_takes_no_place() {
+        let text = "nameserver 198.18.0.1\nnameserver 192.168.1.1\nnameserver 198.18.0.2\nnameserver 1.1.1.1\nnameserver 9.9.9.9\n";
+        let found: Vec<String> = parse(text).iter().map(|s| s.ip().to_string()).collect();
+        assert_eq!(found, ["192.168.1.1", "1.1.1.1", "9.9.9.9"]);
+        assert!(parse("nameserver 198.18.0.1\n").is_empty());
     }
 }
