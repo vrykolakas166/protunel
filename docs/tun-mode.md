@@ -158,7 +158,9 @@ no longer rewrites the saved config, as `update_router_config` does today.
 **VPNs connecting by themselves.** `router::start` calls `connect_routed_vpns`.
 Left there, every launch would bring up every routed VPN. Instead:
 
-- Turning on either switch connects them, and so does launching with one on.
+- Turning on either switch connects them, and so does launching with one on. (Until
+  2026-12-28: with several VPNs it brought up ones nobody needed. The switch now only
+  opens the way.)
 - A new option, **Connect routed VPNs when protunel starts** (off by default),
   covers people who pointed a browser at the port by hand.
 - Otherwise a VPN connects when traffic first needs it, as `ensure_stack` does.

@@ -196,8 +196,8 @@ pub struct RouterConfig {
     /// Resolve hostnames locally so IP/CIDR rules can be tested against them.
     /// Off means CIDR rules only ever match literal-IP destinations.
     pub resolve_for_ip_rules: bool,
-    /// Bring up the VPNs that rules use when protunel starts, for people who
-    /// pointed a browser at the port by hand. The system proxy does so anyway.
+    /// Bring up the VPNs that rules use when protunel starts. Otherwise the
+    /// first connection that needs one does; the switch only opens the way.
     #[serde(default)]
     pub connect_vpns_on_start: bool,
     /// This config was made for a router that always runs (Full mode). False
@@ -269,12 +269,6 @@ impl RouterConfig {
             }
         }
         self
-    }
-
-    /// Full mode: whether the VPNs that rules use come up without waiting for
-    /// traffic.
-    pub fn wants_routed_vpns(&self, windows: bool) -> bool {
-        self.connect_vpns_on_start || (windows && (self.set_system_proxy || self.tun))
     }
 }
 
@@ -710,7 +704,6 @@ mod router_mode_tests {
             assert_eq!((c.set_system_proxy, c.connect_vpns_on_start), expected, "{enabled} {proxy} {windows}");
             assert!(c.always_on);
             assert_eq!(c.enabled, enabled, "kept for Simple mode");
-            assert!(c.wants_routed_vpns(windows) == enabled, "same VPNs at launch as before");
             assert!(c.clone().for_mode(false, windows) == c, "migrates once");
         }
     }
@@ -743,6 +736,7 @@ mod router_mode_tests {
                 assert_eq!((c.switched_on(), c.enabled, c.tun, c.set_system_proxy), (on, on, on && service, on && !service));
             }
         }
+        assert!(!RouterConfig::default().with_switch(true, true).connect_vpns_on_start, "it opens the way, no more");
     }
 
     #[test]
@@ -762,8 +756,6 @@ mod router_mode_tests {
     fn fresh_install_changes_nothing_on_the_machine() {
         let c = RouterConfig::default();
         assert!(c.clone().for_mode(false, true) == c);
-        assert!(!c.set_system_proxy && !c.tun && !c.wants_routed_vpns(true));
-        let c = RouterConfig { tun: true, ..c };
-        assert!(c.wants_routed_vpns(true) && !c.wants_routed_vpns(false));
+        assert!(!c.set_system_proxy && !c.tun && !c.connect_vpns_on_start);
     }
 }

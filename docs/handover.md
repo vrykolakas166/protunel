@@ -67,6 +67,8 @@ Decided 2026-12-28: no code signing, the app is for personal use.
 
 Newest first, one line each.
 
+- 2026-12-28, Windows: Full mode's switch no longer connects every VPN; one connects when a
+  program needs it, or at launch if chosen in Settings > Network (the owner's wish).
 - 2026-12-28, Windows: Simple mode lists and adds VPNs as Full mode does, under its own big card, then the routed
   tunnels. With VPNs only there is no big switch: each VPN's own does it all (the owner's wish).
 - 2026-12-28, Windows: with networks behind a VPN only, Simple mode stayed at "Connecting"

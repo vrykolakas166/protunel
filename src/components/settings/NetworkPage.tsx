@@ -64,7 +64,6 @@ export function NetworkPage({ tunnels, onError }: { tunnels: Tunnel[]; onError: 
     });
   /** The switch brings the VPNs up by itself. */
   const hasSwitch = isWindows || !!tun?.supported;
-  const on = hasSwitch && ((isWindows && config.setSystemProxy) || !!config.tun);
 
   const directGroup = (
     <Group title={t("direct.title")} tour="settings-direct">
@@ -108,7 +107,7 @@ export function NetworkPage({ tunnels, onError }: { tunnels: Tunnel[]; onError: 
             />
           }
         />
-        {vpns.length > 0 && !on && (
+        {vpns.length > 0 && (
           <Row
             title={t("vpnsOnStart.title")}
             description={t("vpnsOnStart.hint")}

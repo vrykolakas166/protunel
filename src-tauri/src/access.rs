@@ -76,10 +76,9 @@ fn routed_tunnels(db: &Db, router: &RouterState) -> Vec<Uuid> {
     ids
 }
 
-/// VPNs that enabled rules route to (Full mode). Started when the system proxy
-/// is turned on or protunel starts with it, not only on the first request: a
-/// VPN takes a few seconds to come up, and a browser that sees the first
-/// request fail may stop using the proxy for a while.
+/// VPNs that enabled rules route to (Full mode), at launch for those who asked for
+/// it. Turning the switch on does not: with several VPNs it would bring up ones
+/// nobody needs, and each comes up with the first connection to its networks.
 pub fn connect_routed_vpns(app: &AppHandle) {
     if is_simple(app) {
         return;
@@ -222,11 +221,7 @@ pub fn router_should_run(app: &AppHandle) -> bool {
 
 /// Whether Full mode brings the routed VPNs up without waiting for traffic.
 pub fn wants_routed_vpns(app: &AppHandle) -> bool {
-    if is_simple(app) {
-        return false;
-    }
-    let config = app.state::<AppState>().router.config();
-    config.wants_routed_vpns(cfg!(windows)) || (crate::tun::has_switch(app) && crate::tun::switched_on(&config))
+    !is_simple(app) && app.state::<AppState>().router.config().connect_vpns_on_start
 }
 
 /// Fits the saved router config to the current mode. Call after anything that

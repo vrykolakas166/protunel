@@ -18,6 +18,7 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ### Cải thiện
 
+- Ở chế độ Đầy đủ, bật truy cập mạng nội bộ không còn tự kết nối mọi VPN. Mỗi VPN kết nối khi có ứng dụng cần tới mạng của nó. Muốn VPN sẵn sàng trước, bật "Kết nối VPN khi mở protunel" trong Cài đặt › Mạng.
 - VPN đang lỗi hoặc đang thử lại có nút kết nối lại ngay, không phải chờ lần thử tiếp theo.
 - Chế độ Đơn giản hiển thị và thêm VPN giống chế độ Đầy đủ. Nếu mạng nội bộ chỉ đi qua VPN thì không còn công tắc chính, chỉ cần công tắc của từng VPN.
 - Quy tắc router được chuyển vào các kết nối ở lần mở đầu tiên của phiên bản này. protunel liệt kê một lần những gì không chuyển được: regex, wildcard ở giữa tên, quy tắc cho một cổng riêng, chặn kết nối, quy tắc đang tắt và tuyến mặc định đi qua một kết nối. Bản sao cấu hình cũ được giữ trong thư mục backups.

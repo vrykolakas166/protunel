@@ -71,10 +71,6 @@ pub async fn update_router_config(
         }
         return Err(e);
     }
-    let turned_on = (cfg!(windows) && config.set_system_proxy && !previous.set_system_proxy) || (config.tun && !previous.tun);
-    if !simple && turned_on {
-        crate::access::connect_routed_vpns(&app);
-    }
     Ok(state.router.config())
 }
 

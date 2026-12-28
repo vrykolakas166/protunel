@@ -29,6 +29,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 - When protunel's local port is in use, the main window says so and offers Retry, and keeps the port you chose.
 - On Hyprland, the lines protunel gives you to paste follow the config you have: hyprland.lua or hyprland.conf.
 - Settings › Backup has "Remove all data": it deletes every connection, saved password and setting on the computer and starts protunel as if newly installed.
+- In Full mode, turning on internal network access no longer connects every VPN. Each one connects when a program first needs its networks. To have them ready beforehand, turn on "Connect VPNs when protunel starts" in Settings › Network.
 - A VPN that is down or still trying has a button to reconnect at once, without waiting for the next try.
 - Simple mode lists and adds VPNs the way Full mode does. If your networks are reached only through VPNs, the main switch is gone: each VPN's own switch is all you need.
 - In Simple mode the switch also opens the internal network to programs other than the browser, where the protunel network service is installed. Internal domains need administrator permission once, asked for when you turn the switch on.

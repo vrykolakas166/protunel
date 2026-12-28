@@ -282,8 +282,8 @@ mode's saved state (Full mode mirrors its switch into it on Windows).
 switch or import: call `access::fit_router_config` after replacing the config or
 the mode. A start that fails in Full mode is a `router-status` error with the
 reason kept in `RouterSnapshot.error`, the main window offers Retry, and the saved
-config is not touched. Routed VPNs come up at launch or when the proxy is turned
-on (`wants_routed_vpns`), otherwise on demand.
+config is not touched. The switch only opens the way: a routed VPN comes up
+with the first connection that needs it, or at launch when `connect_vpns_on_start` is set.
 
 Any rule or config mutation must end in `router::apply_change` (or `start`) so the
 compiled snapshot and the live listener stay in step with the database.
