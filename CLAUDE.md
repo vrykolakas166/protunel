@@ -313,7 +313,8 @@ task); the helper (`protunel-network-service`, a LocalSystem service in
 - Anything protunel itself dials directly goes through `tun::connect_direct`,
   never plain `TcpStream::connect`: a routed address would come back to the
   router and loop. VPN servers (plugins dial them) and DNS servers (UDP) are cut
-  out of the routes (`plan.rs` `keep_out`).
+  out of the routes (`plan.rs` `keep_out`). The helper does the same
+  by itself (`plan::guard`, again every 2 s): any program of the person can ask it.
 - Names (`tun::names`, `helper/names.rs`): Windows policy rules send them to the
   engine's `mapdns`, which answers with a placeholder (198.19/16) and passes the name
   to the router. Whatever protunel or a plugin dials by name itself must be in

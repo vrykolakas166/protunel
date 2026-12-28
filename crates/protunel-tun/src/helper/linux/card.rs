@@ -7,7 +7,9 @@ use std::mem::zeroed;
 use std::net::Ipv4Addr;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
+use protunel_tun::linux::machine;
 use protunel_tun::net::Net;
+use protunel_tun::plan::guard;
 use protunel_tun::proto::{CARD, CARD_ADDRESS, MTU, NAME_SERVER, PLACEHOLDERS};
 
 use super::netlink::{Batch, Netlink};
@@ -21,6 +23,8 @@ const METRIC: u32 = 5000;
 pub struct Card {
     netlink: Netlink,
     index: u32,
+    /// As asked for; `routes` is what `guard` left of it.
+    wanted: Vec<Net>,
     routes: Vec<Net>,
 }
 
@@ -44,15 +48,27 @@ impl Card {
         })?;
         let index = setup().map_err(|e| format!("setting up {CARD}: {e}"))?;
         let netlink = Netlink::open(libc::NETLINK_ROUTE).map_err(|e| e.to_string())?;
-        let mut card = Self { netlink, index, routes: Vec::new() };
+        let mut card = Self { netlink, index, wanted: Vec::new(), routes: Vec::new() };
         for net in [Net::host(NAME_SERVER), Net::new(PLACEHOLDERS.0, PLACEHOLDERS.1)] {
             card.route(true, net)?;
         }
         Ok((card, tun))
     }
 
-    /// Makes the routes exactly these, besides the ones for names.
+    /// Makes the routes exactly these, besides the ones for names and without
+    /// what this machine needs itself.
     pub fn set_routes(&mut self, wanted: &[Net]) -> Result<(), String> {
+        self.wanted = wanted.to_vec();
+        self.check()
+    }
+
+    /// Looks again at what this machine needs: it may be on another network.
+    pub fn check(&mut self) -> Result<(), String> {
+        let safe = guard(&self.wanted, &machine::read()?)?;
+        self.apply(&safe)
+    }
+
+    fn apply(&mut self, wanted: &[Net]) -> Result<(), String> {
         for net in self.routes.clone().into_iter().filter(|n| !wanted.contains(n)) {
             self.route(false, net)?;
             self.routes.retain(|n| *n != net);

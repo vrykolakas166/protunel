@@ -228,7 +228,8 @@ The helper trusts nothing it is sent, on both systems:
 - It accepts two requests: open the card, and replace the list of routes.
 - The card name and address are constants (`protunel0`, `198.18.0.1/32`).
 - Routes must be IPv4, `/8` or narrower, and not loopback, link-local or
-  multicast. At most 256. It never touches a route on another card.
+  multicast. At most 256. This machine's own networks, name servers and gateways are
+  left out. It never touches a route on another card.
 - It takes no paths, runs no other program, and reads no config file.
 - When the connection to protunel closes, for any reason, it removes the card.
   So a crash leaves nothing behind and no recovery file is needed.
@@ -356,12 +357,13 @@ helper shows the items in a window of its own and waits for a yes. On Linux the 
 message has to show them. Without this, malware could hide its domain behind a prompt
 that looks like ours. A bare top-level domain, such as `com`, gets a warning.
 
-**The helper also has to guard the machine's own DNS**, or approval of names is worth
-little: a program could take `192.168.1.1/32`, a private range, and answer every
-lookup. protunel already leaves out attached networks and name servers (`tun::plan`),
-but the helper trusts it to. The helper must refuse, by itself, any route inside an
-attached network and any that holds a name server or gateway of the machine, and look
-again when those change.
+**The helper also guards the machine's own DNS** (built 2026-12-28, `plan::guard`), or
+approval of names would be worth little: a program could take `192.168.1.1/32`, a
+private range, and answer every lookup. Whatever it is asked for, the helper leaves out
+routes inside an attached network and cuts out name servers and gateways, as protunel's
+own plan does. It looks again every 2 s, so a server that is new on a changed network
+can be exposed that long. A local DNS program (dnsmasq, for example) hides its servers:
+those are not known, so not guarded.
 
 **Existing setups.** The first time the switch goes on after the update there is one
 prompt, if any domain is listed. Installing the service from protunel approves the
@@ -643,7 +645,7 @@ Each step is approved and released on its own.
    redirect networks, within the helper's limits.
    Since then (2026-12-26) Linux packages do not prompt either. Open: whether to
    build "Approving names and public ranges" (section 4) before 1.0. Recommended: yes,
-   at least the helper's own check on name servers.
+   the helper's own check on name servers is built already.
 2. **Release order.** Recommended: ship step 1 by itself first. It changes a
    switch everyone uses, and is easier to check without the TUN.
 3. **Code signing** before step 3 ships. Recommended: yes.

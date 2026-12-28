@@ -25,7 +25,18 @@ pub fn servers(resolved: bool) -> Vec<SocketAddr> {
     parse(&text)
 }
 
+/// Every server named anywhere, for what must not lead to the card.
+pub fn all() -> Vec<SocketAddr> {
+    [FILE, UPLINK].iter().flat_map(|f| list(&std::fs::read_to_string(f).unwrap_or_default())).collect()
+}
+
 fn parse(text: &str) -> Vec<SocketAddr> {
+    let mut found = list(text);
+    found.truncate(MAX);
+    found
+}
+
+fn list(text: &str) -> Vec<SocketAddr> {
     let mut found = Vec::new();
     for line in text.lines() {
         let mut words = line.split_whitespace();
@@ -36,7 +47,6 @@ fn parse(text: &str) -> Vec<SocketAddr> {
             found.push(server);
         }
     }
-    found.truncate(MAX);
     found
 }
 

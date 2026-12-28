@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use protunel_tun::{names, net};
 use protunel_tun::proto::{encode, Lines, Reply, Request, MTU, PROTOCOL};
@@ -19,6 +19,8 @@ use windows_sys::Win32::System::Threading::{GetCurrentThread, OpenThreadToken, W
 use crate::card::Card;
 
 const ENGINE_TIMEOUT: Duration = Duration::from_secs(10);
+/// How often to look for other networks and name servers.
+const LOOK: Duration = Duration::from_secs(2);
 const BATCH: usize = 256 * 1024;
 const PACKET_PIPE_BUFFER: u32 = 1024 * 1024;
 
@@ -122,12 +124,27 @@ impl Live {
                 result
             })
         };
+        let guarding = {
+            let (card, stop) = (card.clone(), stop.clone());
+            std::thread::spawn(move || {
+                let mut looked = Instant::now();
+                while !stop.load(Ordering::Acquire) {
+                    std::thread::sleep(Duration::from_millis(100));
+                    if looked.elapsed() >= LOOK {
+                        // Tried again at the next look.
+                        let _ = card.check();
+                        looked = Instant::now();
+                    }
+                }
+            })
+        };
         let watcher = {
             let (control, pipe, current) = (control.clone(), pipe.clone(), current.clone());
             std::thread::spawn(move || {
                 let outbound = card_to_pipe(&card, &pipe, &stop);
                 pipe.stop();
                 let inbound = inbound.join().unwrap_or_else(|_| Err("the packet thread failed".into()));
+                let _ = guarding.join();
                 current.lock().unwrap().take();
                 drop(card);
                 let message = outbound.and(inbound).err().unwrap_or_default();

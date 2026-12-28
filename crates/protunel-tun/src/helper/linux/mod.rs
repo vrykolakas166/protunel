@@ -17,7 +17,7 @@ use std::io::Read;
 use std::os::fd::{AsFd, FromRawFd};
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{sync_channel, RecvTimeoutError, SyncSender};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use protunel_tun::linux::socket;
 use protunel_tun::proto::{encode, Lines, Reply, Request, CARD, PROTOCOL};
@@ -26,7 +26,7 @@ use protunel_tun::{names as patterns, net};
 use card::Card;
 use names::Names;
 
-/// How often to look for other name servers.
+/// How often to look for other name servers and networks.
 const LOOK: Duration = Duration::from_secs(2);
 /// How long an engine that was just told to end may take.
 const ENDING: Duration = Duration::from_secs(3);
@@ -73,13 +73,16 @@ pub fn run() -> Result<(), String> {
     let mut live: Option<Live> = None;
     let mut number = 0;
     let mut greeted = false;
+    let mut looked = Instant::now();
     loop {
-        let event = match inbox.recv_timeout(LOOK) {
+        // Also while requests keep coming.
+        if looked.elapsed() >= LOOK {
+            look(&mut live);
+            looked = Instant::now();
+        }
+        let event = match inbox.recv_timeout(LOOK.saturating_sub(looked.elapsed())) {
             Ok(event) => event,
-            Err(RecvTimeoutError::Timeout) => {
-                look(&mut live);
-                continue;
-            }
+            Err(RecvTimeoutError::Timeout) => continue,
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
         };
         let request = match event {
@@ -128,11 +131,11 @@ pub fn run() -> Result<(), String> {
 
 fn open(control: &UnixStream, routes: &[String], number: u64, events: &SyncSender<Event>) -> Result<Live, String> {
     let nets = net::parse_all(routes)?;
-    let deadline = std::time::Instant::now() + ENDING;
+    let deadline = Instant::now() + ENDING;
     let (mut card, tun) = loop {
         match Card::open() {
             // The last engine is on its way out.
-            Err(_) if number > 1 && std::time::Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
+            Err(_) if number > 1 && Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
             result => break result?,
         }
     };
@@ -162,6 +165,9 @@ impl Live {
 
 fn look(live: &mut Option<Live>) {
     let Some(live) = live else { return };
+    if let Err(e) = live.card.check() {
+        eprintln!("routes: {e}");
+    }
     let done = match live.names.as_mut().map(Names::refresh) {
         // Not steered at all is better than half: lookups work as usual.
         Some(Some(done)) => done,

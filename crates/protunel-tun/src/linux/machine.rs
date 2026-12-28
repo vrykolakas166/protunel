@@ -9,19 +9,14 @@ use std::ptr::null_mut;
 use super::resolv;
 use crate::net::Net;
 use crate::plan::Attached;
+pub use crate::plan::Machine;
 use crate::proto::CARD;
 
-#[derive(Debug, Clone, Default)]
-pub struct Machine {
-    pub attached: Vec<Attached>,
-    pub dns: Vec<Ipv4Addr>,
-}
-
 pub fn read() -> Result<Machine, String> {
-    let mut machine = Machine { attached: attached().map_err(|e| format!("reading networks: {e}"))?, dns: Vec::new() };
+    let mut machine = Machine { attached: attached().map_err(|e| format!("reading networks: {e}"))?, ..Machine::default() };
     machine.attached.sort_by_key(|a| (a.net, a.card.clone()));
     machine.attached.dedup();
-    machine.dns = resolv::servers(resolv::resolved_runs())
+    machine.dns = resolv::all()
         .iter()
         .filter_map(|s| match s {
             SocketAddr::V4(s) => Some(*s.ip()),
@@ -29,7 +24,29 @@ pub fn read() -> Result<Machine, String> {
         })
         .collect();
     machine.dns.sort();
+    machine.dns.dedup();
+    machine.gateways = gateways(&std::fs::read_to_string("/proc/net/route").map_err(|e| format!("reading routes: {e}"))?);
     Ok(machine)
+}
+
+/// Addresses are printed as numbers of this machine's byte order.
+fn address(hex: &str) -> Option<Ipv4Addr> {
+    u32::from_str_radix(hex, 16).ok().map(|n| Ipv4Addr::from(n.to_ne_bytes()))
+}
+
+/// The routers in use. `table` is /proc/net/route.
+fn gateways(table: &str) -> Vec<Ipv4Addr> {
+    let mut found: Vec<Ipv4Addr> = table
+        .lines()
+        .skip(1)
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split_whitespace().collect();
+            address(f.get(2)?).filter(|ip| f[0] != CARD && !ip.is_unspecified())
+        })
+        .collect();
+    found.sort();
+    found.dedup();
+    found
 }
 
 fn attached() -> io::Result<Vec<Attached>> {
@@ -64,8 +81,6 @@ unsafe fn ipv4(address: *const libc::sockaddr) -> Option<Ipv4Addr> {
 /// then the lowest metric. `table` is /proc/net/route.
 fn card_around(table: &str, ip: Ipv4Addr) -> Option<String> {
     const REJECT: u32 = 0x200;
-    // Addresses are printed as numbers of this machine's byte order.
-    let address = |hex: &str| u32::from_str_radix(hex, 16).ok().map(|n| Ipv4Addr::from(n.to_ne_bytes()));
     table
         .lines()
         .skip(1)
@@ -137,5 +152,6 @@ mod tests {
         assert_eq!(around("10.1.2.3").as_deref(), Some("tun7"));
         assert_eq!(around("10.2.0.1").as_deref(), Some("eth0"));
         assert_eq!(card_around("Iface\n", Ipv4Addr::LOCALHOST), None);
+        assert_eq!(gateways(table), ["192.168.0.1".parse::<Ipv4Addr>().unwrap()]);
     }
 }

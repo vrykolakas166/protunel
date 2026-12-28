@@ -153,7 +153,7 @@ async fn step(
     }
 
     let machine = tauri::async_runtime::spawn_blocking(machine::read).await.map_err(other)?.map_err(other)?;
-    let mut keep_out = machine.dns;
+    let mut keep_out = machine.keep_out();
     keep_out.extend(servers.addresses(app).await);
     let plan = plan(app, &machine.attached, &keep_out);
     let names = current_names(app);
