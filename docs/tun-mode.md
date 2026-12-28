@@ -285,7 +285,8 @@ on Windows, `src-tauri/src/tun/helper_linux.rs` on protunel's side.
 - Installed from a package, the switch needs no password: the polkit action allows
   the active local user (decided 2026-12-26; asking at every turn of the switch was
   too much). The price is that any program of that user can start the helper, as with
-  the Windows service. It still takes only checked networks and names. Somebody
+  the Windows service. It still takes only checked networks and names; "Approving names
+  and public ranges" below proposes to narrow this. Somebody
   logged in over SSH is asked, and an administrator can ask everyone (README).
 - Any other copy is asked for the password, only right after the person turns the
   switch on or presses the button (`Tun::may_ask`), never at launch or by a retry.
@@ -309,6 +310,73 @@ gets a hint about the agent.
 The operating system asks for it: UAC on Windows, polkit on Linux. protunel never
 sees it, never stores it, and it is unrelated to protunel's own vault of SSH and
 VPN passwords.
+
+### Approving names and public ranges
+
+**Proposed 2026-12-28, not built.** Today any program of the logged-in user can ask
+the helper to lead any domain, or any range up to `/8`, to itself, for everyone on the
+machine. TLS still protects most of what follows, but nobody is asked. Other clients
+either accept this (Mullvad's `security.md` puts it outside its threat model) or
+separate two things: turning on is free, and changing *what* is redirected needs an
+administrator (NetworkManager, WireGuard and OpenVPN on Windows). This does the second.
+
+| What protunel asks for | Needs approval |
+|---|---|
+| On, off, fewer networks, exceptions | No |
+| Ranges inside `10/8`, `172.16/12`, `192.168/16`, `100.64/10` | No |
+| Domains under `.internal` and `.home.arpa`, which are never public | No |
+| Any other domain | Once |
+| Any other range | Once |
+
+An approved domain or range covers everything under or inside it.
+
+**The helper decides, not protunel.** It applies what is allowed and answers with the
+rest, so one new domain never closes the card. `Routed` and `Named` gain a list,
+`pending`, and `PROTOCOL` goes up. The switch stays on and the page says "2 domains
+wait for approval", with an **Approve** button. As now, nothing prompts at launch or by a
+retry. Turning the switch on, or saving a network while it is on, asks for everything
+that is pending in one prompt.
+
+**The list** belongs to one account and only administrators can write it:
+
+- Linux: `/var/lib/protunel/approved/<uid>`. The helper takes the uid from
+  `PKEXEC_UID`, never from protunel.
+- Windows: `approved\<SID>` beside the service in `Program Files\protunel\network`. Not
+  `ProgramData`, where ordinary users may create folders. The service already learns
+  the caller's SID from the pipe.
+
+**Approving** runs the installed helper with rights, as `approve <account> <items>`:
+through UAC on Windows (the copy in `Program Files`, never the one in the user's
+folder), and on Linux through a second polkit action, `com.admin.protunel.network.approve`,
+with `auth_admin`. It checks each item as strictly as the helper does. The items come as
+arguments, not in a file that could be changed after the prompt.
+
+**The person must see what they approve.** UAC names only the program, so the elevated
+helper shows the items in a window of its own and waits for a yes. On Linux the polkit
+message has to show them. Without this, malware could hide its domain behind a prompt
+that looks like ours. A bare top-level domain, such as `com`, gets a warning.
+
+**The helper also has to guard the machine's own DNS**, or approval of names is worth
+little: a program could take `192.168.1.1/32`, a private range, and answer every
+lookup. protunel already leaves out attached networks and name servers (`tun::plan`),
+but the helper trusts it to. The helper must refuse, by itself, any route inside an
+attached network and any that holds a name server or gateway of the machine, and look
+again when those change.
+
+**Existing setups.** The first time the switch goes on after the update there is one
+prompt, if any domain is listed. Installing the service from protunel approves the
+listed items in the same UAC prompt. An administrator can put the file in place
+beforehand. Uninstalling removes the lists.
+
+**What remains.** A program of the same user can still redirect private ranges, can use
+what was approved, and holds the card on Linux, so it can also send made-up packets to
+this machine. Closing that would mean a helper that only talks to a verified protunel,
+which on Linux an ordinary user's programs can always imitate.
+
+**To check before building:** that polkit's message can show the arguments, and that
+`org.freedesktop.policykit.exec.argv1` separates the two actions for one program, on
+Ubuntu 24.04, Fedora and Arch; how long a command line UAC takes with many domains; how
+VPNs that report public ranges behave, since theirs can change at each connection.
 
 ### Engine
 
@@ -573,6 +641,9 @@ Each step is approved and released on its own.
    (`auth_admin_keep`), so one per launch if it was left on. The cost on Windows:
    once the service is installed, any program running as that user could ask it to
    redirect networks, within the helper's limits.
+   Since then (2026-12-26) Linux packages do not prompt either. Open: whether to
+   build "Approving names and public ranges" (section 4) before 1.0. Recommended: yes,
+   at least the helper's own check on name servers.
 2. **Release order.** Recommended: ship step 1 by itself first. It changes a
    switch everyone uses, and is easier to check without the TUN.
 3. **Code signing** before step 3 ships. Recommended: yes.
