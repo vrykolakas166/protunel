@@ -20,7 +20,12 @@ Updated 2026-12-28 by the Windows session.
 - Next: what is left needs real machines and accounts, or the owner's decision (below).
 - Domains and public ranges now need an administrator's approval once (`tun-mode.md`,
   section 4). Tried on both systems, on Windows with the complete installer.
-- Nobody is in the middle of anything.
+- Simple and Full mode changed after that installer was tried: what the switches do, the
+  VPN rows, "Reconnect now" (`f054bb2` to `da1a773`). The owner is trying them on Windows in
+  dev mode; on Linux nobody has looked at them. Rust and frontend tests pass.
+- What a switch does now. Simple mode: a VPN's own switch connects it and opens its
+  networks; the big switch is for tunnels and is not shown with VPNs only. Full mode: the
+  switch only opens the way, and a VPN connects with the first connection that needs it.
 
 ## To do
 
@@ -31,6 +36,8 @@ Updated 2026-12-28 by the Windows session.
       (`tun-mode.md`, `simple-mode.md`, 2026-12-28).
 - [ ] A real VPN with names only its DNS knows; Tailscale logged in.
 - [ ] Once on a real desktop: Wi-Fi, a tray, a browser.
+- [ ] Both windows after the changes of 2026-12-28 (see "Now"), the tray's items included:
+      with VPNs only, Simple mode has no "Internal network" item.
 
 ### Windows
 
@@ -48,8 +55,12 @@ Updated 2026-12-28 by the Windows session.
       clang, llvm-ar and make are in conda's `pkgs` folder; put them on `PATH`, set
       `LLVM_BIN`, and turn `createUpdaterArtifacts` off, which needs the signing key.
 - [ ] An account without administrator rights; sleep and wake.
-- [ ] Simple mode with a real VPN. Also new there: turning a switch on asks to approve
-      domains. Not tried in the app yet.
+- [ ] Simple mode with real VPNs: two connected in dev mode (2026-12-28). Left: turning one
+      on leaves the other off, pages open, and a switch asks to approve domains.
+- [ ] Full mode with real VPNs: turning the switch on connects none; opening an address
+      behind one connects that one only.
+- [ ] "Reconnect now" on a VPN, by the button and by the row's menu. Not pressed yet with a
+      real VPN.
 - [ ] Full mode on a computer with a proxy or PAC address of its own
       (`simple-mode.md`, "Open question for Full mode").
 
@@ -61,16 +72,26 @@ Updated 2026-12-28 by the Windows session.
 
 Nothing open.
 
-Decided 2026-12-28: no code signing, the app is for personal use.
+Decided 2026-12-28:
+
+- No code signing, the app is for personal use.
+- VPNs do not notice a change of network as fast as tunnels do, and stay so for 1.0. The
+  plugin holds the connection, so protunel could only restart it: a new sign-in (a one-time
+  code each time), every connection through it cut, and only a guess at the address it left
+  from. "Reconnect now" is there instead. Later perhaps: tell the plugin to reconnect and
+  keep its session, which changes the protocol and both plugins.
 
 ## Log
 
 Newest first, one line each.
 
+- 2026-12-28, Windows: a VPN that is down or waiting for its next try has "Reconnect now", in
+  both modes (`741d025`). Fast reconnecting after a change of network decided against.
 - 2026-12-28, Windows: Full mode's switch no longer connects every VPN; one connects when a
   program needs it, or at launch if chosen in Settings > Network (the owner's wish).
-- 2026-12-28, Windows: Simple mode lists and adds VPNs as Full mode does, under its own big card, then the routed
-  tunnels. With VPNs only there is no big switch: each VPN's own does it all (the owner's wish).
+- 2026-12-28, Windows: Simple mode lists and adds VPNs as Full mode does, under its own big
+  card, then the routed tunnels. With VPNs only there is no big switch: each VPN's own does
+  it all (the owner's wish).
 - 2026-12-28, Windows: with networks behind a VPN only, Simple mode stayed at "Connecting"
   for the terminal's tunnels; found by the owner, fixed. WinSCP import hidden there.
 - 2026-12-28, Windows: Simple mode asks for approval by itself when a switch is turned on;
