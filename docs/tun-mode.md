@@ -107,6 +107,20 @@ service, a stand-in for the engine, so no traffic through a tunnel). Wi-Fi was
 The rest of the `/16` led to the card, other addresses and lookups did not, and nothing
 was left afterwards.
 
+**On Linux, the whole app with the same kind of network** (2026-12-28). The `.deb`'s
+files in an Arch virtual machine (kernel 7.3.10, a logged-in user without a password
+prompt, Xvfb), a made-up local network `192.168.1.0/24`, and an SSH server whose tunnel
+leads to `192.168.0.0/16` and a domain only that server knows. Once with a plain
+`/etc/resolv.conf` and once with systemd-resolved; both gave the same:
+
+- The neighbour and the router stay on the local card, and the neighbour answers. The
+  rest of the `/16` goes to `protunel0`.
+- `curl` without a proxy opens the internal page by address and by name.
+- On another network (`192.168.5.0/24`) with the switch on, its machines are reached at
+  once and the old network's address goes to the card. The internal page took 66 s to
+  come back: the SSH session is only given up after its keepalives fail.
+- Closed, or killed with `kill -9`: no card, helper or engine left, and names work.
+
 **So the patched engine is the choice; no Rust rewrite.** The helper stays small:
 card, routes and copying packets.
 

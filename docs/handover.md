@@ -14,28 +14,21 @@ Where the work on 1.0 stands, for whichever session goes on next. Branch:
 
 ## Now
 
-Updated 2026-12-28 by the Windows session.
+Updated 2026-12-28 by the Linux session.
 
-- Both sides are merged and pushed: Simple mode's new window (Windows), the review
-  fixes and the helper's own guard (Linux), and the fixes in `2b3856e`.
-- Next: the Linux session, with the full trial below.
+- The full trial on Linux passed, in a virtual machine (`tun-mode.md`, `simple-mode.md`).
+- Next: what is left needs real machines and accounts, or the owner's decision (below).
 - Nobody is in the middle of anything.
 
 ## To do
 
 ### Linux
 
-- [ ] The ignored tests, in `crates/protunel-tun`:
-      `cargo test --features helper --test linux -- --ignored`. Not run since `2b3856e`.
-- [ ] Full trial with a tunnel whose network is wider than the local one and holds it,
-      such as `192.168.0.0/16` around `192.168.1.0/24`:
-  - `ip route get` for a machine on the local network names the Wi-Fi or Ethernet card,
-    and it still answers a ping; an address elsewhere in the `/16` names `protunel0`.
-  - A program without proxy settings reaches a service behind the tunnel.
-  - The same after changing to another Wi-Fi with the switch on.
-  - With the switch off, `protunel0` is gone.
+- [x] The ignored tests, with and without systemd-resolved.
+- [x] Full trial with a tunnel whose network holds the local one, Full and Simple mode
+      (`tun-mode.md`, `simple-mode.md`, 2026-12-28).
 - [ ] A real VPN with names only its DNS knows; Tailscale logged in.
-- [ ] Simple mode, never tried on Linux.
+- [ ] Once on a real desktop: Wi-Fi, a tray, a browser.
 
 ### Windows
 
@@ -58,11 +51,15 @@ Updated 2026-12-28 by the Windows session.
   added. What is built is `plan::guard`, which only keeps local networks, name servers
   and gateways out.
 - Code signing for the Windows installers before 1.0?
+- After a change of network, tunnels take about a minute to come back (keepalive 15 s,
+  four times). Reconnect at once when the local address is gone? Not new in 1.0.
 
 ## Log
 
 Newest first, one line each.
 
+- 2026-12-28, Linux: tried the whole app in a virtual machine, all passed; the helper's
+  test now has a network around the local one.
 - 2026-12-28, Windows: reviewed and merged the Linux commits, fixed four findings
   (`2b3856e`), tried the real card.
 - 2026-12-28, Linux: review fixes (`77edfaa`), the approval proposal (`4ee2bb9`),

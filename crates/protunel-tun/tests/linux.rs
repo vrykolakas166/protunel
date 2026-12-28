@@ -216,7 +216,10 @@ fn the_machines_own_servers_stay_out() {
         return;
     }
     run("ip", &["link", "set", "lo", "up"]);
-    run("ip", &["address", "add", "192.168.7.5/24", "dev", "lo"]);
+    // Not on `lo`: its networks win over any route.
+    run("ip", &["tuntap", "add", "mode", "tap", "name", "lan0"]);
+    run("ip", &["address", "add", "192.168.7.5/24", "dev", "lan0"]);
+    run("ip", &["link", "set", "lan0", "up"]);
     let file = resolv_conf("nameserver 10.0.0.53\n");
     let mut helper = Helper::start();
     // As a program that is not protunel would ask.
@@ -225,7 +228,7 @@ fn the_machines_own_servers_stay_out() {
     assert!(taken("10.0.0.54") && taken("172.16.9.9"));
 
     // Another network, while requests keep coming.
-    fs::write(&file, "nameserver 172.16.9.9\n").unwrap();
+    fs::write(&file, "nameserver 172.16.9.9\nnameserver 192.168.7.1\n").unwrap();
     let start = Instant::now();
     while taken("172.16.9.9") {
         assert!(start.elapsed() < Duration::from_secs(5), "the new name server was not noticed");
@@ -233,6 +236,13 @@ fn the_machines_own_servers_stay_out() {
         std::thread::sleep(Duration::from_millis(100));
     }
     assert!(taken("10.0.0.53"), "it is an ordinary address now");
+
+    // A network around the local one, whose name server is cut out of it.
+    assert_eq!(helper.ask(&Request::Routes { routes: texts(&["192.168.0.0/16"]) }), Reply::Routed);
+    assert!(taken("192.168.6.1") && taken("192.168.200.1"));
+    for near in ["192.168.7.1", "192.168.7.2", "192.168.7.200"] {
+        assert!(!taken(near), "{near} is on the local network");
+    }
     fs::remove_file(file).unwrap();
 }
 
