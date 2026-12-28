@@ -19,7 +19,9 @@ const stepDefinitions: (TourStep & { panel?: TourPanel; platform?: "windows" | "
   { id: "forwards", chapter: "tunnels", target: "tunnel-forwards", center: true },
   { id: "bulk", chapter: "tunnels", target: "bulk", keys: ["Ctrl+F"] },
   { id: "footer", chapter: "tunnels", target: "main-footer" },
-  // Networks first (in the form above), then the switch, then checking.
+  // Networks first (in the form above), then what connects, then the switch that
+  // opens the way, then checking. No VPN yet: "add" names where to add one.
+  { id: "vpns", chapter: "networks", target: "vpns" },
   { id: "access", chapter: "networks", target: "access", platform: "windows" },
   { id: "access-linux", chapter: "networks", target: "access", platform: "linux" },
   { id: "network-pac", chapter: "networks", target: "router-pac", panel: "settings:network", platform: "linux" },

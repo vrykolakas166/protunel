@@ -27,7 +27,7 @@
     },
     "add": {
       "title": "Add an SSH tunnel",
-      "body": "Choose New › New SSH tunnel and enter the SSH host, port and username. On the first connection protunel shows the server’s key fingerprint: compare it with one you trust before accepting."
+      "body": "Choose New › New SSH tunnel and enter the SSH host, port and username. On the first connection protunel shows the server’s key fingerprint: compare it with one you trust before accepting. A VPN is added from the same menu."
     },
     "add-auth": {
       "title": "Choose how to sign in",
@@ -59,7 +59,7 @@
     },
     "settings": {
       "title": "Find settings by subject",
-      "body": "Settings has General (mode, startup, language), Network (always direct, the address for programs, recent connections), Tunnels (keepalive and reconnect), Terminal (suggestions and notifications), Backup and About. The button next to it picks a theme."
+      "body": "Settings has General (mode, startup, language), Network (always direct, the address for programs, VPNs at startup, recent connections), Tunnels (keepalive and reconnect), Terminal (suggestions and notifications), Backup and About. The button next to it picks a theme."
     },
     "settings-config": {
       "title": "Export and import a configuration",
@@ -137,13 +137,17 @@
       "title": "Say where the tunnel leads",
       "body": "List the address ranges and domains behind this server, one per line. A domain includes everything under it. Leave it empty for a host you only use for terminal and files."
     },
+    "vpns": {
+      "title": "Connect a VPN",
+      "body": "A VPN’s switch only connects it. List the networks it leads to in its settings (right-click). While it is down or trying again, the round arrow reconnects it at once."
+    },
     "access": {
       "title": "Open your internal networks",
-      "body": "One switch opens the networks of all your connections to programs on this computer. A connection that is needed comes up by itself."
+      "body": "This switch opens the networks of all your connections to programs on this computer. It connects nothing by itself: a VPN or tunnel connects when a program first needs its networks. To have VPNs ready beforehand, see Settings › Network."
     },
     "access-linux": {
       "title": "Open your internal networks",
-      "body": "One switch opens the networks of all your connections to every program. Your system may ask for an administrator password. A connection that is needed comes up by itself. The AppImage has no switch: point programs at the address shown here."
+      "body": "This switch opens the networks of all your connections to every program. Your system may ask for an administrator password. A VPN or tunnel connects when a program first needs its networks. The AppImage has no switch: point programs at the address shown here instead."
     },
     "network-direct": {
       "title": "Keep some networks direct",

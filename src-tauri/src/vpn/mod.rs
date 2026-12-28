@@ -338,6 +338,18 @@ fn require_vpn_ip(host: &str, vpn_name: &str, answer: Option<IpAddr>) -> Result<
     answer.ok_or_else(|| format!("cannot resolve {host} through VPN {vpn_name}"))
 }
 
+/// Why this VPN waits for the person: it ended with an error that trying again would
+/// not mend, such as a refused password. Programs keep asking for its networks, and a
+/// sign-in for each of them could lock the account.
+pub fn waits_for_person(vpns: &VpnState, id: Uuid) -> Option<String> {
+    if vpns.is_running(id) {
+        return None;
+    }
+    let statuses = vpns.statuses.lock().unwrap();
+    let last = statuses.get(&id).filter(|s| s.status == TunnelStatus::Error)?;
+    Some(last.message.clone().unwrap_or_else(|| "the VPN stopped with an error".into()))
+}
+
 pub async fn ensure_stack(app: &AppHandle, vpns: &VpnState, id: Uuid) -> Result<NetStack, String> {
     if crate::access::is_simple(app)
         && !app.state::<crate::AppState>().db.get_vpn(id).map_err(|e| e.to_string())?

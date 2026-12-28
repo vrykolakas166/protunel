@@ -62,7 +62,6 @@ export function NetworkPage({ tunnels, onError }: { tunnels: Tunnel[]; onError: 
       setSaved(true);
       setTimeout(() => setSaved(false), 1500);
     });
-  /** The switch brings the VPNs up by itself. */
   const hasSwitch = isWindows || !!tun?.supported;
 
   const directGroup = (

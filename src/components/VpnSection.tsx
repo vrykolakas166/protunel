@@ -75,9 +75,9 @@ export function VpnSection({ vpns, statuses, networks, onError, onDisconnect, si
               data-tunnel-row
               onContextMenu={(e) =>
                 openMenu(e, [
-                  { label: on ? t("disconnect") : t("connect"), action: () => on ? onDisconnect(vpn) : connect(vpn) },
+                  ...(on || vpn.ready ? [{ label: on ? t("disconnect") : t("connect"), action: () => on ? onDisconnect(vpn) : connect(vpn) }] : []),
                   ...(on && vpn.ready ? [{ label: t("reconnect"), action: () => reconnect(vpn) }] : []),
-                  "separator",
+                  ...(on || vpn.ready ? (["separator"] as const) : []),
                   { label: t("menuSettings"), action: () => setEditing(vpn) },
                   { label: t("menuImportProfile"), action: () => void run(importVpnProfile(vpn.id)) },
                   { label: t("rename"), action: () => setRenaming(vpn) },

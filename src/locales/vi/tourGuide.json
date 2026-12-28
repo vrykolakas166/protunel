@@ -27,7 +27,7 @@
     },
     "add": {
       "title": "Thêm tunnel SSH",
-      "body": "Chọn Mới › Tunnel SSH mới rồi nhập máy chủ SSH, cổng và tên người dùng. Lần kết nối đầu, protunel hiện vân tay khóa máy chủ: so với vân tay bạn tin cậy rồi mới chấp nhận."
+      "body": "Chọn Mới › Tunnel SSH mới rồi nhập máy chủ SSH, cổng và tên người dùng. Lần kết nối đầu, protunel hiện vân tay khóa máy chủ: so với vân tay bạn tin cậy rồi mới chấp nhận. VPN cũng được thêm từ menu này."
     },
     "add-auth": {
       "title": "Chọn cách đăng nhập",
@@ -59,7 +59,7 @@
     },
     "settings": {
       "title": "Tìm cài đặt theo chủ đề",
-      "body": "Cài đặt gồm Chung (chế độ, khởi động, ngôn ngữ), Mạng (luôn đi thẳng, địa chỉ cho ứng dụng, kết nối gần đây), Tunnel (keepalive và kết nối lại), Terminal (gợi ý và thông báo), Sao lưu và Giới thiệu. Nút bên cạnh dùng để chọn chủ đề."
+      "body": "Cài đặt gồm Chung (chế độ, khởi động, ngôn ngữ), Mạng (luôn đi thẳng, địa chỉ cho ứng dụng, VPN khi khởi động, kết nối gần đây), Tunnel (keepalive và kết nối lại), Terminal (gợi ý và thông báo), Sao lưu và Giới thiệu. Nút bên cạnh dùng để chọn chủ đề."
     },
     "settings-config": {
       "title": "Xuất và nhập cấu hình",
@@ -137,13 +137,17 @@
       "title": "Khai báo tunnel dẫn tới đâu",
       "body": "Nhập các dải địa chỉ và tên miền phía sau máy chủ này, mỗi dòng một mục. Tên miền gồm cả tên miền con. Để trống nếu máy chủ chỉ dùng cho terminal và tệp."
     },
+    "vpns": {
+      "title": "Kết nối VPN",
+      "body": "Công tắc của VPN chỉ kết nối VPN đó. Khai báo các mạng nó dẫn tới trong cài đặt của VPN (nhấp chuột phải). Khi VPN mất kết nối hoặc đang thử lại, bấm mũi tên tròn để kết nối lại ngay."
+    },
     "access": {
       "title": "Mở các mạng nội bộ",
-      "body": "Một công tắc mở mạng của tất cả kết nối cho các ứng dụng trên máy này. Kết nối nào cần dùng sẽ tự bật."
+      "body": "Công tắc này mở mạng của mọi kết nối cho các ứng dụng trên máy. Nó không tự kết nối gì: VPN hoặc tunnel chỉ kết nối khi có ứng dụng cần tới mạng của nó. Muốn VPN sẵn sàng trước, xem Cài đặt › Mạng."
     },
     "access-linux": {
       "title": "Mở mạng nội bộ",
-      "body": "Một công tắc mở mạng của mọi kết nối cho tất cả ứng dụng. Hệ thống có thể hỏi mật khẩu quản trị. Kết nối nào cần sẽ tự bật. Bản AppImage không có công tắc: hãy trỏ ứng dụng tới địa chỉ hiện ở đây."
+      "body": "Công tắc này mở mạng của mọi kết nối cho tất cả ứng dụng. Hệ thống có thể hỏi mật khẩu quản trị. VPN hoặc tunnel chỉ kết nối khi có ứng dụng cần tới mạng của nó. Bản AppImage không có công tắc: hãy trỏ ứng dụng tới địa chỉ hiện ở đây."
     },
     "network-direct": {
       "title": "Giữ một số mạng đi thẳng",

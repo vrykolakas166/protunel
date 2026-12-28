@@ -38,6 +38,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ### Fixes
 
+- A VPN whose sign-in was refused no longer signs in again for every connection to its networks, which could lock the account. It waits until you reconnect it.
 - Uninstalling the .exe version with "Delete the application data" ticked left saved passwords in Windows' credential store. They are removed now. With the .msi, use "Remove all data" before uninstalling.
 - Uninstalling after protunel had been killed could leave the Windows proxy pointing at it, which cut browsers off.
 - protunel's local port could stay closed with "Address already in use" after switching between Simple and Full mode or importing a configuration.

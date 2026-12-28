@@ -51,6 +51,13 @@ fn vpn_switched(config: &mut RouterConfig, any_manual_vpn: bool) {
     }
 }
 
+/// What is left of the Internal network switch where it is not shown (`has_switch`):
+/// left on, it would keep the proxy up with nothing in sight to turn it off.
+fn switch_hidden(config: &mut RouterConfig, any_manual_vpn: bool) {
+    config.tunnels_allowed = false;
+    vpn_switched(config, any_manual_vpn);
+}
+
 fn any_manual_vpn(db: &Db) -> bool {
     db.list_vpns().unwrap_or_default().iter().any(|v| v.manual_on)
 }
@@ -125,6 +132,8 @@ pub fn has_switch(state: &AppState) -> bool {
 
 pub async fn set(app: &AppHandle, on: bool) -> Result<(), String> {
     let state = app.state::<AppState>();
+    // The administrator's file asks for it whatever the file holds.
+    let on = on && has_switch(&state);
     let mut config = state.router.config();
     let previous = config.clone();
     network_switched(&mut config, on, any_manual_vpn(&state.db));
@@ -169,11 +178,8 @@ pub async fn set_vpn(app: &AppHandle, id: Uuid, on: bool) -> Result<(), String> 
     state.db.set_vpn_manual_on(id, on).map_err(|e| e.to_string())?;
     let mut config = state.router.config();
     let previous = config.clone();
-    if !has_switch(&state) {
-        // Left on from when there were tunnels, it would keep the proxy up unseen.
-        config.tunnels_allowed = false;
-    }
-    vpn_switched(&mut config, any_manual_vpn(&state.db));
+    let manual = any_manual_vpn(&state.db);
+    if has_switch(&state) { vpn_switched(&mut config, manual) } else { switch_hidden(&mut config, manual) }
     if let Err(e) = state.router.store.update(config.clone()) {
         let _ = state.db.set_vpn_manual_on(id, vpn.manual_on);
         return Err(e);
@@ -245,6 +251,11 @@ pub fn fit_router_config(app: &AppHandle) {
         // A copy without the helper, after one that had it.
         state.router.store.modify_or_log(|c| c.tun = false);
     }
+    // Full mode's switch was on, or the networks that led to tunnels went.
+    if is_simple(app) && state.router.config().tunnels_allowed && !has_switch(&state) {
+        let manual = any_manual_vpn(&state.db);
+        state.router.store.modify_or_log(|c| switch_hidden(c, manual));
+    }
 }
 
 /// After the UI mode changed: Full mode always runs the router, Simple mode
@@ -298,6 +309,15 @@ mod tests {
 
     fn state(c: &RouterConfig) -> (bool, bool, bool) {
         (c.enabled, c.tunnels_allowed, c.set_system_proxy)
+    }
+
+    #[test]
+    fn a_hidden_switch_is_off() {
+        for (vpn, expected) in [(false, (false, false, true)), (true, (true, false, true))] {
+            let mut c = config((true, true, true));
+            switch_hidden(&mut c, vpn);
+            assert_eq!(state(&c), expected);
+        }
     }
 
     #[test]

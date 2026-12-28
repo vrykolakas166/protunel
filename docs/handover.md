@@ -21,8 +21,9 @@ Updated 2026-12-28 by the Windows session.
 - Domains and public ranges now need an administrator's approval once (`tun-mode.md`,
   section 4). Tried on both systems, on Windows with the complete installer.
 - Simple and Full mode changed after that installer was tried: what the switches do, the
-  VPN rows, "Reconnect now" (`f054bb2` to `da1a773`). The owner is trying them on Windows in
-  dev mode; on Linux nobody has looked at them. Rust and frontend tests pass.
+  VPN rows, "Reconnect now" (`f054bb2` to `da1a773`). The owner tried them on Windows in dev
+  mode, all as expected; on Linux nobody has looked at them. Two fixes came after that
+  trial, from a review (see the log): tests pass, not tried with a real VPN.
 - What a switch does now. Simple mode: a VPN's own switch connects it and opens its
   networks; the big switch is for tunnels and is not shown with VPNs only. Full mode: the
   switch only opens the way, and a VPN connects with the first connection that needs it.
@@ -55,12 +56,10 @@ Updated 2026-12-28 by the Windows session.
       clang, llvm-ar and make are in conda's `pkgs` folder; put them on `PATH`, set
       `LLVM_BIN`, and turn `createUpdaterArtifacts` off, which needs the signing key.
 - [ ] An account without administrator rights; sleep and wake.
-- [ ] Simple mode with real VPNs: two connected in dev mode (2026-12-28). Left: turning one
-      on leaves the other off, pages open, and a switch asks to approve domains.
-- [ ] Full mode with real VPNs: turning the switch on connects none; opening an address
-      behind one connects that one only.
-- [ ] "Reconnect now" on a VPN, by the button and by the row's menu. Not pressed yet with a
-      real VPN.
+- [x] Simple and Full mode with real VPNs, and "Reconnect now" (the owner, dev mode,
+      2026-12-28).
+- [ ] A VPN with a wrong password, Full mode, switch on: it tries once, stays at its error
+      while programs keep asking for its networks, and "Reconnect now" tries again.
 - [ ] Full mode on a computer with a proxy or PAC address of its own
       (`simple-mode.md`, "Open question for Full mode").
 
@@ -85,6 +84,10 @@ Decided 2026-12-28:
 
 Newest first, one line each.
 
+- 2026-12-28, Windows: reviewed the switches. A VPN that ended with an error (a refused
+  password) signed in again for every connection to its networks; it now waits for the
+  person. Simple mode's big switch no longer stays on where it is not shown. The tour has a
+  VPN step and says what the switch does now.
 - 2026-12-28, Windows: a VPN that is down or waiting for its next try has "Reconnect now", in
   both modes (`741d025`). Fast reconnecting after a change of network decided against.
 - 2026-12-28, Windows: Full mode's switch no longer connects every VPN; one connects when a
