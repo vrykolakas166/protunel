@@ -12,7 +12,7 @@
     "count_one": "{{count}} network",
     "count_other": "{{count}} networks",
     "limits": "TCP over IPv4. UDP and ping are not supported. A browser set to always use its own secure DNS cannot find internal names; add an exception for them there.",
-    "openAllHint": "Other programs, such as DBeaver or a terminal, need the protunel network service. Installing it needs administrator permission once.",
+    "openAllHint": "To give every program on this computer access, install the protunel network service. Administrator permission is required once.",
     "openAll": "Open to all programs",
     "install": "Install service",
     "allow": "Enter password",

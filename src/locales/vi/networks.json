@@ -12,7 +12,7 @@
     "count_one": "{{count}} mạng",
     "count_other": "{{count}} mạng",
     "limits": "Hỗ trợ TCP qua IPv4, không hỗ trợ UDP và ping. Trình duyệt được đặt luôn dùng DNS bảo mật riêng sẽ không tìm thấy tên nội bộ; hãy thêm ngoại lệ cho các tên đó trong trình duyệt.",
-    "openAllHint": "Các ứng dụng khác như DBeaver hoặc terminal cần dịch vụ mạng của protunel. Việc cài đặt cần quyền quản trị một lần.",
+    "openAllHint": "Để mọi ứng dụng trên máy này truy cập được, hãy cài dịch vụ mạng của protunel. Chỉ cần quyền quản trị một lần khi cài đặt.",
     "openAll": "Mở cho mọi ứng dụng",
     "install": "Cài dịch vụ",
     "allow": "Nhập mật khẩu",

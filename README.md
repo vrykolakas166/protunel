@@ -215,7 +215,7 @@ The narrowest network wins: `10.20.5.0/24` over `10.20.0.0/16`, `git.corp.exampl
 
 ### On Windows
 
-With the protunel network service installed, every program is covered, including DBeaver and terminals. protunel creates a network card, `protunel0`, and routes the listed ranges into it. Windows is told to look the listed domains up through protunel, also when only the VPN's or server's own DNS knows them. Other traffic is not touched, and the card, its routes and its DNS rules go away when the switch is turned off or protunel closes. The service runs only while the switch is on. Installing it needs administrator permission once: during setup, or later with "Open to all programs".
+With the protunel network service installed, every program is covered. protunel creates a network card, `protunel0`, and routes the listed ranges into it. Windows is told to look the listed domains up through protunel, also when only the VPN's or server's own DNS knows them. Other traffic is not touched, and the card, its routes and its DNS rules go away when the switch is turned off or protunel closes. The service runs only while the switch is on. Installing it needs administrator permission once: during setup, or later with "Open to all programs".
 
 Limits: TCP over IPv4 only (no UDP or ping). A browser set to always use its own secure DNS cannot find internal names unless you add an exception there. Networks this computer is already attached to are skipped.
 
