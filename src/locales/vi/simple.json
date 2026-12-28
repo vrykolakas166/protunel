@@ -39,7 +39,7 @@
   "copyForAdmin": "Sao chép chi tiết cho quản trị viên",
   "copied": "Đã sao chép. Dán vào tin nhắn để gửi.",
   "pacHint": "Dán địa chỉ này một lần vào mục cấu hình proxy tự động (PAC) của trình duyệt:",
-  "details": "{{servers}}, {{addresses}}",
+  "servers": "Máy chủ",
   "addresses_one": "{{count}} địa chỉ nội bộ",
   "addresses_other": "{{count}} địa chỉ nội bộ",
   "check": {

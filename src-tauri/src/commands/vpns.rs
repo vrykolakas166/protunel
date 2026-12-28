@@ -167,6 +167,17 @@ pub fn connect_vpn(app: AppHandle, state: State<'_, AppState>, id: Uuid) -> Resu
     Ok(())
 }
 
+/// Starts over at once, instead of waiting out a try or the pause before the next.
+#[tauri::command]
+pub async fn reconnect_vpn(app: AppHandle, state: State<'_, AppState>, id: Uuid) -> Result<(), String> {
+    if state.db.get_vpn(id).map_err(|e| e.to_string())?.is_none() {
+        return Err("this VPN no longer exists".into());
+    }
+    state.vpns.stop_and_wait(id).await?;
+    vpn::connect(&app, &state.vpns, id);
+    Ok(())
+}
+
 #[tauri::command]
 pub fn disconnect_vpn(state: State<'_, AppState>, id: Uuid) {
     state.vpns.stop(id);

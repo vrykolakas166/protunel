@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { vpnErrorMessage } from "../vpnError";
 import { useTranslation } from "react-i18next";
-import { connectVpn, setSimpleVpn, deleteVpn, importVpnProfile, renameVpn } from "../api";
+import { connectVpn, setSimpleVpn, deleteVpn, importVpnProfile, reconnectVpn, renameVpn } from "../api";
 import { openMenu } from "../contextMenu";
 import type { VpnConnection, VpnStatusEvent } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -43,10 +43,16 @@ export function VpnSection({ vpns, statuses, networks, onError, onDisconnect, si
   const [editing, setEditing] = useState<VpnConnection | null>(null);
   const [renaming, setRenaming] = useState<VpnConnection | null>(null);
 
+  const [reconnecting, setReconnecting] = useState<string | null>(null);
+
   if (vpns.length === 0) return null;
 
   const connect = (vpn: VpnConnection) => void run(simple ? setSimpleVpn(vpn.id, true) : connectVpn(vpn.id));
   const run = (p: Promise<unknown>) => p.catch((e) => onError(String(e)));
+  const reconnect = (vpn: VpnConnection) => {
+    setReconnecting(vpn.id);
+    void run(reconnectVpn(vpn.id)).finally(() => setReconnecting(null));
+  };
 
   return (
     <section className="border-b border-border px-3 pb-2 pt-1.5" data-tour="vpns">
@@ -56,6 +62,8 @@ export function VpnSection({ vpns, statuses, networks, onError, onDisconnect, si
           const st = statuses[vpn.id];
           const status = st?.status ?? "disconnected";
           const on = simple ? vpn.manualOn : ["connected", "connecting", "reconnecting"].includes(status);
+          // Not up although it should be: failed for good, or waiting for its next try.
+          const canReconnect = vpn.ready && status !== "connected" && (on || status === "error");
           const detail = !vpn.ready
             ? t("needsDetails")
             : status === "connected"
@@ -68,6 +76,7 @@ export function VpnSection({ vpns, statuses, networks, onError, onDisconnect, si
               onContextMenu={(e) =>
                 openMenu(e, [
                   { label: on ? t("disconnect") : t("connect"), action: () => on ? onDisconnect(vpn) : connect(vpn) },
+                  ...(on && vpn.ready ? [{ label: t("reconnect"), action: () => reconnect(vpn) }] : []),
                   "separator",
                   { label: t("menuSettings"), action: () => setEditing(vpn) },
                   { label: t("menuImportProfile"), action: () => void run(importVpnProfile(vpn.id)) },
@@ -99,6 +108,19 @@ export function VpnSection({ vpns, statuses, networks, onError, onDisconnect, si
                   </p>
                 )}
               </div>
+              {canReconnect && (
+                <button
+                  onClick={() => reconnect(vpn)}
+                  disabled={reconnecting === vpn.id}
+                  title={t("reconnect")}
+                  aria-label={`${t("reconnect")}: ${vpn.name}`}
+                  className="shrink-0 rounded p-1 text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:opacity-40"
+                >
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M13 8a5 5 0 1 1-1.5-3.6L13 6M13 2.8V6H9.8" />
+                  </svg>
+                </button>
+              )}
               {!vpn.ready ? (
                 <button
                   onClick={() => setEditing(vpn)}

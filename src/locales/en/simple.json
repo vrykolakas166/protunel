@@ -39,7 +39,7 @@
   "copyForAdmin": "Copy details for your administrator",
   "copied": "Copied. Paste it into a message.",
   "pacHint": "Paste this address once into your browser's automatic proxy (PAC) setting:",
-  "details": "{{servers}}, {{addresses}}",
+  "servers": "Servers",
   "addresses_one": "{{count}} internal address",
   "addresses_other": "{{count}} internal addresses",
   "check": {

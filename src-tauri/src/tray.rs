@@ -255,9 +255,9 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     if crate::access::is_simple(app) {
         menu.append(&PredefinedMenuItem::separator(app)?)?;
         // VPN switches are independent of the Internal network switch.
-        menu.append(
-            &check_item(app, ACCESS_ID, i18n::t(app, Text::InternalNetwork), crate::access::switched_on(app))?,
-        )?;
+        if app.try_state::<AppState>().is_some_and(|state| crate::access::has_switch(&state)) {
+            menu.append(&check_item(app, ACCESS_ID, i18n::t(app, Text::InternalNetwork), crate::access::is_on(app))?)?;
+        }
         if let Some(state) = app.try_state::<AppState>() {
             let vpns = state.db.list_vpns().unwrap_or_default();
             if !vpns.is_empty() {
@@ -395,7 +395,7 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
     } else if id == ACCESS_ID {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
-            let on = crate::access::switched_on(&app);
+            let on = crate::access::is_on(&app);
             let _ = crate::access::set(&app, !on).await;
             // A failure leaves the check mark where it was.
             rebuild_menu(&app);

@@ -7,6 +7,7 @@
   },
   "connect": "Kết nối",
   "disconnect": "Ngắt kết nối",
+  "reconnect": "Kết nối lại ngay",
   "disconnectDependentsTitle_one": "Ngắt kết nối {{count}} tunnel đang dùng {{name}}?",
   "disconnectDependentsTitle_other": "Ngắt kết nối {{count}} tunnel đang dùng {{name}}?",
   "disconnectAll": "Ngắt kết nối tất cả",

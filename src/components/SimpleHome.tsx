@@ -4,14 +4,13 @@ import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { connectTunnel, disconnectTunnel, getRouterConfig, listRouterRules, pickImportFile, previewImport, setNetworkAccess } from "../api";
+import { connectTunnel, disconnectTunnel, getRouterConfig, listRouterRules, pickImportFile, previewImport, setNetworkAccess, setSimpleVpn } from "../api";
 import { hostKeyId } from "../hooks/useHostKeyMismatches";
 import type { RouterRuntimeState } from "../hooks/useRouterEvents";
 import { useTun } from "../hooks/useTun";
 import type { TunnelRuntimeState } from "../hooks/useTunnelEvents";
 import { isWindows } from "../platform";
-import { adminReport, classifyError, openNetworks, routedTunnels, serverHealth, simpleState, switchVpns, vpnHealth, type SimpleState } from "../simpleMode";
-import { vpnErrorMessage } from "../vpnError";
+import { adminReport, classifyError, openNetworks, routedTunnels, serverHealth, simpleState, type SimpleState } from "../simpleMode";
 import type { HostKeyMismatch, ImportPreview, RouterConfig, RouterRule, Tunnel, VpnConnection, VpnStatusEvent } from "../types";
 import { CopyLine } from "./CopyLine";
 import { AddressCheck } from "./simple/AddressCheck";
@@ -51,12 +50,12 @@ const small = "rounded-lg border border-border bg-surface px-2.5 py-1 text-xs fo
 /**
  * Simple mode's window, for people who open internal sites through connections an
  * administrator set up. One big switch answers three things: do the sites open, if not
- * whose turn it is, and how to start. What needs no attention stays one click away.
- * The VPNs below it look and are added as in Full mode.
+ * whose turn it is, and how to start. Below it the VPNs, as in Full mode, and the
+ * tunnels it connects. With VPNs only there is no switch, and the card is there only
+ * to say that this computer keeps their networks from opening.
  */
 export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns, vpnStatuses, networks, onMessage, onNewVpn, onDisconnectVpn }: Props) {
   const { t } = useTranslation("simple");
-  const { t: tv } = useTranslation("vpn");
   const { tun } = useTun(true);
   const [rules, setRules] = useState<RouterRule[]>([]);
   const [config, setConfig] = useState<RouterConfig | null>(null);
@@ -81,9 +80,11 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
     return () => void listener.then((unlisten) => unlisten());
   }, [load]);
 
-  // No network leads to a tunnel: the switch turns these on and off instead.
-  const byVpn = switchVpns(vpns, rules, config);
-  const asked = byVpn.length > 0 ? byVpn.some((v) => v.manualOn) : config?.tunnelsAllowed === true;
+  const routed = routedTunnels(tunnels, rules, config);
+  // The switch opens the way to the tunnels. With VPNs only there is none: each VPN's
+  // own switch opens its networks (`access::has_switch`).
+  const hasSwitch = tunnels.length > 0 && (vpns.length === 0 || routed.length > 0);
+  const asked = hasSwitch ? config?.tunnelsAllowed === true : vpns.some((v) => v.manualOn);
   const on = router.status === "running" && asked;
   // The switch follows the hand, not the answer; one that could not start stays on.
   const switchedOn = turning ? turning === "on" : on || (router.status === "error" && asked);
@@ -103,27 +104,20 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
   // There the card is the only way in, so nothing opens before it is up.
   const cardWaiting = on && !isWindows && !byHand && !card && cardProblem === null;
 
-  const servers = routedTunnels(tunnels, rules, config).map((tunnel) => {
+  const servers = routed.map((tunnel) => {
     const runtime = statuses[tunnel.id];
     const keyChanged = !!hostKeyMismatches[hostKeyId(tunnel)];
     const health = serverHealth(runtime, keyChanged);
     return { tunnel, health, message: runtime?.message ?? null, problem: health !== "bad" ? null : keyChanged ? ("hostKey" as const) : classifyError(runtime?.message ?? "") };
   });
-  const vpnServers = byVpn.filter((v) => v.manualOn).map((vpn) => {
-    const message = vpnStatuses[vpn.id]?.message ?? null;
-    return { name: vpn.name, health: vpnHealth(vpnStatuses[vpn.id]?.status), message };
-  });
-  const healths = [...servers, ...vpnServers].map((s) => s.health);
-  // A VPN's row says itself what is wrong with it.
-  const badVpns = on && !turning ? vpnServers.filter((v) => v.health === "bad") : [];
   const bad = on && !turning ? servers.filter((s) => s.problem) : [];
   const state: SimpleState = failedToStart
     ? "down"
     : turning
       ? turning === "on" ? "connecting" : "off"
-      : simpleState(on, !proxyProblem && cardProblem === null, [...healths, ...(cardWaiting ? ["waiting" as const] : [])]);
+      : simpleState(on, !proxyProblem && cardProblem === null, [...servers.map((s) => s.health), ...(cardWaiting ? ["waiting" as const] : [])]);
   const computerProblem = failedToStart || (on && !turning && (!!proxyProblem || cardProblem !== null));
-  const noServer = on && !turning && healths.length === 0;
+  const noServer = on && !turning && servers.length === 0;
   // One line per problem: offline, every server has the same one.
   const problems = new Map<string, string[]>();
   for (const { tunnel, problem } of bad) {
@@ -131,19 +125,17 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
     problems.set(text, [...(problems.get(text) ?? []), tunnel.name]);
   }
   // Asking for another try can only help with these.
-  const canRetry = computerProblem || badVpns.length > 0 || bad.some((s) => s.problem !== "hostKey");
-  const configured = openNetworks(rules, true, byVpn.map((v) => ({ ...v, manualOn: true })));
-  // Nothing to turn on yet: every VPN still waits for the person's details.
-  const notReady = vpns.length > 0 && byVpn.length === 0 && servers.length === 0 && configured.length === 0 && !switchedOn;
+  const canRetry = computerProblem || bad.some((s) => s.problem !== "hostKey");
+  const configured = openNetworks(rules, true, []);
 
-  const line = notReady ? tv("needsDetails") : failedToStart
+  const line = failedToStart
       ? t("line.notStarted")
       : computerProblem
         ? t("line.notReachable")
         : noServer
         ? t("line.noServer")
         : state === "partly"
-          ? t("line.partly", { bad: bad.length + badVpns.length, count: healths.length })
+          ? t("line.partly", { bad: bad.length, count: servers.length })
           : state === "ready"
             ? t(byHand ? "line.readyByHand" : card ? "line.readyAll" : "line.readyBrowser")
             : t(`line.${state}`);
@@ -166,9 +158,9 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
     // Long enough to be seen: a refusal can come back at once.
     const seen = new Promise((r) => setTimeout(r, 800));
     try {
-      const whole = computerProblem || badVpns.length > 0;
-      if (whole) await turn(true);
-      const again = (whole ? [] : bad).filter((s) => s.problem !== "hostKey").map(({ tunnel }) => disconnectTunnel(tunnel.id).then(() => connectTunnel(tunnel.id)));
+      if (computerProblem && hasSwitch) await turn(true);
+      else if (computerProblem) for (const vpn of vpns.filter((v) => v.manualOn)) await setSimpleVpn(vpn.id, true);
+      const again = (computerProblem ? [] : bad).filter((s) => s.problem !== "hostKey").map(({ tunnel }) => disconnectTunnel(tunnel.id).then(() => connectTunnel(tunnel.id)));
       const refused = (await Promise.allSettled(again)).find((r) => r.status === "rejected");
       if (refused) throw refused.reason;
     } catch (err) {
@@ -179,7 +171,7 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
   };
   const copyForAdmin = async () => {
     const version = await getVersion().catch(() => "?");
-    await writeText(adminReport({ version, state, servers, vpns: vpnServers.map((v) => ({ ...v, message: vpnErrorMessage(v.message, tv) ?? v.message })), router: router.message, card: tun?.message ?? (pending.length > 0 ? `not approved: ${pending.join(", ")}` : null), open: openNetworks(rules, on, vpns) }));
+    await writeText(adminReport({ version, state, servers, router: router.message, card: tun?.message ?? (pending.length > 0 ? `not approved: ${pending.join(", ")}` : null), open: openNetworks(rules, on, vpns) }));
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -247,7 +239,7 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="px-4 pt-4">
+      {(hasSwitch || computerProblem) && <div className="px-4 pt-4">
         <section data-tour="access" aria-label={t("title")} className={`rounded-xl border transition-colors motion-reduce:transition-none ${FRAME[state]}`}>
           <div className="flex items-center gap-4 p-4">
             <StateIcon state={state} />
@@ -255,19 +247,19 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
               <h2 className="font-display text-lg font-semibold leading-tight text-text">{turning === "off" ? t("turningOff") : t(`state.${state}`)}</h2>
               {turning !== "off" && <p className="mt-0.5 text-sm text-muted">{line}</p>}
             </div>
-            <button
+            {hasSwitch && <button
               role="switch"
               aria-checked={switchedOn}
               aria-label={t("title")}
               onClick={() => void turn(!switchedOn)}
-              disabled={turning !== null || retrying || notReady}
+              disabled={turning !== null || retrying}
               className={`relative h-8 w-14 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:opacity-60 ${TRACK[switchedOn ? state : "off"]}`}
             >
               <span className={`absolute left-1 top-1 h-6 w-6 rounded-full bg-surface shadow transition-transform motion-reduce:transition-none ${switchedOn ? "translate-x-6" : ""}`} />
-            </button>
+            </button>}
           </div>
 
-          {(bad.length > 0 || badVpns.length > 0 || computerProblem || noServer) && (
+          {(bad.length > 0 || computerProblem || noServer) && (
             <div role="status" className="space-y-2.5 border-t border-border px-4 py-3">
               {[...problems].map(([text, names]) => (
                 <p key={text} className="text-sm text-text">
@@ -289,13 +281,10 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
             </div>
           )}
 
-          <div className="border-t border-border px-4 py-2.5 text-xs">
+          {hasSwitch && <div className="border-t border-border px-4 py-2.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
               <button aria-expanded={details} onClick={() => setDetails(!details)} className={quiet}>
-                {t("details", {
-                  servers: byVpn.length > 0 ? t("setup.vpns", { count: byVpn.length }) : t("setup.servers", { count: servers.length }),
-                  addresses: t("addresses", { count: configured.length }),
-                })}{" "}
+                {t("addresses", { count: configured.length })}{" "}
                 <span aria-hidden="true">{details ? "▴" : "▾"}</span>
               </button>
               {on && !turning && !computerProblem && !noServer && (checking || state !== "connecting") && (
@@ -303,32 +292,42 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
               )}
             </div>
             {details && (
-              <div className="mt-2 grid gap-3 min-[520px]:grid-cols-2">
-                {servers.length > 0 && <ul className="max-h-28 space-y-1 overflow-y-auto">
-                  {servers.map(({ tunnel, health }) => (
-                    <li key={tunnel.id} className="flex items-center gap-2 text-text">
-                      <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${!on ? "bg-slate" : health === "ok" ? "bg-accent" : health === "bad" ? "bg-coral" : "bg-amber"}`} />
-                      <span className="min-w-0 truncate">{tunnel.name}</span>
-                      <span className="shrink-0 text-muted">{t(on ? `health.${health}` : "health.off")}</span>
-                    </li>
-                  ))}
-                </ul>}
-                <ul className="flex max-h-28 flex-wrap content-start gap-1 overflow-y-auto">
+              <ul className="mt-2 flex max-h-28 flex-wrap content-start gap-1 overflow-y-auto">
                   {configured.map((address) => (
                     <li key={address} className="break-all rounded bg-slate/10 px-1.5 py-0.5 font-mono text-[11px] text-muted">{address}</li>
                   ))}
-                </ul>
-              </div>
+              </ul>
             )}
             {on && !turning && !computerProblem && !noServer && checking && <div className="mt-3"><AddressCheck vpns={vpns} badServers={bad.map((b) => b.tunnel.id)} /></div>}
-          </div>
+          </div>}
         </section>
-      </div>
+      </div>}
 
       <TunnelToolbar total={vpns.length} connected={vpnCount(["connected"])} connecting={vpnCount(["connecting", "reconnecting"])} onAddVpn={onNewVpn} />
       <div className="pt-2">
         <VpnSection simple vpns={vpns} statuses={vpnStatuses} networks={networks} onDisconnect={onDisconnectVpn} onError={(text) => onMessage(text, true)} />
       </div>
+
+      {servers.length > 0 && (
+        <section aria-label={t("servers")} className="px-3 pb-2 pt-1.5">
+          <h2 className="mb-1 font-display text-xs font-semibold uppercase tracking-wide text-muted">{t("servers")}</h2>
+          <ul className="space-y-1">
+            {servers.map(({ tunnel, health, message }) => (
+              <li key={tunnel.id} className="flex items-center gap-2 rounded-md bg-surface px-2.5 py-2">
+                <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${!on ? "bg-slate" : health === "ok" ? "bg-accent" : health === "bad" ? "bg-coral" : "bg-amber"}`} />
+                <div className="min-w-0 flex-1">
+                  <p title={tunnel.name} className="truncate font-display text-sm font-medium text-text">{tunnel.name}</p>
+                  {networks[tunnel.id] && <p title={networks[tunnel.id].join("\n")} className="truncate font-mono text-[11px] text-muted">{networks[tunnel.id].join(", ")}</p>}
+                </div>
+                {/* The raw error, for whoever ends up helping. */}
+                <span title={on && health === "bad" ? (message ?? undefined) : undefined} className={`shrink-0 text-[11px] ${on && health === "bad" ? "text-coral" : "text-muted"}`}>
+                  {t(on ? `health.${health}` : "health.off")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {tunnels.length === 0 && (
         <div className="m-4 flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border p-3.5">

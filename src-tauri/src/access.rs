@@ -118,43 +118,14 @@ fn needs_restart(state: &AppState, previous: &RouterConfig, config: &RouterConfi
     previous.set_system_proxy != config.set_system_proxy || state.router.proxy_error().is_some()
 }
 
-/// With no tunnel for the switch to connect, it stands for the VPNs: those that
-/// networks lead to, or all of them where none is listed. (`switchVpns` in
-/// `simpleMode.ts` says the same to the window.)
-fn stands_for(tunnels: &[Uuid], routed_vpns: &HashSet<Uuid>, ready: Vec<Uuid>) -> Vec<Uuid> {
-    if !tunnels.is_empty() {
-        return Vec::new();
-    }
-    let led: Vec<Uuid> = ready.iter().copied().filter(|id| routed_vpns.contains(id)).collect();
-    if led.is_empty() { ready } else { led }
-}
-
-fn switch_vpns(state: &AppState) -> Vec<Uuid> {
-    let rules = crate::networks::rules_in_use(&state.db, &state.router.config()).unwrap_or_default();
-    let routed = rules.iter().filter(|r| r.enabled && r.action == RuleAction::Vpn).filter_map(|r| r.target_vpn_id).collect();
-    let ready = state.db.list_vpns().unwrap_or_default().into_iter().filter(|v| v.ready).map(|v| v.id).collect();
-    stands_for(&routed_tunnels(&state.db, &state.router), &routed, ready)
-}
-
-/// Where Simple mode's switch stands.
-pub fn switched_on(app: &AppHandle) -> bool {
-    let state = app.state::<AppState>();
-    let vpns = switch_vpns(&state);
-    if vpns.is_empty() {
-        return is_on(app);
-    }
-    state.db.list_vpns().unwrap_or_default().iter().any(|v| v.manual_on && vpns.contains(&v.id))
+/// Simple mode's switch opens the way to the tunnels. With VPNs only, each has its own
+/// switch, which opens its networks too, and this one is not shown.
+pub fn has_switch(state: &AppState) -> bool {
+    !routed_tunnels(&state.db, &state.router).is_empty() || state.db.list_vpns().unwrap_or_default().is_empty()
 }
 
 pub async fn set(app: &AppHandle, on: bool) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let vpns = switch_vpns(&state);
-    for id in &vpns {
-        set_vpn(app, *id, on).await?;
-    }
-    if on && !vpns.is_empty() {
-        return Ok(());
-    }
     let mut config = state.router.config();
     let previous = config.clone();
     network_switched(&mut config, on, any_manual_vpn(&state.db));
@@ -199,8 +170,8 @@ pub async fn set_vpn(app: &AppHandle, id: Uuid, on: bool) -> Result<(), String> 
     state.db.set_vpn_manual_on(id, on).map_err(|e| e.to_string())?;
     let mut config = state.router.config();
     let previous = config.clone();
-    if !switch_vpns(&state).is_empty() {
-        // Left on from when there were tunnels, it would keep the proxy up for nothing.
+    if !has_switch(&state) {
+        // Left on from when there were tunnels, it would keep the proxy up unseen.
         config.tunnels_allowed = false;
     }
     vpn_switched(&mut config, any_manual_vpn(&state.db));
@@ -332,15 +303,6 @@ mod tests {
 
     fn state(c: &RouterConfig) -> (bool, bool, bool) {
         (c.enabled, c.tunnels_allowed, c.set_system_proxy)
-    }
-
-    #[test]
-    fn without_tunnels_the_switch_stands_for_the_vpns() {
-        let (tunnel, a, b) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
-        assert!(stands_for(&[tunnel], &HashSet::from([a]), vec![a, b]).is_empty());
-        assert_eq!(stands_for(&[], &HashSet::from([a]), vec![a, b]), [a]);
-        assert_eq!(stands_for(&[], &HashSet::new(), vec![a, b]), [a, b]);
-        assert!(stands_for(&[], &HashSet::from([a]), vec![]).is_empty());
     }
 
     #[test]

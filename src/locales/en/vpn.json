@@ -7,6 +7,7 @@
   },
   "connect": "Connect",
   "disconnect": "Disconnect",
+  "reconnect": "Reconnect now",
   "disconnectDependentsTitle_one": "Disconnect {{count}} connection using {{name}}?",
   "disconnectDependentsTitle_other": "Disconnect {{count}} connections using {{name}}?",
   "disconnectAll": "Disconnect all",

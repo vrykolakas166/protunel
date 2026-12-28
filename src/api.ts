@@ -338,6 +338,7 @@ export const animateWindow = (frame: { width: number; height: number; x: number;
 export const listVpns = () => invoke<VpnConnection[]>("list_vpns");
 export const listVpnStatuses = () => invoke<VpnStatusEvent[]>("list_vpn_statuses");
 export const connectVpn = (id: string) => invoke<void>("connect_vpn", { id });
+export const reconnectVpn = (id: string) => invoke<void>("reconnect_vpn", { id });
 export const disconnectVpn = (id: string) => invoke<void>("disconnect_vpn", { id });
 export const listVpnDependents = (id: string) => invoke<VpnDependent[]>("list_vpn_dependents", { id });
 export const disconnectVpnAndDependents = (id: string, simple: boolean) =>

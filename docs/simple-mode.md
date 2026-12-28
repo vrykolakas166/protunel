@@ -55,10 +55,12 @@ off is left to the machine, which may have a way of its own.
 - One big card with the switch on top, Simple mode's own. Below it, as in Full mode, the
   toolbar (`TunnelToolbar`, which counts VPNs here and has "Add a VPN") and the VPNs
   (`VpnSection`).
-- Where no network leads to a tunnel, the switch turns VPNs on and off: those that
-  networks lead to, or all that are ready where none is listed (`access::stands_for`,
-  `simpleMode.ts` `switchVpns`). It is on while one of them is. The tray does the same.
-- A shape and a sentence per state, never colour alone. Servers and addresses are one
+- The tunnels that networks lead to are listed below, always in sight, with no switch of
+  their own: they connect with the big one, or by themselves when a page needs them.
+- The big switch opens the way to the tunnels. With VPNs only it is not there, nor in the
+  tray (`access::has_switch`): a VPN's own switch connects it and opens its networks. The
+  card then appears only when this computer keeps them from opening, such as a port in use.
+- A shape and a sentence per state, never colour alone. Addresses are one
   line until asked for.
 - A problem says what to do, with "Try again" and "Copy details for your
   administrator" (`adminReport`: raw errors, no secrets).
