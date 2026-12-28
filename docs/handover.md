@@ -67,6 +67,8 @@ Decided 2026-12-28: no code signing, the app is for personal use.
 
 Newest first, one line each.
 
+- 2026-12-28, Windows: with networks behind a VPN only, Simple mode stayed at "Connecting"
+  for the terminal's tunnels; found by the owner, fixed. WinSCP import hidden there.
 - 2026-12-28, Windows: Simple mode asks for approval by itself when a switch is turned on;
   looked at every Settings page with made-up data, two small layout fixes.
 - 2026-12-28, Windows: the owner tried the complete installer, approval and DBeaver included:

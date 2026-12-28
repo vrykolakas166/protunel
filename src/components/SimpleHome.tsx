@@ -63,8 +63,11 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
 
   // Tunnels change on import, which also replaces the rules.
   const load = useCallback(() => {
-    listRouterRules().then(setRules).catch(() => {});
-    getRouterConfig().then(setConfig).catch(() => {});
+    // Shown together: without its rules, a configuration looks like one with no servers.
+    void Promise.all([listRouterRules().catch(() => null), getRouterConfig().catch(() => null)]).then(([rules, config]) => {
+      if (rules) setRules(rules);
+      if (config) setConfig(config);
+    });
   }, []);
   useEffect(load, [load, tunnels, router.status]);
   useEffect(() => {
@@ -114,6 +117,9 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
   // Asking for another try can only help with these.
   const canRetry = computerProblem || bad.some((s) => s.problem !== "hostKey");
   const configured = openNetworks(rules, true, []);
+  // Where every network is behind a VPN, the VPNs' own switches do it all: the tunnels
+  // are there for the terminal, and this one would have nothing to turn on.
+  const hasInternal = tunnels.length > 0 && (vpns.length === 0 || servers.length > 0 || configured.length > 0 || failedToStart);
 
   const line = failedToStart
       ? t("line.notStarted")
@@ -224,7 +230,7 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 p-4">
-      {tunnels.length > 0 && (
+      {hasInternal && (
         <section data-tour="access" className={`rounded-xl border transition-colors motion-reduce:transition-none ${FRAME[state]}`}>
           <div className="flex items-center gap-4 p-4">
             <StateIcon state={state} />

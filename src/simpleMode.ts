@@ -31,8 +31,8 @@ export function classifyError(message: string): SimpleProblem {
 
 /**
  * The tunnels Simple mode lists: the ones the router sends traffic through,
- * plus the hops they jump through. With no tunnel rules at all, every tunnel
- * (there is nothing better to go on).
+ * plus the hops they jump through. The switch connects the same ones
+ * (`access::routed_tunnels`): any other would be waited for without end.
  */
 export function routedTunnels(tunnels: Tunnel[], rules: RouterRule[], config: RouterConfig | null): Tunnel[] {
   const targets = new Set<string>();
@@ -40,7 +40,6 @@ export function routedTunnels(tunnels: Tunnel[], rules: RouterRule[], config: Ro
     if (rule.enabled && rule.action === "tunnel" && rule.targetTunnelId) targets.add(rule.targetTunnelId);
   }
   if (config?.defaultAction === "tunnel" && config.defaultTunnelId) targets.add(config.defaultTunnelId);
-  if (targets.size === 0) return tunnels;
 
   const byId = new Map(tunnels.map((tun) => [tun.id, tun]));
   const shown = new Set<string>();

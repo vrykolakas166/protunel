@@ -52,6 +52,8 @@ off is left to the machine, which may have a way of its own.
   partly, down. Until now the card stayed green with every server down, because a
   server that cannot be reached is retried for ever as "reconnecting". From the second
   try on it counts as a problem (`serverHealth`).
+- Where VPNs lead to every network, the Internal network switch is not shown: tunnels
+  that no network leads to are never connected by it, so there is nothing to wait for.
 - A shape and a sentence per state, never colour alone. Servers and addresses are one
   line until asked for.
 - A problem says what to do, with "Try again" and "Copy details for your

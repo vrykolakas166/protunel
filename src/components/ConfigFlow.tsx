@@ -12,6 +12,8 @@ type View = "hub" | "export" | "import" | "imported" | "winscp" | "winscpDone";
 
 interface Props {
   tunnels: Tunnel[];
+  /** Simple mode: hosts from WinSCP are for the terminal, which it does not have. */
+  simple: boolean;
   onImported: () => void;
   /**
    * Whether the flow is past its hub (an export or import in progress).
@@ -25,7 +27,7 @@ interface Props {
  * Export / import, rendered inline (the Settings "Backup" page): a hub with
  * the two actions, then each flow in place with a back button.
  */
-export function ConfigFlow({ tunnels, onImported, onBusyChange }: Props) {
+export function ConfigFlow({ tunnels, simple, onImported, onBusyChange }: Props) {
   const { t } = useTranslation("configPanel");
   const [view, setView] = useState<View>("hub");
   useEffect(() => {
@@ -148,7 +150,7 @@ export function ConfigFlow({ tunnels, onImported, onBusyChange }: Props) {
             disabled={busy}
             onClick={chooseImportFile}
           />
-          <button
+          {!simple && <button
             data-tour="settings-winscp"
             onClick={chooseWinscpFile}
             disabled={busy}
@@ -161,7 +163,7 @@ export function ConfigFlow({ tunnels, onImported, onBusyChange }: Props) {
               <span className="block text-sm font-medium text-text">{t("hub.winscpTitle")}</span>
               <span className="block text-[11px] text-muted">{t("hub.winscpDescription")}</span>
             </span>
-          </button>
+          </button>}
         </div>
       )}
 

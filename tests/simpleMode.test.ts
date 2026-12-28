@@ -56,7 +56,7 @@ const config = (defaultTunnelId: string | null): RouterConfig => ({
 describe("routedTunnels", () => {
   const all = [tunnel("bastion"), tunnel("app", "bastion"), tunnel("db"), tunnel("shell")];
 
-  test("no tunnel rules: everything", () => expect(routedTunnels(all, [], config(null))).toEqual(all));
+  test("no tunnel rules: none, since the switch connects none", () => expect(routedTunnels(all, [], config(null))).toEqual([]));
   test("rule targets plus the hop they jump through, in list order", () =>
     expect(routedTunnels(all, [rule("app")], config(null)).map((t) => t.id)).toEqual(["bastion", "app"]));
   test("default tunnel counts; disabled rules don't", () =>

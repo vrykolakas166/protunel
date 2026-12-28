@@ -48,7 +48,7 @@ export function BackupPage({
   return (
     <>
       <div data-tour="settings-config">
-        <ConfigFlow tunnels={tunnels} onImported={onImported} onBusyChange={onBackupFlow} />
+        <ConfigFlow tunnels={tunnels} simple={simple} onImported={onImported} onBusyChange={onBackupFlow} />
       </div>
       {!inBackupFlow && !simple && (
         <Group title={t("groups.security")} tour="settings-hosts">
