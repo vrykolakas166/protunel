@@ -19,7 +19,7 @@ Updated 2026-12-28 by the Windows session.
 - The full trial on Linux passed, in a virtual machine (`tun-mode.md`, `simple-mode.md`).
 - Next: what is left needs real machines and accounts, or the owner's decision (below).
 - Domains and public ranges now need an administrator's approval once (`tun-mode.md`,
-  section 4). Tried on Linux, and on Windows with the real service but not yet from the app.
+  section 4). Tried on both systems, on Windows with the complete installer.
 - Nobody is in the middle of anything.
 
 ## To do
@@ -36,15 +36,17 @@ Updated 2026-12-28 by the Windows session.
 
 - [x] The local network stays out of the card (`tun-mode.md`, 2026-12-28).
 - [x] Approval by the service program itself (`tun-mode.md`, section 4, 2026-12-28).
-- [ ] Approval from the app, which needs the engine (see the complete installer below):
-  - A listed domain opens in every program once approved.
-  - Adding another domain with the switch on asks at once; "No" leaves the amber box with
-    **Approve**, and address ranges keep working. Nothing asks at the next launch.
-  - The window comes to the front and only the console flashes.
-- [ ] Change of network with a tunnel on (Ethernet to Wi-Fi, All apps on and off): back in
-      about 10 s. Offline for 20 s on the same network: open shells survive.
-- [ ] Once more with a complete installer, engine included, before the release. The
-      Windows machine has no clang, llvm-ar or make, so its engine is an empty stand-in.
+- [x] Approval from the app, with the complete `.exe` installer and engine (`tun-mode.md`,
+      section 4, 2026-12-28). DBeaver reached a real server. Ping does not work, as designed.
+- [ ] A start that failed must not ask for approval later (`91b7b59`, no test of its own):
+      with a domain waiting and protunel's port taken by another program, turn the switch
+      on, then free the port. No dialog may open by itself.
+- [ ] Change of network with a tunnel on: only tried on Linux. The owner skipped it here,
+      since it cuts their own connection. Windows reads its cards with code of its own; if
+      that failed, a tunnel would come back after a minute, as before.
+- [ ] The same installer once more after the version bump, and the `.msi`. To build it here:
+      clang, llvm-ar and make are in conda's `pkgs` folder; put them on `PATH`, set
+      `LLVM_BIN`, and turn `createUpdaterArtifacts` off, which needs the signing key.
 - [ ] An account without administrator rights; sleep and wake.
 - [ ] Simple mode with a real VPN.
 - [ ] Full mode on a computer with a proxy or PAC address of its own
@@ -64,6 +66,8 @@ Decided 2026-12-28: no code signing, the app is for personal use.
 
 Newest first, one line each.
 
+- 2026-12-28, Windows: the owner tried the complete installer, approval and DBeaver included:
+  all as expected.
 - 2026-12-28, Windows: reviewed the approval and reconnecting, tried approval with the real
   service, and stopped a failed start from asking later by itself (`91b7b59`).
 - 2026-12-28, Linux: tunnels reconnect about 10 s after a move to another network.

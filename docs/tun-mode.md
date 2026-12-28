@@ -417,10 +417,13 @@ of protunel and its engine):
 - `.com` showed the warning, with No as the default. No left everything as it was.
 - Updating kept the list, uninstalling removed it with the folder and the service.
 - The window came to the front once out of three times; twice the Start menu lay over it.
-  The client ran in the background, so protunel itself may do better.
+  The client ran in the background; asked for by protunel itself, it came to the front.
+- Then from protunel, by the owner with the complete `.exe` installer (`80abe83`): a domain
+  added and approved, another one refused, which left the amber box and the other networks
+  working, no question at the next launch, and the card gone with the switch off. DBeaver
+  reached a real server through it.
 
-**Not tried yet:** the same from protunel's own window, and the dialogs of GNOME and KDE
-with many domains. A VPN that reports other public ranges at each connection would need a new
+**Not tried yet:** the dialogs of GNOME and KDE with many domains. A VPN that reports other public ranges at each connection would need a new
 approval for each.
 
 ### Engine
