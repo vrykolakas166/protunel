@@ -36,11 +36,13 @@ export function BackupPage({
     onError(null);
     try {
       // protunel restarts: on success this page is gone in a moment.
-      await removeAllData(keepPasswords);
+      const reason = await removeAllData(keepPasswords);
+      if (reason === null) return;
+      setRemoving(false);
+      setRefused(reason);
     } catch (err) {
       setRemoving(false);
-      if (keepPasswords) onError(t("removeAll.failed", { message: String(err) }));
-      else setRefused(String(err));
+      onError(t("removeAll.failed", { message: String(err) }));
     }
   };
   return (

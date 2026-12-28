@@ -23,11 +23,19 @@ pub struct Machine {
 
 impl Machine {
     /// Addresses that must never lead to the card. A gateway on an attached
-    /// network is safe already: nothing inside one is routed.
+    /// network is safe already: no route is as narrow as that network's own
+    /// (`leave_attached`).
     pub fn keep_out(&self) -> Vec<Ipv4Addr> {
         let near = |ip: &Ipv4Addr| self.attached.iter().any(|a| a.net.contains(*ip));
         self.dns.iter().copied().chain(self.gateways.iter().copied().filter(|ip| !near(ip))).collect()
     }
+}
+
+/// Drops what lies inside an attached network. Also needed after addresses were
+/// cut out: the pieces around one on such a network are narrower than its own
+/// route, and would take the other machines there.
+fn leave_attached(routes: &mut Vec<Net>, attached: &[Attached]) {
+    routes.retain(|n| !attached.iter().any(|a| a.net.covers(n)));
 }
 
 /// The helper's own check, whatever it was asked for: what is left of `wanted`
@@ -35,9 +43,11 @@ impl Machine {
 /// the person can ask the helper, and one that got a name server's address
 /// could answer every lookup.
 pub fn guard(wanted: &[Net], machine: &Machine) -> Result<Vec<Net>, String> {
-    let mut left: Vec<Net> = wanted.iter().copied().filter(|n| !machine.attached.iter().any(|a| a.net.covers(n))).collect();
+    let mut left = wanted.to_vec();
+    leave_attached(&mut left, &machine.attached);
     for ip in machine.keep_out() {
         left = left.iter().flat_map(|n| n.without(ip)).collect();
+        leave_attached(&mut left, &machine.attached);
         // Networks inside each other leave the same pieces.
         left.sort();
         left.dedup();
@@ -111,6 +121,7 @@ pub fn plan(wanted: &[Net], attached: &[Attached], keep_out: &[Ipv4Addr]) -> Pla
         for ip in keep_out {
             routes = routes.iter().flat_map(|n| n.without(*ip)).collect();
         }
+        leave_attached(&mut routes, attached);
         if plan.routes.len() + routes.len() > MAX_ROUTES {
             plan.skipped.push(Skipped { network: net.to_string(), why: Why::TooMany });
             continue;
@@ -195,6 +206,27 @@ mod tests {
         }
         // What protunel planned for the same machine goes through as it is.
         let planned = plan(&asked, &machine.attached, &machine.keep_out()).routes;
+        assert_eq!(guard(&planned, &machine).unwrap(), planned);
+    }
+
+    #[test]
+    fn a_name_server_on_the_local_network_does_not_open_that_network() {
+        let ip = |s: &str| s.parse::<Ipv4Addr>().unwrap();
+        let machine = Machine {
+            attached: vec![on("Wi-Fi", "192.168.1.0/24")],
+            dns: vec![ip("192.168.1.1")],
+            gateways: vec![ip("192.168.1.254")],
+        };
+        let asked = nets(&["192.168.0.0/16"]);
+        let planned = plan(&asked, &machine.attached, &machine.keep_out()).routes;
+        for routes in [&planned, &guard(&asked, &machine).unwrap()] {
+            for near in ["192.168.1.1", "192.168.1.200", "192.168.1.254"] {
+                assert!(!routes.iter().any(|r| r.contains(ip(near))), "{near}");
+            }
+            for far in ["192.168.0.1", "192.168.2.1", "192.168.200.1"] {
+                assert!(routes.iter().any(|r| r.contains(ip(far))), "{far}");
+            }
+        }
         assert_eq!(guard(&planned, &machine).unwrap(), planned);
     }
 

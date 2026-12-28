@@ -9,6 +9,8 @@ export interface NetworksDraft {
   setText: (text: string) => void;
   /** False until the saved list is in `text`: an empty field then means nothing. */
   loaded: boolean;
+  /** The saved list is on its way: nothing can be saved for a moment. */
+  loading: boolean;
   /** Why the saved list could not be read. */
   loadError: string | null;
   /** Networks that would be taken from another connection, by name. */
@@ -69,6 +71,7 @@ export function useNetworksDraft(route: NetworkRoute | null): NetworksDraft {
       setConflicts([]);
     },
     loaded,
+    loading: !loaded && loadError === null,
     loadError,
     conflicts,
     reload: () => setLoads((n) => n + 1),

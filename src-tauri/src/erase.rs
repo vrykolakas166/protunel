@@ -85,23 +85,27 @@ fn from_vault(secret: &Secret) -> keyring::Result<()> {
 
 /// Removes passwords and restarts; the restart removes the rest. `keep_passwords`
 /// is the person's answer after the vault refused, or there is none: without it
-/// such a machine could never remove anything.
+/// such a machine could never remove anything. Returns why the passwords could
+/// not be deleted, with nothing else touched; any other failure is an error.
 #[tauri::command]
-pub async fn remove_all_data(app: AppHandle, keep_passwords: bool) -> Result<(), String> {
+pub async fn remove_all_data(app: AppHandle, keep_passwords: bool) -> Result<Option<String>, String> {
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     if keep_passwords {
         log::warn!("removing all data, but not the passwords in the system's vault");
     } else {
         let folder = data.clone();
-        tauri::async_runtime::spawn_blocking(move || forget_passwords(&folder, from_vault))
+        let forgotten = tauri::async_runtime::spawn_blocking(move || forget_passwords(&folder, from_vault))
             .await
-            .map_err(|e| e.to_string())??;
+            .map_err(|e| e.to_string())?;
+        if let Err(refused) = forgotten {
+            return Ok(Some(refused));
+        }
     }
     crate::commands::sync_autostart(&app, false)?;
     std::fs::write(data.join(FLAG), "").map_err(|e| e.to_string())?;
     log::info!("removing all data at the next start");
     app.request_restart();
-    Ok(())
+    Ok(None)
 }
 
 /// First thing in the process. True when it was only started to clean up.

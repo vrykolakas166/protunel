@@ -108,7 +108,7 @@ export function VpnSettingsDialog({ vpn, onClose, onError, showNetworks = true }
             <button type="button" className={ghostButton} onClick={onClose}>
               {t("settings.cancel")}
             </button>
-            <button type="submit" className={primaryButton} disabled={busy}>
+            <button type="submit" className={primaryButton} disabled={busy || (showNetworks && networks.loading)}>
               {networks.conflicts.length > 0 ? t("settings.saveAndMove") : t("settings.save")}
             </button>
           </div>

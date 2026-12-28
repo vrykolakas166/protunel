@@ -403,7 +403,7 @@ export function AddTunnelForm({
           </button>
           <button
             type="submit"
-            disabled={busy || range.kind === "error" || rangeShortOfPorts}
+            disabled={busy || networks.loading || range.kind === "error" || rangeShortOfPorts}
             className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-accent-hover disabled:opacity-50"
           >
             {networks.conflicts.length > 0

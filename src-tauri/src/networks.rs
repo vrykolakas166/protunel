@@ -207,10 +207,11 @@ pub fn convert(rules: Vec<RouterRule>, config: &RouterConfig, known: &HashSet<Uu
 
     let mut rules = rules;
     rules.sort_by_key(|r| r.position);
-    // Hosts kept off the system proxy never reached the rules at all.
+    // Hosts kept off the system proxy never reached the rules, while it was on.
     let mut bypass: Vec<Network> = Vec::new();
     // Whatever the proxy's switch says now: the person wrote the list for when it
-    // is on, and `/protunel.pac` always followed it.
+    // is on, and `/protunel.pac` always followed it. With it off, programs set to
+    // the port by hand did reach the rules: `changes` below tells what moves.
     for pattern in config.bypass_list.split(';').map(str::trim).filter(|p| !p.is_empty() && *p != "<local>") {
         match plain_pattern(pattern) {
             Ok(network) => bypass.push(network),
@@ -262,7 +263,7 @@ pub fn convert(rules: Vec<RouterRule>, config: &RouterConfig, known: &HashSet<Uu
         if !seen.insert(host.clone()) {
             continue;
         }
-        let before = if bypass.iter().any(|n| n.closeness(&target).is_some()) {
+        let before = if config.set_system_proxy && bypass.iter().any(|n| n.closeness(&target).is_some()) {
             Outcome::Route(Route::Direct)
         } else {
             old_outcome(&compiled, &target, default, reported)
@@ -490,7 +491,9 @@ pub fn adopt(data_dir: &Path, db: &Db, store: &crate::settings::RouterStore) -> 
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         back_up(data_dir, db, &format!("{}-{stamp}", env!("CARGO_PKG_VERSION")))?;
     }
-    take_over(data_dir, db, rules, &config, true)?;
+    // Older versions saved the proxy as on where there is none, or it came with an import.
+    let written_for = RouterConfig { set_system_proxy: cfg!(windows) && config.set_system_proxy, ..config.clone() };
+    take_over(data_dir, db, rules, &written_for, true)?;
     store.update(config.on_networks())?;
     for old in ["capture.json", "capture_tracking.json"] {
         let _ = std::fs::remove_file(data_dir.join(old));
@@ -784,6 +787,10 @@ mod tests {
         config.set_system_proxy = false;
         let off = convert(rules, &config, &known, &[]);
         assert_eq!((off.entries, off.bypass_dropped), (done.entries, done.bypass_dropped));
+        // Those used to follow the rules, so the report says they no longer do.
+        assert!(!off.changes.is_empty());
+        assert!(off.changes.iter().all(|c| c.host.ends_with("files.corp.example")
+            && c.before == Outcome::Route(ssh) && c.after == Route::Direct), "{:?}", off.changes);
     }
 
     #[tokio::test]

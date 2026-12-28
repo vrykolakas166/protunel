@@ -71,7 +71,7 @@ export function NetworkPage({ tunnels, onError }: { tunnels: Tunnel[]; onError: 
       <div className="space-y-2 px-3.5 py-3">
         <NetworksField draft={direct} label={t("direct.label")} hint={t("direct.hint")} disabled={busy} />
         <div className="flex justify-end">
-          <button type="button" className={primaryButton} disabled={busy} onClick={() => void saveDirect()}>
+          <button type="button" className={primaryButton} disabled={busy || direct.loading} onClick={() => void saveDirect()}>
             {saved ? t("saved") : tc("save")}
           </button>
         </div>
