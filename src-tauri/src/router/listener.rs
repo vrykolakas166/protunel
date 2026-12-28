@@ -279,10 +279,6 @@ async fn serve_via_vpn(
     vpn_id: Uuid,
     target: &Target,
 ) -> anyhow::Result<()> {
-    if let Some(why) = crate::vpn::waits_for_person(&state.vpns, vpn_id) {
-        proto.reply_error(&ReplyError::HostUnreachable).await?;
-        return Err(anyhow::anyhow!(why));
-    }
     let stack = match crate::vpn::ensure_stack(app, &state.vpns, vpn_id).await {
         Ok(stack) => stack,
         Err(e) => {

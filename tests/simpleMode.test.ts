@@ -7,6 +7,7 @@ describe("classifyError", () => {
   test.each([
     ["password authentication failed: simulated", "auth"],
     ["authentication failed", "auth"],
+    ["attempt 2: the VPN stopped: Authentication failed", "other"],
     ["no password stored for this tunnel", "auth"],
     ["Unknown server key", "hostKey"],
     ["failed to connect to 10.0.0.1:22: Connection timed out (os error 110)", "unreachable"],

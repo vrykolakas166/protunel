@@ -35,6 +35,8 @@
         "src-tauri/src/ssh/**",
         "src-tauri/src/router/**",
         "src-tauri/src/tunnel.rs",
+        "src-tauri/src/vpn/mod.rs",
+        "src-tauri/src/vpn/session.rs",
         "src-tauri/src/commands/connection.rs",
         "src-tauri/src/commands/files.rs",
         "src-tauri/src/commands/terminal*.rs",
@@ -46,7 +48,7 @@
         "it_copy": ["src-tauri/src/ssh/**/copy_across.rs", "src-tauri/src/it/copy.rs"],
         "it_sftp": ["src-tauri/src/ssh/sftp/**", "src-tauri/src/it/sftp.rs"],
         "it_router": ["src-tauri/src/router/**"],
-        "it_tunnel": ["src-tauri/src/ssh/mod.rs", "src-tauri/src/tunnel.rs", "src-tauri/src/commands/connection.rs"]
+        "it_tunnel": ["src-tauri/src/ssh/mod.rs", "src-tauri/src/tunnel.rs", "src-tauri/src/vpn/mod.rs", "src-tauri/src/vpn/session.rs", "src-tauri/src/commands/connection.rs"]
       },
       "defaultFilter": "it_",
       "commands": [

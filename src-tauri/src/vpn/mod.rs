@@ -339,17 +339,32 @@ fn require_vpn_ip(host: &str, vpn_name: &str, answer: Option<IpAddr>) -> Result<
 }
 
 /// Why this VPN waits for the person: it ended with an error that trying again would
-/// not mend, such as a refused password. Programs keep asking for its networks, and a
-/// sign-in for each of them could lock the account.
-pub fn waits_for_person(vpns: &VpnState, id: Uuid) -> Option<String> {
+/// not mend, such as a refused password.
+fn waits_for_person(vpns: &VpnState, id: Uuid) -> Option<String> {
     if vpns.is_running(id) {
         return None;
     }
     let statuses = vpns.statuses.lock().unwrap();
     let last = statuses.get(&id).filter(|s| s.status == TunnelStatus::Error)?;
-    Some(last.message.clone().unwrap_or_else(|| "the VPN stopped with an error".into()))
+    Some(last.message.clone().unwrap_or_else(|| "unknown error".into()))
 }
 
+/// The person changed what the error was about, or turned the VPN off: the next
+/// connection that needs it may try again.
+pub fn clear_error(app: &AppHandle, vpns: &VpnState, id: Uuid) {
+    if waits_for_person(vpns, id).is_some() {
+        emit_status(app, vpns, id, TunnelStatus::Disconnected, None, Vec::new());
+    }
+}
+
+/// Also read by `classifyError` (`simpleMode.ts`): not the tunnel's own sign-in.
+fn stopped(why: &str) -> String {
+    format!("the VPN stopped: {why}")
+}
+
+/// The VPN's stack, for a program or an SSH tunnel that needs it; brings the VPN up if
+/// it is down. Not one that waits for the person: programs and tunnels keep asking, and
+/// a sign-in for each of them could lock the account.
 pub async fn ensure_stack(app: &AppHandle, vpns: &VpnState, id: Uuid) -> Result<NetStack, String> {
     if crate::access::is_simple(app)
         && !app.state::<crate::AppState>().db.get_vpn(id).map_err(|e| e.to_string())?
@@ -359,6 +374,9 @@ pub async fn ensure_stack(app: &AppHandle, vpns: &VpnState, id: Uuid) -> Result<
     }
     if let Some(stack) = vpns.stack(id) {
         return Ok(stack);
+    }
+    if let Some(why) = waits_for_person(vpns, id) {
+        return Err(stopped(&why));
     }
     connect(app, vpns, id);
     let mut rx = vpns
@@ -376,7 +394,7 @@ pub async fn ensure_stack(app: &AppHandle, vpns: &VpnState, id: Uuid) -> Result<
                     .unwrap()
                     .get(&id)
                     .and_then(|s| s.message.clone())
-                    .unwrap_or_else(|| "the VPN stopped before it connected".to_string()));
+                    .map_or_else(|| "the VPN stopped before it connected".to_string(), |why| stopped(&why)));
             }
         }
     };

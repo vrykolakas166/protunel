@@ -173,7 +173,13 @@ pub async fn run_install_job(app: AppHandle, id: String) -> Result<String, Strin
             let state = worker_app.state::<crate::AppState>();
             let result = install_from_library(&state.plugins_dir, &state.plugin_book, &id,
                 |progress| state.plugin_installs.update(&worker_app, progress)).await;
-            if result.is_ok() { let _ = worker_app.emit(crate::events::VPNS_CHANGED_EVENT, ()); }
+            if result.is_ok() {
+                // It may have been what their error was about.
+                for vpn in state.db.list_vpns().unwrap_or_default().iter().filter(|v| v.plugin_id == id) {
+                    super::clear_error(&worker_app, &state.vpns, vpn.id);
+                }
+                let _ = worker_app.emit(crate::events::VPNS_CHANGED_EVENT, ());
+            }
             state.plugin_installs.finish(&worker_app, &id, result.clone());
             // Done clears quickly; a failure stays long enough to be read.
             let linger = if result.is_ok() { 5 } else { 30 };

@@ -10,6 +10,8 @@ export type SimpleProblem = "auth" | "unreachable" | "hostKey" | "other";
 /** Error texts come from `ssh/mod.rs` and russh/std IO; see `is_fatal`. */
 export function classifyError(message: string): SimpleProblem {
   const text = message.toLowerCase();
+  // The VPN under it, in the VPN's words: a refused password there is not this server's.
+  if (text.includes("the vpn stopped")) return "other";
   if (text.includes("unknown server key") || text.includes("wrong server signature")) return "hostKey";
   if (
     text.includes("authentication failed") ||

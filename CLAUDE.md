@@ -284,7 +284,8 @@ the mode. A start that fails in Full mode is a `router-status` error with the
 reason kept in `RouterSnapshot.error`, the main window offers Retry, and the saved
 config is not touched. The switch only opens the way: a routed VPN comes up
 with the first connection that needs it, or at launch when `connect_vpns_on_start` is set.
-One that ended with an error waits for the person (`vpn::waits_for_person`): a sign-in per
+One that ended with an error waits for the person (`vpn::ensure_stack`, for programs and SSH tunnels; `clear_error`
+when they changed what it was about): a sign-in per
 connection could lock the account.
 
 Any rule or config mutation must end in `router::apply_change` (or `start`) so the

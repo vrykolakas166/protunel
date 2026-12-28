@@ -196,6 +196,7 @@ pub async fn set_vpn(app: &AppHandle, id: Uuid, on: bool) -> Result<(), String> 
         crate::vpn::connect(app, &state.vpns, id);
     } else {
         state.vpns.stop(id);
+        crate::vpn::clear_error(app, &state.vpns, id);
     }
     crate::tray::rebuild_menu(app);
     let _ = app.emit(crate::events::VPNS_CHANGED_EVENT, ());

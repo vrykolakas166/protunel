@@ -1,6 +1,6 @@
 use super::*;
 use crate::commands::{confirm_host_key, reject_host_key};
-use crate::db::PortForward;
+use crate::db::{PortForward, VpnConnection};
 use crate::events::{TunnelStatus, HOST_KEY_PENDING_EVENT, STATUS_EVENT};
 use crate::router::{
     self,
@@ -460,4 +460,91 @@ async fn it_router_stalled_dial_does_not_block_healthy_tunnel() {
         let reply = timeout(Duration::from_secs(23), socks_reply(&mut slow)).await.expect("stalled request should time out");
         assert_eq!(reply, 4, "SOCKS5 host unreachable");
     }).await;
+}
+
+/// A server behind a VPN whose sign-in is refused: the tunnel keeps trying, the VPN
+/// signs in once, and again only after the person changed something.
+#[tokio::test]
+#[ignore = "needs a display (PROTUNEL_IT=1)"]
+async fn it_tunnel_does_not_repeat_a_refused_vpn_sign_in() {
+    run(async |case| {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = case.local_dir().to_path_buf();
+        let signs_in = dir.join("signed-in");
+        let script = format!(
+            r#"#!/bin/sh
+read hello
+echo '{{"type":"hello","protocol":1,"id":"refused","version":"0.1.0","features":[]}}'
+read start
+echo x >> '{}'
+echo '{{"type":"state","phase":"disconnected","error":{{"code":"auth_failed","message":"Authentication failed","retryable":true,"interactive":true}}}}'
+read stop
+"#,
+            signs_in.display()
+        );
+        std::fs::write(dir.join("plugin"), script).unwrap();
+        std::fs::set_permissions(dir.join("plugin"), std::fs::Permissions::from_mode(0o700)).unwrap();
+        let manifest = serde_json::json!({
+            "manifestVersion": 1, "id": "refused", "name": "Refused", "version": "0.1.0",
+            "description": "d", "author": "a", "license": "MIT", "protocol": {"min": 1, "max": 1},
+            "executables": {"linux-x86_64": "plugin"}, "features": [],
+        });
+        std::fs::write(dir.join("plugin.json"), manifest.to_string()).unwrap();
+        std::env::set_var("PROTUNEL_DEV_PLUGINS", &dir);
+        let count = || std::fs::read_to_string(&signs_in).unwrap_or_default().lines().count();
+
+        let state = case.state();
+        let vpn = VpnConnection {
+            id: Uuid::new_v4(), name: "Refused".into(), plugin_id: "refused".into(), config: serde_json::json!({}),
+            group: None, ready: true, dns_servers: vec![], networks: vec!["192.0.2.0/24".into()], manual_on: false,
+        };
+        state.db.insert_vpn(&vpn).unwrap();
+        state.db.insert_router_rule(&RouterRule {
+            id: Uuid::new_v4(), position: 0, enabled: true, kind: RuleKind::IpCidr, pattern: "192.0.2.0/24".into(),
+            port: None, action: RuleAction::Vpn, target_tunnel_id: None, target_vpn_id: Some(vpn.id),
+        }).unwrap();
+        state.router.reload_rules(&state.db).unwrap();
+
+        let tunnel = case.tunnel("192.0.2.10", 22);
+        case.save(&tunnel);
+        case.start(&tunnel).await;
+        let state = case.state();
+        let attempt = async |n: u32| {
+            until("another attempt", async || {
+                state.statuses().into_iter().find(|s| s.tunnel_id == tunnel.id).and_then(|s| s.message).filter(|m| m.starts_with(&format!("attempt {n}:")))
+            }).await
+        };
+        assert!(attempt(1).await.ends_with("the VPN stopped: Authentication failed"));
+        attempt(2).await;
+        assert_eq!(count(), 1);
+
+        crate::vpn::clear_error(case.app, &state.vpns, vpn.id);
+        assert_eq!(state.vpns.statuses()[0].status, TunnelStatus::Disconnected);
+        // Its pause before that is as long as `until` waits.
+        timeout(SHORT * 2, async {
+            while count() < 2 {
+                sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .expect("the tunnel tries the VPN again");
+
+        // Simple mode: turned off, it shows no error and nothing to reconnect.
+        until("the VPN's error", async || {
+            (!state.vpns.is_running(vpn.id) && state.vpns.statuses()[0].status == TunnelStatus::Error).then_some(())
+        })
+        .await;
+        state.settings.modify(|s| s.ui_mode = Some("simple".into())).unwrap();
+        crate::access::set_vpn(case.app, vpn.id, false).await.unwrap();
+        assert_eq!(state.vpns.statuses()[0].status, TunnelStatus::Disconnected);
+        state.settings.modify(|s| s.ui_mode = None).unwrap();
+
+        state.stop_and_wait(tunnel.id).await;
+        state.db.delete_vpn(vpn.id).unwrap();
+        state.db.replace_router_rules(&[]).unwrap();
+        state.router.reload_rules(&state.db).unwrap();
+        state.vpns.forget(vpn.id);
+        std::env::remove_var("PROTUNEL_DEV_PLUGINS");
+    })
+    .await;
 }

@@ -100,6 +100,7 @@ pub async fn create_vpn(app: AppHandle, state: State<'_, AppState>, plugin_id: S
                     if was_running { vpn::connect(&app, &state.vpns, vpn.id); }
                     return Err(error);
                 }
+                vpn::clear_error(&app, &state.vpns, vpn.id);
                 if was_running || (vpn.manual_on && crate::access::is_simple(&app)) {
                     vpn::connect(&app, &state.vpns, vpn.id);
                 }
@@ -691,6 +692,7 @@ async fn replace_profile(
             };
         }
     }
+    vpn::clear_error(app, &state.vpns, id);
     if was_running || (vpn.manual_on && crate::access::is_simple(app)) {
         vpn::connect(app, &state.vpns, id);
     }
@@ -1165,6 +1167,7 @@ pub fn save_vpn_form(
     vpn.dns_servers = dns_servers.into_iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
     vpn.ready = vpn.ready || form_only;
     state.db.update_vpn(&vpn).map_err(|e| e.to_string())?;
+    vpn::clear_error(&app, &state.vpns, id);
     vpns_changed(&app);
     Ok(())
 }
