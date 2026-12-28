@@ -2,6 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+Work goes on in two sessions, one on Windows and one on Linux: read
+`docs/handover.md` first, and update it with your last push.
+
 ## Commands
 
 Package manager is **Bun**. Targets Windows (MSVC toolchain) and Linux x86_64

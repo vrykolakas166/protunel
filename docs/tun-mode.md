@@ -92,6 +92,21 @@ service, engine and a VPN; one server behind the VPN):
 | What if the engine is killed? | The card went and All apps came back by itself in about 2 s |
 | What if protunel is killed with the card up? | Card and service gone; routes, DNS servers and adapters the same as before |
 
+**On Windows, a wider network around the local one** (2026-12-28, real card and
+service, a stand-in for the engine, so no traffic through a tunnel). Wi-Fi was
+`192.168.1.0/24` with its router as the name server, and the network asked for was
+`192.168.0.0/16`:
+
+| Asked for | Routes inside the local network | Another machine on it |
+|---|---|---|
+| The routes planned before `2b3856e` | 15, those Windows adds included | Led to the card, ping lost |
+| The routes planned since | None | Wi-Fi, ping answered |
+| The whole `/16`, service with `plan::guard` | None | Wi-Fi, ping answered |
+| Routes inside the local network and its name server, same service | None | Wi-Fi, ping answered |
+
+The rest of the `/16` led to the card, other addresses and lookups did not, and nothing
+was left afterwards.
+
 **So the patched engine is the choice; no Rust rewrite.** The helper stays small:
 card, routes and copying packets.
 
