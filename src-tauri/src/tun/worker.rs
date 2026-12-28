@@ -81,6 +81,9 @@ pub async fn run(app: AppHandle) {
             set_status(&app, Status::default());
             (failures, next_try) = (0, Some(Instant::now()));
         } else if let Err((problem, message)) = step(&app, &mut session, &mut spare, &mut servers, &mut shown, next_try).await {
+            // What was asked for did not happen. Later the card may come up by itself,
+            // and nothing that happens by itself opens a dialog.
+            app.state::<Tun>().may_approve.store(false, Ordering::Relaxed);
             let lasted = session.as_ref().is_some_and(|s| s.since.elapsed() > STABLE);
             close(&app, &mut session, &mut spare);
             router_down = matches!(problem, Problem::RouterDown);

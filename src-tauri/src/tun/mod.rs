@@ -114,7 +114,8 @@ pub struct Tun {
     /// What the helper left out (`protunel_tun::approval`), as it takes them back.
     pending: Mutex<Vec<String>>,
     /// The person just turned the switch on or changed networks, so what turns out to
-    /// be pending may be asked about. Used up by the next look, like `may_ask`.
+    /// be pending may be asked about. Used up by the next look, like `may_ask`,
+    /// also by one that fails.
     may_approve: AtomicBool,
     approving: AtomicBool,
     /// Goes up with every approval: the helper is then sent everything again.
