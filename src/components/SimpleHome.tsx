@@ -17,7 +17,6 @@ import { CopyLine } from "./CopyLine";
 import { AddressCheck } from "./simple/AddressCheck";
 import { SetupFile } from "./simple/SetupFile";
 import { StateIcon } from "./simple/StateIcon";
-import { Switch } from "./settings/parts";
 import { TunnelToolbar } from "./TunnelToolbar";
 import { VpnSection } from "./VpnSection";
 
@@ -35,7 +34,15 @@ interface Props {
   onDisconnectVpn: (vpn: VpnConnection) => void;
 }
 
-const DOT: Record<SimpleState, string> = { off: "bg-slate", connecting: "bg-amber", ready: "bg-accent", partly: "bg-amber", down: "bg-coral" };
+const FRAME: Record<SimpleState, string> = {
+  off: "border-border bg-surface",
+  connecting: "border-border bg-surface",
+  ready: "border-accent/40 bg-accent/5",
+  partly: "border-amber/50 bg-amber/10",
+  down: "border-coral/50 bg-coral/10",
+};
+/** The switch was turned on, so it never looks off; but green would say it works. */
+const TRACK: Record<SimpleState, string> = { off: "bg-slate/50", connecting: "bg-accent/60", ready: "bg-accent", partly: "bg-amber", down: "bg-coral" };
 const ring = "rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
 const link = `font-medium text-accent hover:underline ${ring}`;
 const quiet = `text-muted hover:text-text hover:underline ${ring}`;
@@ -43,8 +50,9 @@ const small = "rounded-lg border border-border bg-surface px-2.5 py-1 text-xs fo
 
 /**
  * Simple mode's window, for people who open internal sites through connections an
- * administrator set up: Full mode's window without the tunnels. It answers three things: do the sites open, if not whose turn
- * it is, and how to start. What needs no attention stays one click away.
+ * administrator set up. One big switch answers three things: do the sites open, if not
+ * whose turn it is, and how to start. What needs no attention stays one click away.
+ * The VPNs below it look and are added as in Full mode.
  */
 export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns, vpnStatuses, networks, onMessage, onNewVpn, onDisconnectVpn }: Props) {
   const { t } = useTranslation("simple");
@@ -239,18 +247,28 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <section data-tour="access" aria-label={t("title")} className="border-b border-border bg-surface px-4 py-2.5">
-          <div className="flex items-center gap-3">
-            <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${DOT[state]}`} />
+      <div className="px-4 pt-4">
+        <section data-tour="access" aria-label={t("title")} className={`rounded-xl border transition-colors motion-reduce:transition-none ${FRAME[state]}`}>
+          <div className="flex items-center gap-4 p-4">
+            <StateIcon state={state} />
             <div className="min-w-0 flex-1" role="status">
-              <h2 className="font-display text-sm font-semibold text-text">{turning === "off" ? t("turningOff") : t(`state.${state}`)}</h2>
-              {turning !== "off" && <p className="text-[11px] text-muted">{line}</p>}
+              <h2 className="font-display text-lg font-semibold leading-tight text-text">{turning === "off" ? t("turningOff") : t(`state.${state}`)}</h2>
+              {turning !== "off" && <p className="mt-0.5 text-sm text-muted">{line}</p>}
             </div>
-            <Switch label={t("title")} checked={switchedOn} disabled={turning !== null || retrying || notReady} onChange={(next) => void turn(next)} />
+            <button
+              role="switch"
+              aria-checked={switchedOn}
+              aria-label={t("title")}
+              onClick={() => void turn(!switchedOn)}
+              disabled={turning !== null || retrying || notReady}
+              className={`relative h-8 w-14 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:opacity-60 ${TRACK[switchedOn ? state : "off"]}`}
+            >
+              <span className={`absolute left-1 top-1 h-6 w-6 rounded-full bg-surface shadow transition-transform motion-reduce:transition-none ${switchedOn ? "translate-x-6" : ""}`} />
+            </button>
           </div>
 
           {(bad.length > 0 || badVpns.length > 0 || computerProblem || noServer) && (
-            <div role="status" className={`mt-2 space-y-2.5 rounded-md border p-2.5 ${state === "partly" ? "border-amber/40 bg-amber/10" : "border-coral/40 bg-coral/10"}`}>
+            <div role="status" className="space-y-2.5 border-t border-border px-4 py-3">
               {[...problems].map(([text, names]) => (
                 <p key={text} className="text-sm text-text">
                   <span className="font-semibold">{names.join(", ")}:</span> {text}
@@ -265,13 +283,13 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
           )}
 
           {on && byHand && router.port && (
-            <div className="mt-2 space-y-1 text-xs text-muted">
+            <div className="space-y-1 border-t border-border px-4 py-3 text-xs text-muted">
               <p>{t("pacHint")}</p>
               <CopyLine text={`http://127.0.0.1:${router.port}/protunel.pac`} />
             </div>
           )}
 
-          <div className="mt-1.5 pl-5 text-xs">
+          <div className="border-t border-border px-4 py-2.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
               <button aria-expanded={details} onClick={() => setDetails(!details)} className={quiet}>
                 {t("details", {
@@ -305,6 +323,7 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
             {on && !turning && !computerProblem && !noServer && checking && <div className="mt-3"><AddressCheck vpns={vpns} badServers={bad.map((b) => b.tunnel.id)} /></div>}
           </div>
         </section>
+      </div>
 
       <TunnelToolbar total={vpns.length} connected={vpnCount(["connected"])} connecting={vpnCount(["connecting", "reconnecting"])} onAddVpn={onNewVpn} />
       <div className="pt-2">

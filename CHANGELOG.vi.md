@@ -18,7 +18,7 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ### Cải thiện
 
-- Chế độ Đơn giản có bố cục như chế độ Đầy đủ, chỉ bớt phần tunnel. Nếu mạng nội bộ chỉ đi qua VPN, công tắc chính sẽ bật và tắt các VPN đó.
+- Chế độ Đơn giản hiển thị và thêm VPN giống chế độ Đầy đủ. Nếu mạng nội bộ chỉ đi qua VPN, công tắc chính sẽ bật và tắt các VPN đó.
 - Quy tắc router được chuyển vào các kết nối ở lần mở đầu tiên của phiên bản này. protunel liệt kê một lần những gì không chuyển được: regex, wildcard ở giữa tên, quy tắc cho một cổng riêng, chặn kết nối, quy tắc đang tắt và tuyến mặc định đi qua một kết nối. Bản sao cấu hình cũ được giữ trong thư mục backups.
 - Cài đặt có thêm trang Mạng: các mạng luôn đi thẳng, địa chỉ SOCKS5 cho ứng dụng có thiết lập proxy riêng, và các kết nối gần đây kèm đường đi của chúng.
 - Khi công tắc mở mạng cho mọi ứng dụng, tên miền và dải IP công cộng cần quản trị viên duyệt một lần. protunel liệt kê các mục đang chờ và hỏi chung một lượt. Dải IP nội bộ như 10.0.0.0/8 không cần duyệt.

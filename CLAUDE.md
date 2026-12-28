@@ -796,7 +796,7 @@ instead (`access::stands_for`, and `switchVpns` in `simpleMode.ts`: keep the two
 (Full mode uses one or the other): browsers keep the router's VPN DNS and regex rules,
 other programs gain the networks, and a card that fails must never be shown as a
 failure. It serves only what is switched on (`tun::switched`) and never offers
-the service; turning a switch on asks to approve domains, as in Full mode. `SimpleHome` is Full mode's window without the tunnels (it shares `TunnelToolbar` and `VpnSection`; own parts in `components/simple/`) and shows one state for the whole
+the service; turning a switch on asks to approve domains, as in Full mode. `SimpleHome` is one big card with the switch, then Full mode's `TunnelToolbar` and `VpnSection` for the VPNs (own parts in `components/simple/`). It shows one state for the whole
 (`simpleMode.ts` `simpleState`): a server on its second retry or later is a problem
 (`serverHealth` reads "attempt N:" off the status, worded in `ssh/mod.rs`), and nothing
 is "ready" before every server is. Errors are classified (`classifyError`) into what to

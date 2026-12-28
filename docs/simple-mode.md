@@ -52,8 +52,9 @@ off is left to the machine, which may have a way of its own.
   partly, down. Until now the card stayed green with every server down, because a
   server that cannot be reached is retried for ever as "reconnecting". From the second
   try on it counts as a problem (`serverHealth`).
-- Full mode's window without the tunnels: the switch on top, the toolbar (`TunnelToolbar`,
-  which counts VPNs here and has "Add a VPN"), then the VPNs (`VpnSection`).
+- One big card with the switch on top, Simple mode's own. Below it, as in Full mode, the
+  toolbar (`TunnelToolbar`, which counts VPNs here and has "Add a VPN") and the VPNs
+  (`VpnSection`).
 - Where no network leads to a tunnel, the switch turns VPNs on and off: those that
   networks lead to, or all that are ready where none is listed (`access::stands_for`,
   `simpleMode.ts` `switchVpns`). It is on while one of them is. The tray does the same.

@@ -67,7 +67,7 @@ Decided 2026-12-28: no code signing, the app is for personal use.
 
 Newest first, one line each.
 
-- 2026-12-28, Windows: Simple mode's window now shares Full mode's layout, and with VPNs only
+- 2026-12-28, Windows: Simple mode lists and adds VPNs as Full mode does, under its own big card; with VPNs only
   its switch turns those on and off (the owner's wish).
 - 2026-12-28, Windows: with networks behind a VPN only, Simple mode stayed at "Connecting"
   for the terminal's tunnels; found by the owner, fixed. WinSCP import hidden there.
