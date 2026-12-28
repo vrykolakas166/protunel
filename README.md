@@ -46,6 +46,7 @@ Get the latest build from the [Releases page](https://github.com/vrykolakas166/p
 - Each SSH or VPN connection lists the address ranges and domains it leads to. The narrowest one wins.
 - One switch. A virtual network card opens those networks to every program, with no setup in the program.
 - One local SOCKS5 address for command-line tools and programs with their own proxy setting.
+- Simple mode, for people who only open internal sites: import the administrator's file, turn on one switch.
 
 ### Terminal
 

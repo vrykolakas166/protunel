@@ -164,11 +164,11 @@ function RecentConnections({ tunnels, vpns }: { tunnels: Tunnel[]; vpns: VpnConn
         <ul className="max-h-64 divide-y divide-border overflow-y-auto">
           {decisions.slice(0, visible).map((d, i) => (
             <li key={`${d.at}-${d.host}-${i}`} className="flex flex-wrap items-baseline gap-x-2 px-3.5 py-1.5 text-[11px]">
-              <span className="w-16 shrink-0 font-mono text-muted">{formatTimestamp(d.at, "time")}</span>
+              <span className="w-20 shrink-0 whitespace-nowrap font-mono text-muted">{formatTimestamp(d.at, "time")}</span>
               <span className="min-w-0 flex-1 break-all font-mono text-text">
                 {d.host}:{d.port}
               </span>
-              <span className={d.outcome === "ok" ? "text-muted" : "basis-full pl-[4.5rem] break-words text-coral"}>
+              <span className={d.outcome === "ok" ? "text-muted" : "basis-full pl-[5.5rem] break-words text-coral"}>
                 {via(d)}
                 {d.outcome !== "ok" && ` · ${d.outcome}`}
               </span>

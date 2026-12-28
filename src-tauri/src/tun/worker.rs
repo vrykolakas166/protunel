@@ -76,6 +76,9 @@ pub async fn run(app: AppHandle) {
         }
         let on = wanted(&app);
         if !on {
+            // Nothing to approve for: without the service, a card that comes later
+            // was not asked for now.
+            app.state::<Tun>().may_approve.store(false, Ordering::Relaxed);
             close(&app, &mut session, &mut spare);
             spare = None;
             set_status(&app, Status::default());

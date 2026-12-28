@@ -29,7 +29,7 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 - Khi cổng cục bộ của protunel đang bị chiếm, cửa sổ chính báo rõ, có nút Thử lại và giữ nguyên cổng bạn đã chọn.
 - Trên Hyprland, các dòng protunel đưa ra để dán khớp với tệp cấu hình bạn đang dùng: hyprland.lua hoặc hyprland.conf.
 - Cài đặt › Sao lưu có thêm "Xóa toàn bộ dữ liệu": xóa mọi kết nối, mật khẩu đã lưu và cài đặt trên máy, rồi mở lại protunel như mới cài.
-- Trong Simple mode, công tắc mở mạng nội bộ cho cả các chương trình ngoài trình duyệt, nếu máy đã cài dịch vụ mạng protunel. Trên Windows không có bước nào hỏi quyền quản trị viên; trên Linux, tên miền nội bộ cần quyền này một lần.
+- Trong Simple mode, công tắc mở mạng nội bộ cho cả các chương trình ngoài trình duyệt, nếu máy đã cài dịch vụ mạng protunel. Tên miền nội bộ cần quyền quản trị viên một lần, được hỏi khi bạn bật công tắc.
 - Trong Simple mode, thiết lập từ tệp của quản trị viên chỉ còn một bước: mở tệp hoặc kéo tệp vào cửa sổ, nhập passphrase, rồi mạng nội bộ tự bật. Chủ đề và ngôn ngữ của bạn được giữ nguyên.
 
 ### Sửa lỗi

@@ -48,7 +48,8 @@ Updated 2026-12-28 by the Windows session.
       clang, llvm-ar and make are in conda's `pkgs` folder; put them on `PATH`, set
       `LLVM_BIN`, and turn `createUpdaterArtifacts` off, which needs the signing key.
 - [ ] An account without administrator rights; sleep and wake.
-- [ ] Simple mode with a real VPN.
+- [ ] Simple mode with a real VPN. Also new there: turning a switch on asks to approve
+      domains. Not tried in the app yet.
 - [ ] Full mode on a computer with a proxy or PAC address of its own
       (`simple-mode.md`, "Open question for Full mode").
 
@@ -66,6 +67,8 @@ Decided 2026-12-28: no code signing, the app is for personal use.
 
 Newest first, one line each.
 
+- 2026-12-28, Windows: Simple mode asks for approval by itself when a switch is turned on;
+  looked at every Settings page with made-up data, two small layout fixes.
 - 2026-12-28, Windows: the owner tried the complete installer, approval and DBeaver included:
   all as expected.
 - 2026-12-28, Windows: reviewed the approval and reconnecting, tried approval with the real

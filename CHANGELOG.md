@@ -29,7 +29,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 - When protunel's local port is in use, the main window says so and offers Retry, and keeps the port you chose.
 - On Hyprland, the lines protunel gives you to paste follow the config you have: hyprland.lua or hyprland.conf.
 - Settings › Backup has "Remove all data": it deletes every connection, saved password and setting on the computer and starts protunel as if newly installed.
-- In Simple mode the switch also opens the internal network to programs other than the browser, where the protunel network service is installed. On Windows nothing asks for administrator permission; on Linux internal domains need it once.
+- In Simple mode the switch also opens the internal network to programs other than the browser, where the protunel network service is installed. Internal domains need administrator permission once, asked for when you turn the switch on.
 - In Simple mode, setting up from the administrator's file is one step: open it or drop it on the window, enter the passphrase, and the internal network turns on. Your own theme and language stay.
 
 ### Fixes

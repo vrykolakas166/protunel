@@ -217,7 +217,7 @@ export function SettingsPanel({
               </span>
               <h2 className="font-display text-base font-semibold text-text">{t("title")}</h2>
             </div>
-            <nav className="flex gap-1 overflow-x-auto px-2 pb-2 sm:flex-col sm:overflow-visible sm:pb-4">
+            <nav className="flex gap-1 overflow-x-auto [scrollbar-width:thin] px-2 pb-2 sm:flex-col sm:overflow-visible sm:pb-4">
               {pages.map((id) => {
                 const active = id === shownPage;
                 return (

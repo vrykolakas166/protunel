@@ -125,8 +125,9 @@ pub async fn set(app: &AppHandle, on: bool) -> Result<(), String> {
     network_switched(&mut config, on, any_manual_vpn(&state.db));
     state.router.store.update(config.clone())?;
 
-    if on && cfg!(not(windows)) {
-        // Linux may want a password for the card, and this is the moment for it.
+    if on {
+        // The card may want a password on Linux, and domains an administrator's yes
+        // on both systems. This is the moment for it.
         crate::tun::asked_for(app);
     }
     if config.enabled {
@@ -167,6 +168,9 @@ pub async fn set_vpn(app: &AppHandle, id: Uuid, on: bool) -> Result<(), String> 
     if let Err(e) = state.router.store.update(config.clone()) {
         let _ = state.db.set_vpn_manual_on(id, vpn.manual_on);
         return Err(e);
+    }
+    if on {
+        crate::tun::asked_for(app);
     }
     if let Err(e) = crate::router::apply_change(app, needs_restart(&state, &previous, &config)).await {
         let _ = state.db.set_vpn_manual_on(id, vpn.manual_on);

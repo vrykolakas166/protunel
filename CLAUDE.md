@@ -794,8 +794,8 @@ VPN/direct/block rules still work. VPNs have separate saved on/off switches and
 reconnect at launch. Where `tun::available`, the card runs **as well as** the proxy
 (Full mode uses one or the other): browsers keep the router's VPN DNS and regex rules,
 other programs gain the networks, and a card that fails must never be shown as a
-failure. It serves only what is switched on (`tun::switched`) and never asks for rights
-on Windows. `SimpleHome` (parts in `components/simple/`) shows one state for the whole
+failure. It serves only what is switched on (`tun::switched`) and never offers
+the service; turning a switch on asks to approve domains, as in Full mode. `SimpleHome` (parts in `components/simple/`) shows one state for the whole
 (`simpleMode.ts` `simpleState`): a server on its second retry or later is a problem
 (`serverHealth` reads "attempt N:" off the status, worded in `ssh/mod.rs`), and nothing
 is "ready" before every server is. Errors are classified (`classifyError`) into what to
