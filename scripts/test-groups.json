@@ -58,7 +58,7 @@
       ]
     },
     "windows": {
-      "paths": ["src-tauri/src/ssh/drag_out/**", "src-tauri/src/router/system_proxy.rs", "src-tauri/src/secrets.rs", "src-tauri/src/vpn/process.rs", "src-tauri/src/tun/**", "crates/protunel-tun/**", "scripts/build-tun.mjs"],
+      "paths": ["src-tauri/src/ssh/drag_out/**", "src-tauri/src/router/system_proxy.rs", "src-tauri/src/secrets.rs", "src-tauri/src/network.rs", "src-tauri/src/vpn/process.rs", "src-tauri/src/tun/**", "crates/protunel-tun/**", "scripts/build-tun.mjs"],
       "commands": [
         { "argv": ["bun", "run", "build"] },
         { "cwd": "src-tauri", "argv": ["cargo", "test", "--lib", "--locked", "win_"] },
