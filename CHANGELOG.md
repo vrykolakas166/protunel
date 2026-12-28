@@ -31,6 +31,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 - Settings › Backup has "Remove all data": it deletes every connection, saved password and setting on the computer and starts protunel as if newly installed.
 - In Simple mode the switch also opens the internal network to programs other than the browser, where the protunel network service is installed. Internal domains need administrator permission once, asked for when you turn the switch on.
 - In Simple mode, setting up from the administrator's file is one step: open it or drop it on the window, enter the passphrase, and the internal network turns on. Your own theme and language stay.
+- The Windows uninstaller now says what its checkbox deletes: connections, passwords, settings and plugins.
 
 ### Fixes
 

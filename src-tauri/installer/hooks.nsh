@@ -101,6 +101,21 @@ Var ChosenPlugins
   ${EndIf}
 !macroend
 
+; Tauri's checkbox on the uninstaller's first page only says "application data".
+; Say what goes. The template sets its own function for the page; this runs it first.
+!macroundef MUI_UNPAGE_CONFIRM
+!macro MUI_UNPAGE_CONFIRM
+  !define /redef MUI_PAGE_CUSTOMFUNCTION_SHOW un.ConfirmShowWhatGoes
+  Function un.ConfirmShowWhatGoes
+    Call un.ConfirmShow
+    SendMessage $DeleteAppDataCheckbox ${WM_SETTEXT} 0 "STR:Also delete connections, passwords, settings and plugins"
+  FunctionEnd
+
+  ; What Modern UI's own macro does.
+  !insertmacro MUI_UNPAGE_INIT
+  !insertmacro MUI_PAGEDECLARATION_CONFIRM
+!macroend
+
 ; Removing protunel also removes its network helper (All apps), a service in
 ; Program Files that only an administrator may touch: Windows asks once. Not
 ; during an update, and not when nobody is there to answer.
@@ -108,8 +123,8 @@ Var ChosenPlugins
   !insertmacro REMOVE_OLD_FILES
   ${If} $UpdateMode <> 1
     ; Closed first (the template asks again and finds nothing running). Then what a
-    ; killed protunel left of its proxy goes, and with "Delete the application
-    ; data" the passwords in the vault, while the database still lists them.
+    ; killed protunel left of its proxy goes, and with its box ticked
+    ; the passwords in the vault, while the database still lists them.
     !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
     StrCpy $0 ""
     ${If} $DeleteAppDataCheckboxState = 1
