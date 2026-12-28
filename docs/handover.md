@@ -84,6 +84,9 @@ Decided 2026-12-28:
 
 Newest first, one line each.
 
+- 2026-12-28, Linux: `docs/faq.md` and `docs/faq.vi.md`: keep both in step with what the
+  app does and with its button names. The test in `3f9640e` did not compile on Windows,
+  fixed.
 - 2026-12-28, Linux: reviewed the Windows session's work. An SSH tunnel through a refused
   VPN still signed in again at every try; the check is now in `vpn::ensure_stack`, for
   programs and tunnels alike. New settings, a new profile or the missing plugin clear the

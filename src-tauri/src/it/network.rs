@@ -464,6 +464,8 @@ async fn it_router_stalled_dial_does_not_block_healthy_tunnel() {
 
 /// A server behind a VPN whose sign-in is refused: the tunnel keeps trying, the VPN
 /// signs in once, and again only after the person changed something.
+// Its plugin is a shell script.
+#[cfg(unix)]
 #[tokio::test]
 #[ignore = "needs a display (PROTUNEL_IT=1)"]
 async fn it_tunnel_does_not_repeat_a_refused_vpn_sign_in() {

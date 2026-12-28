@@ -98,7 +98,7 @@
     "footer": "Đổi lại bất cứ lúc nào trong Cài đặt › Chung",
     "details": "Thêm về chế độ này",
     "language": "Ngôn ngữ",
-    "simpleDetailLinux": "Quản trị viên thiết lập sẵn máy chủ và gửi bạn tệp cấu hình. Bạn bật mạng nội bộ và, lần đầu, dán một địa chỉ vào cài đặt proxy của trình duyệt."
+    "simpleDetailLinux": "Quản trị viên thiết lập sẵn máy chủ và gửi bạn tệp cấu hình. Bạn bật mạng nội bộ rồi mở trình duyệt. Riêng bản AppImage cần dán một địa chỉ vào cài đặt proxy của trình duyệt ở lần đầu."
   },
   "retrying": "Đang thử lại…"
 }

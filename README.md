@@ -16,7 +16,7 @@
 
 protunel manages SSH tunnels for Windows and Linux (x86_64). Add a host, switch it on, and reach internal sites through it: each connection lists the networks it leads to, and one switch opens them to the programs on your computer. No PuTTY or plink. The same hosts open in a tabbed, split-pane SSH terminal with broadcast typing.
 
-Contents: [Download](#download) | [Features](#features) | [Installation](#installation) | [Linux notes](#linux-notes) | [Internal networks](#internal-networks) | [SSH terminal](#ssh-terminal) | [Export and import](#export-and-import) | [License](#license)
+Contents: [Download](#download) | [Features](#features) | [Installation](#installation) | [Linux notes](#linux-notes) | [Internal networks](#internal-networks) | [SSH terminal](#ssh-terminal) | [Export and import](#export-and-import) | [FAQ](docs/faq.md) ([Tiếng Việt](docs/faq.vi.md)) | [License](#license)
 
 ## Download
 
@@ -223,9 +223,9 @@ Without the service, the switch uses the Windows proxy setting, which browsers a
 
 ### On Linux
 
-Installing the package is the only time an administrator password is needed: the person at the computer can then turn the switch on without one. (Over SSH, or in a copy you built yourself, your system asks each time.) A small helper creates the card `protunel0`, its routes and its name lookups, and ends when the switch is turned off or protunel closes. Nothing stays installed or running, and no setting of yours is changed. If the switch was on, it comes back on with protunel.
+Installing the package needs an administrator password. After that the person at the computer turns the switch on without one, except once for each new domain or public range (see [Approval](#approval)). Over SSH, or in a copy you built yourself, your system asks each time. A small helper creates the card `protunel0`, its routes and its name lookups, and ends when the switch is turned off or protunel closes. Nothing stays installed or running, and no setting of yours is changed. If the switch was on, it comes back on with protunel.
 
-This also means that any program you run can start that helper, and so redirect addresses and names on this computer, without a password. To be asked each time, put this in `/etc/polkit-1/rules.d/10-protunel.rules`:
+This also means that any program you run can start that helper, and so redirect private ranges and what you already approved, without a password. To be asked each time, put this in `/etc/polkit-1/rules.d/10-protunel.rules`:
 
 ```js
 polkit.addRule(function (action) {
@@ -236,6 +236,10 @@ polkit.addRule(function (action) {
 Listed domains are looked up through protunel: with systemd-resolved, by telling it which domains belong to the card; otherwise with an nftables rule (Linux 5.12 or later) that covers the servers in `/etc/resolv.conf`.
 
 The limits above apply too. If a connection to an address inside a listed network has to go direct and the log asks for `rp_filter`, your system drops such answers: set the named setting to 2.
+
+### Approval
+
+When the switch opens networks to every program, domains and public ranges need an administrator's yes once per account. protunel asks right after you turn the switch on or save new networks, and lists what is still waiting. Private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`) and names under `.internal` and `.home.arpa` need none.
 
 ### The local address
 
