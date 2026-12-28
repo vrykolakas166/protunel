@@ -14,12 +14,12 @@ Where the work on 1.0 stands, for whichever session goes on next. Branch:
 
 ## Now
 
-Updated 2026-12-28 by the Linux session.
+Updated 2026-12-28 by the Windows session.
 
 - The full trial on Linux passed, in a virtual machine (`tun-mode.md`, `simple-mode.md`).
 - Next: what is left needs real machines and accounts, or the owner's decision (below).
 - Domains and public ranges now need an administrator's approval once (`tun-mode.md`,
-  section 4). Tried on Linux; on Windows it only compiles, so that comes first there.
+  section 4). Tried on Linux, and on Windows with the real service but not yet from the app.
 - Nobody is in the middle of anything.
 
 ## To do
@@ -35,14 +35,12 @@ Updated 2026-12-28 by the Linux session.
 ### Windows
 
 - [x] The local network stays out of the card (`tun-mode.md`, 2026-12-28).
-- [ ] Approval, never run on Windows. `PROTOCOL` is 3, so the installed service is offered
-      an update first. Then, with a domain listed:
-  - Installing or updating the service: UAC, then a window listing the domain. Yes: it
-    opens in every program. No: nothing is installed.
+- [x] Approval by the service program itself (`tun-mode.md`, section 4, 2026-12-28).
+- [ ] Approval from the app, which needs the engine (see the complete installer below):
+  - A listed domain opens in every program once approved.
   - Adding another domain with the switch on asks at once; "No" leaves the amber box with
     **Approve**, and address ranges keep working. Nothing asks at the next launch.
-  - The window comes to the front and only the console flashes; `.com` shows the warning.
-  - Uninstalling removes `Program Files\protunel\network\approved`; updating keeps it.
+  - The window comes to the front and only the console flashes.
 - [ ] Change of network with a tunnel on (Ethernet to Wi-Fi, All apps on and off): back in
       about 10 s. Offline for 20 s on the same network: open shells survive.
 - [ ] Once more with a complete installer, engine included, before the release. The
@@ -66,6 +64,8 @@ Decided 2026-12-28: no code signing, the app is for personal use.
 
 Newest first, one line each.
 
+- 2026-12-28, Windows: reviewed the approval and reconnecting, tried approval with the real
+  service, and stopped a failed start from asking later by itself (`91b7b59`).
 - 2026-12-28, Linux: tunnels reconnect about 10 s after a move to another network.
 - 2026-12-28, Linux: approval of domains and public ranges, tried in the virtual machine.
 - 2026-12-28, Linux: tried the whole app in a virtual machine, all passed; the helper's

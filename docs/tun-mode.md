@@ -406,8 +406,21 @@ what was approved, and holds the card on Linux, so it can also send made-up pack
 this machine. Closing that would mean a helper that only talks to a verified protunel,
 which on Linux an ordinary user's programs can always imitate.
 
-**Not tried yet:** Windows (UAC, then the window), and the dialogs of GNOME and KDE with
-many domains. A VPN that reports other public ranges at each connection would need a new
+**Tried on Windows** (2026-12-28, the real service and card, a small client in the place
+of protunel and its engine):
+
+- Installing with a domain and a public range: UAC, then the window. Nothing was installed
+  before the answer; yes installed the service and wrote the list, which the person's own
+  programs cannot change.
+- Only what was approved, private ranges and `.internal` led to the card. The other range
+  and domain came back as `pending`.
+- `.com` showed the warning, with No as the default. No left everything as it was.
+- Updating kept the list, uninstalling removed it with the folder and the service.
+- The window came to the front once out of three times; twice the Start menu lay over it.
+  The client ran in the background, so protunel itself may do better.
+
+**Not tried yet:** the same from protunel's own window, and the dialogs of GNOME and KDE
+with many domains. A VPN that reports other public ranges at each connection would need a new
 approval for each.
 
 ### Engine
