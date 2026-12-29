@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-29
+
 ### Highlights
 
 - One switch, "Internal network access", replaces the Router panel in Full mode. Each SSH or VPN connection now lists the networks it leads to: address ranges and domains, which include their subdomains. The narrowest network wins, so there is no rule order to keep.
