@@ -14,16 +14,16 @@ Where the work on 1.0 stands, for whichever session goes on next. Branch:
 
 ## Now
 
-Updated 2026-12-28 by the Windows session.
+Updated 2026-12-29 by the Windows session.
 
 - The full trial on Linux passed, in a virtual machine (`tun-mode.md`, `simple-mode.md`).
-- Next: what is left needs real machines and accounts, or the owner's decision (below).
+- The Windows trials before 1.0.0 are over: what was tried passed, with three fixes on the
+  way (log, 2026-12-29). What was not tried is listed under "Left to the user test"; the
+  owner accepts it for 1.0.0, and a group of users tests the app next.
 - Domains and public ranges now need an administrator's approval once (`tun-mode.md`,
   section 4). Tried on both systems, on Windows with the complete installer.
-- Simple and Full mode changed after that installer was tried: what the switches do, the
-  VPN rows, "Reconnect now" (`f054bb2` to `da1a773`). The owner tried them on Windows in dev
-  mode, all as expected; on Linux nobody has looked at them. Two fixes came after that
-  trial, from a review (see the log): tests pass, not tried with a real VPN.
+- Simple and Full mode changed on 2026-12-28 (`f054bb2` to `da1a773`): what the switches do,
+  the VPN rows, "Reconnect now". Tried on Windows; on Linux nobody has looked at them.
 - What a switch does now. Simple mode: a VPN's own switch connects it and opens its
   networks; the big switch is for tunnels and is not shown with VPNs only. Full mode: the
   switch only opens the way, and a VPN connects with the first connection that needs it.
@@ -46,22 +46,37 @@ Updated 2026-12-28 by the Windows session.
 - [x] Approval by the service program itself (`tun-mode.md`, section 4, 2026-12-28).
 - [x] Approval from the app, with the complete `.exe` installer and engine (`tun-mode.md`,
       section 4, 2026-12-28). DBeaver reached a real server. Ping does not work, as designed.
-- [ ] A start that failed must not ask for approval later (`91b7b59`, no test of its own):
-      with a domain waiting and protunel's port taken by another program, turn the switch
-      on, then free the port. No dialog may open by itself.
-- [ ] Change of network with a tunnel on: only tried on Linux. The owner skipped it here,
-      since it cuts their own connection. Windows reads its cards with code of its own; if
-      that failed, a tunnel would come back after a minute, as before.
-- [ ] The same installer once more after the version bump, and the `.msi`. To build it here:
-      clang, llvm-ar and make are in conda's `pkgs` folder; put them on `PATH`, set
-      `LLVM_BIN`, and turn `createUpdaterArtifacts` off, which needs the signing key.
-- [ ] An account without administrator rights; sleep and wake.
+- [x] A start that failed does not ask for approval later (2026-12-29): protunel's port taken,
+      a domain waiting. Nothing opened by itself, only after the switch was turned on again.
+- [x] Both installers built as 1.0.0 (2026-12-29). `.exe` over 0.14.6: connections and
+      passwords kept, the enabled rule became a network, a backup was made, browser and
+      DBeaver worked; uninstalled clean. `.msi`: installed, card up and down, then uninstalled
+      with the card up: no service, card, folder or proxy left. Browser and DBeaver were not
+      repeated with the `.msi`. To build here: clang, llvm-ar and make are in conda's `pkgs`
+      folder; put them on `PATH`, set `LLVM_BIN`, and turn `createUpdaterArtifacts` off, which
+      needs the signing key.
 - [x] Simple and Full mode with real VPNs, and "Reconnect now" (the owner, dev mode,
       2026-12-28).
-- [ ] A VPN with a wrong password, Full mode, switch on: it tries once, stays at its error
-      while programs keep asking for its networks, and "Reconnect now" tries again.
-- [ ] Full mode on a computer with a proxy or PAC address of its own
-      (`simple-mode.md`, "Open question for Full mode").
+- [x] A VPN with a wrong password, Full mode, switch on (2026-12-29, a test server that counts
+      and refuses): one sign-in, none more for 40 calls into its network and an SSH tunnel
+      that kept trying; "Reconnect now" and a newly saved password one each. Not tried: the
+      right password after a wrong one.
+- [x] A proxy and a PAC address of the computer's own (2026-12-29, made-up ones, Full mode
+      without the network service): back as they were after the switch was turned off and
+      after quitting.
+
+### Left to the user test
+
+Not tried on Windows. The owner accepts them for 1.0.0.
+
+- [ ] Change of network with a tunnel on. Windows reads its cards with code of its own; if
+      that fails, a tunnel comes back after a minute, as before.
+- [ ] Sleep and wake with the switch, a tunnel and a VPN on: all of them and the Internet
+      should be back within a minute or so.
+- [ ] An account without administrator rights: approve with an administrator's password, and
+      cancel, which the app should take as a no.
+- [ ] "No" in the approval window, in the app. The fix (`3d648c4`) was tried with the service
+      program alone.
 
 ### Release
 
@@ -84,6 +99,10 @@ Decided 2026-12-28:
 
 Newest first, one line each.
 
+- 2026-12-29, Windows: the trials before 1.0.0, done with the owner. Fixed on the way: a new
+  VPN takes its networks in the same form (`59005cc`), the sign-in window says when the
+  password was refused (`5fd0d95`), and "No" in the Windows approval window is no longer
+  reported as a failed installer (`3d648c4`).
 - 2026-12-28, Linux: `docs/faq.md` and `docs/faq.vi.md`: keep both in step with what the
   app does and with its button names. The test in `3f9640e` did not compile on Windows,
   fixed.
