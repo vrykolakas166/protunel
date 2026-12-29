@@ -1,4 +1,4 @@
-# protunel 1.0: one switch
+# protunel 0.15: one switch
 
 Status: **approved, being built** (2026-12-25; see the work plan). Builds on
 [tun-mode.md](tun-mode.md), which holds the trials it relies on.
@@ -7,7 +7,7 @@ Status: **approved, being built** (2026-12-25; see the work plan). Builds on
 
 protunel gathered six ways into the same networks: a SOCKS port per tunnel, port
 forwards, the router port, PAC, the system proxy and All apps. People have to
-combine a connection, a rule and the right switch. Version 1.0 leaves three
+combine a connection, a rule and the right switch. Version 0.15 leaves three
 things to understand, the same on Windows and Linux:
 
 1. **Connections.** SSH or VPN. Each lists the networks it leads to: IPv4 ranges
@@ -29,7 +29,7 @@ The router stays as the engine behind the switch. Its panel goes.
 
 ## What goes
 
-| Today | 1.0 |
+| Today | 0.15 |
 |---|---|
 | System proxy, PAC, bypass list | No switch of their own. The one switch uses them where the network service is not installed, and the PAC address stays for the AppImage |
 | Router panel, rule order, regex, port conditions, block | Removed; networks belong to connections |
@@ -52,7 +52,7 @@ Any target whose route changes, for example because a wide rule stood above a
 narrow one, joins that list. The export format is unchanged: networks are written as
 rules, narrowest first, and an import converts them back, older files included.
 
-Decided (2026-12-25): rules that cannot be converted stop working in 1.0. The first
+Decided (2026-12-25): rules that cannot be converted stop working in 0.15. The first
 launch lists them once, with what each one did, and the backup keeps them.
 
 ## Cleaning up after older versions
@@ -77,7 +77,7 @@ launch lists them once, with what each one did, and the backup keeps them.
   uninstaller does.
 - The service, shortcuts and autostart entry stay.
 
-**On first launch of 1.0**, in this order, each step safe to repeat:
+**On first launch of 0.15**, in this order, each step safe to repeat:
 
 1. Restore the system proxy from its backup.
 2. Copy the database (SQLite's own backup, not a file copy), `router.json` and
@@ -143,11 +143,11 @@ stay in the vault, so migration never deletes vault entries.
    the download inside the app was not part of it. The released 0.14.6 `.msi` to a new
    one, in Full mode: the same, and the update installs the network service, so the
    switch moves from the proxy to the card by itself. Uninstalling the `.msi` leaves a
-   person's start-with-Windows entry, pointing at nothing. Left: release 1.0.
+   person's start-with-Windows entry, pointing at nothing. Left: release 0.15.
 
 ## Decisions needed
 
-1. Settled: rules that cannot be converted are dropped at 1.0.
+1. Settled: rules that cannot be converted are dropped at 0.15.
 2. Settled: without the service the switch uses the system proxy, for browsers and
    apps that follow it, and offers "Open to all apps", which installs the service.
 3. Settled: no separate patch. The proxy problem it was for does not happen.

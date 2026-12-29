@@ -1,6 +1,6 @@
 # Câu hỏi thường gặp
 
-Viết cho protunel 1.0. Bản tiếng Anh: [faq.md](faq.md).
+Viết cho protunel 0.15. Bản tiếng Anh: [faq.md](faq.md).
 
 - [Bắt đầu](#bắt-đầu)
 - [Mạng nội bộ](#mạng-nội-bộ)
@@ -108,7 +108,7 @@ UDP, ping (ICMP) và IPv6 qua công tắc. `ping` không trả lời không có 
 
 ### Các quy tắc router cũ của tôi đâu?
 
-Lần đầu mở bản 1.0 ở chế độ Đầy đủ, protunel chuyển chúng vào từng kết nối và hiện một lần danh sách những gì không chuyển được. Bản sao cấu hình cũ nằm trong thư mục `backups` của [thư mục dữ liệu](#dữ-liệu-và-log-nằm-ở-đâu).
+Lần đầu mở bản 0.15 ở chế độ Đầy đủ, protunel chuyển chúng vào từng kết nối và hiện một lần danh sách những gì không chuyển được. Bản sao cấu hình cũ nằm trong thư mục `backups` của [thư mục dữ liệu](#dữ-liệu-và-log-nằm-ở-đâu).
 
 ## Trình duyệt, database và công cụ dòng lệnh
 

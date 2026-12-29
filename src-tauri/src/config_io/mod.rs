@@ -54,7 +54,7 @@ pub struct ConfigBundle {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plugins: Vec<PluginExport>,
     /// Which of the parts that replace the importer's own were exported: left out,
-    /// they are still written, as defaults. Absent in files from before 1.0.
+    /// they are still written, as defaults. Absent in files from before 0.15.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub included: Option<Included>,
 }

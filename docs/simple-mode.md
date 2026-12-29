@@ -1,4 +1,4 @@
-# Simple mode in 1.0
+# Simple mode in 0.15
 
 Status: **built** (2026-12-26). Answers the questions in [tun-mode.md](tun-mode.md),
 section 7.

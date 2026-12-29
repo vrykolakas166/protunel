@@ -1,7 +1,7 @@
 # Handover between the Windows and Linux sessions
 
-Where the work on 1.0 stands, for whichever session goes on next. Branch:
-`all-apps-windows`. Remove this file before 1.0 is released.
+Where the work on 0.15.0 stands, for whichever session goes on next. Branch:
+`all-apps-windows`. Remove this file before 0.15.0 is released.
 
 **How to use it**
 
@@ -94,11 +94,14 @@ Not tried on Windows. The owner accepts them for 1.0.0.
 
 ### Release
 
-- [ ] Pull request into `master`, then `bun run bump 1.0.0`, tag, publish the draft.
+- [x] Pull request into `master` (#14, 2026-12-29).
+- [ ] Try "After the review" above, then `bun run bump 0.15.0`, tag, publish the draft.
 
 ## For the owner to decide
 
 Nothing open.
+
+Decided 2026-12-29: this release is 0.15.0, not 1.0.0. Older entries here still say 1.0.
 
 Decided 2026-12-28:
 
@@ -113,6 +116,7 @@ Decided 2026-12-28:
 
 Newest first, one line each.
 
+- 2026-12-29, Linux: PR #14 merged. README says what 0.15.0 does (VPNs, installer, export).
 - 2026-12-29, Linux: fixes after the wording and UX review: questions raised in the tray open
   the window, unsaved edits are asked about before quitting, an import never replaces with a
   part the file does not hold, Simple mode with VPNs only has the address check, Escape closes
