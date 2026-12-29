@@ -10,6 +10,8 @@ interface Props {
   preview: ImportPreview;
   /** Not the first file: say what stays. */
   again: boolean;
+  /** There are servers, so the switch goes on after it. A VPN has its own switch. */
+  turnsOn: boolean;
   onDone: (result: ImportResult) => void;
   onClose: () => void;
 }
@@ -19,7 +21,7 @@ interface Props {
  * take; here the answer is always the connections and where they lead. The person's
  * own theme and language stay.
  */
-export function SetupFile({ path, preview, again, onDone, onClose }: Props) {
+export function SetupFile({ path, preview, again, turnsOn, onDone, onClose }: Props) {
   const { t } = useTranslation("simple");
   const { t: tc } = useTranslation("common");
   const [passphrase, setPassphrase] = useState("");
@@ -79,7 +81,7 @@ export function SetupFile({ path, preview, again, onDone, onClose }: Props) {
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} disabled={busy} className={ghostButton}>{tc("cancel")}</button>
           <button type="submit" disabled={busy || (preview.hasSecrets && !passphrase)} className={primaryButton}>
-            {t(busy ? "setup.busy" : "setup.apply")}
+            {t(busy ? "setup.busy" : turnsOn ? "setup.apply" : "setup.applyOnly")}
           </button>
         </div>
       </form>

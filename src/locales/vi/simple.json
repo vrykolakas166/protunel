@@ -52,7 +52,7 @@
     "opens": "{{host}} phản hồi bình thường, đi qua {{name}}.",
     "outside": "{{host}} phản hồi bình thường, nhưng không thuộc mạng nội bộ.",
     "vpnOff": "{{host}} cần VPN {{name}}. Hãy bật VPN này ở bên dưới.",
-    "serverDown": "{{host}} đi qua {{name}}, mà máy chủ này chưa kết nối được.",
+    "serverDown": "{{host}} đi qua {{name}}, mà kết nối này chưa sẵn sàng.",
     "silent": "Đã kết nối {{name}}, nhưng {{host}} không phản hồi. Có thể chính trang này đang ngừng hoạt động.",
     "unknown": "{{host}} không phản hồi và chưa có trong danh sách mạng nội bộ. Nếu là trang nội bộ, nhờ quản trị viên thêm vào.",
     "blocked": "{{host}} bị chặn theo thiết lập của quản trị viên.",
@@ -70,7 +70,8 @@
     "pluginErrors": "Chưa cài được phần hỗ trợ VPN: {{errors}}",
     "apply": "Thiết lập và bật",
     "busy": "Đang thiết lập…",
-    "keeps": "VPN riêng, chủ đề và ngôn ngữ của bạn được giữ nguyên."
+    "keeps": "VPN riêng, chủ đề và ngôn ngữ của bạn được giữ nguyên.",
+    "applyOnly": "Thiết lập"
   },
   "empty": {
     "title": "Bắt đầu với tệp từ quản trị viên",

@@ -22,7 +22,7 @@ interface Props {
 
 export function ImportView({ importPath, preview, busy, setBusy, setError, onImported, onChangeFile, onCancel }: Props) {
   const { t } = useTranslation("configPanel");
-  const [toggles, setToggles] = useState<ImportToggles>({ ...DEFAULT_IMPORT_TOGGLES, uiMode: preview.uiMode !== null });
+  const [toggles, setToggles] = useState<ImportToggles>({ ...DEFAULT_IMPORT_TOGGLES, ...preview.included, uiMode: preview.uiMode !== null });
   const [overwriteConflicts, setOverwriteConflicts] = useState(false);
   const [importPassphrase, setImportPassphrase] = useState("");
   const [skipSecrets, setSkipSecrets] = useState(false);
@@ -104,7 +104,8 @@ export function ImportView({ importPath, preview, busy, setBusy, setError, onImp
                 onChange={(v) => setToggles({ ...toggles, router: v })}
                 icon={<RouteIcon />}
                 title={t("import.router")}
-                detail={
+                disabled={!preview.included.router}
+                detail={!preview.included.router ? t("import.notInFile") :
                   <Trans
                     t={t}
                     i18nKey="import.routerDetail"
@@ -121,7 +122,8 @@ export function ImportView({ importPath, preview, busy, setBusy, setError, onImp
                 onChange={(v) => setToggles({ ...toggles, settings: v })}
                 icon={<SlidersIcon />}
                 title={t("import.settings")}
-                detail={t("import.settingsDetail")}
+                disabled={!preview.included.settings}
+                detail={t(preview.included.settings ? "import.settingsDetail" : "import.notInFile")}
               />
               <OptionCard
                 checked={toggles.knownHosts}

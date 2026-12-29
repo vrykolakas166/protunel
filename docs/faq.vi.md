@@ -29,7 +29,7 @@ Viết cho protunel 1.0. Bản tiếng Anh: [faq.md](faq.md).
 - **Đơn giản**: bạn chỉ cần mở trang nội bộ, và quản trị viên đã gửi cho bạn một tệp cấu hình.
 - **Đầy đủ**: bạn tự tạo kết nối, hoặc cần terminal, tệp, port forward.
 
-Đổi lại bất cứ lúc nào ở Cài đặt › Chung › Giao diện.
+Đổi lại bất cứ lúc nào ở Cài đặt › Chung › Chế độ sử dụng.
 
 ### Tôi vừa cài ở chế độ Đầy đủ, làm gì trước?
 
@@ -173,7 +173,7 @@ Khai báo địa chỉ máy chủ đó, hoặc dải chứa nó, trong các mạ
 
 ### "Chứng chỉ máy chủ đã thay đổi" nghĩa là gì?
 
-Gateway đưa ra chứng chỉ khác lần trước. Hãy hỏi quản trị viên trước khi bấm **Quên mã pin đã lưu**: đây có thể là gia hạn chứng chỉ, cũng có thể là có người chặn kết nối.
+Gateway đưa ra chứng chỉ khác lần trước. Hãy hỏi quản trị viên trước khi bấm **Quên vân tay đã lưu**: đây có thể là gia hạn chứng chỉ, cũng có thể là có người chặn kết nối.
 
 ## Tunnel SSH
 
@@ -383,12 +383,12 @@ Tunnel đang chạy tự kết nối lại sau khi cập nhật từ trong ứng
 
 ### Đóng cửa sổ thì protunel có dừng không?
 
-Mặc định là không: protunel ẩn xuống khay hệ thống và tunnel vẫn chạy. Muốn thoát, dùng **Thoát** trong menu ở khay, hoặc tắt Cài đặt › Chung › **Đóng xuống khay hệ thống**.
+Mặc định là không: protunel ẩn xuống khay hệ thống và tunnel vẫn chạy. Muốn thoát, dùng **Thoát** trong menu ở khay, hoặc tắt Cài đặt › Chung › **Đóng xuống khay hệ thống**. Nếu trình sửa tệp còn nội dung chưa lưu, protunel hỏi về nội dung đó trước; trả lời xong thì thoát lại lần nữa.
 
 ### Gỡ sạch thế nào?
 
 1. Cài đặt › Sao lưu › **Xóa toàn bộ dữ liệu**. Thao tác này xóa mọi kết nối, mật khẩu và cài đặt, và không thể hoàn tác.
-2. Gỡ protunel như một ứng dụng bình thường.
+2. Gỡ protunel như một ứng dụng bình thường. Trên Windows, chọn **Yes** khi được hỏi quyền quản trị để gỡ luôn dịch vụ mạng.
 
 Với bản `.exe`, trình gỡ cũng có ô đánh dấu để xóa dữ liệu và mật khẩu.
 

@@ -36,8 +36,16 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 - Trong Simple mode, thiết lập từ tệp của quản trị viên chỉ còn một bước: mở tệp hoặc kéo tệp vào cửa sổ, nhập passphrase, rồi mạng nội bộ tự bật. Chủ đề và ngôn ngữ của bạn được giữ nguyên.
 - Trình gỡ cài đặt trên Windows nay ghi rõ ô đánh dấu sẽ xóa gì: kết nối, mật khẩu, cài đặt và plugin.
 
+- Xóa một workspace, hoặc thay nó bằng các tab đang mở, giờ có hỏi lại.
+- Phím Esc đóng hộp thoại trên cùng, và chỉ hộp thoại đó.
+- Khi xuất cấu hình, mạng và thiết lập chung của VPN được kèm theo, trừ khi bạn chọn "Chỉ plugin".
+
 ### Sửa lỗi
 
+- Khi VPN cần đăng nhập hoặc gặp khóa máy chủ lạ, cửa sổ giờ tự hiện lên nếu protunel đang ở khay hệ thống. Trước đây câu hỏi chờ mà không ai thấy cho tới khi hết hạn.
+- Sau khi bạn hủy câu hỏi về chứng chỉ VPN, câu hỏi đó không hiện lại cho tới khi mở lại protunel.
+- Thoát hoặc cập nhật protunel không còn làm mất nội dung chưa lưu trong trình sửa tệp: ứng dụng hỏi trước.
+- Nhập tệp được xuất mà không có quy tắc router hoặc cài đặt không còn thay phần của bạn bằng phần trống.
 - Khi máy chủ VPN từ chối mật khẩu, cửa sổ đăng nhập mở lại giờ nói rõ lý do.
 - VPN bị từ chối đăng nhập không còn tự đăng nhập lại theo từng kết nối tới mạng của nó, hoặc mỗi lần một tunnel SSH đi qua nó thử lại, việc có thể làm khóa tài khoản. VPN chờ đến khi bạn kết nối lại hoặc đổi cài đặt của nó.
 - Gỡ bản .exe có tích ô xóa dữ liệu ứng dụng vẫn để lại mật khẩu trong kho thông tin đăng nhập của Windows. Giờ các mật khẩu này cũng được xóa. Với bản .msi, hãy dùng "Xóa toàn bộ dữ liệu" trước khi gỡ.

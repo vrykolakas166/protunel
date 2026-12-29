@@ -156,6 +156,10 @@ function App() {
   tunnelsRef.current = tunnels;
   simpleRef.current = settings?.uiMode === "simple";
   const vpnState = useVpns();
+  // Put aside once is not for good: the next try that fails the same way asks again.
+  useEffect(() => {
+    if (dismissedVpnIdentity && vpnState.statuses[dismissedVpnIdentity.split(":")[0]]?.status !== "error") setDismissedVpnIdentity(null);
+  }, [dismissedVpnIdentity, vpnState.statuses]);
   const requestVpnOff = useCallback(async (vpn: VpnConnection) => {
     const simple = settings?.uiMode === "simple";
     try {
@@ -224,7 +228,11 @@ function App() {
     };
   }, []);
 
-  const restart = useRestartToUpdate(statuses, (text) => setMessage({ text, isError: true }));
+  /** Tunnels and VPNs that quitting or restarting would drop. */
+  const running = [...Object.values(statuses), ...Object.values(vpnState.statuses)].some(
+    (s) => s.status !== "disconnected" && s.status !== "error",
+  );
+  const restart = useRestartToUpdate(running, (text) => setMessage({ text, isError: true }));
 
   useEffect(() => {
     if (!message) return;
@@ -421,7 +429,7 @@ function App() {
         <ConfirmDialog
           title={t("quitTitle")}
           message={
-            Object.values(statuses).some((s) => s.status !== "disconnected" && s.status !== "error")
+            running
               ? t(hasTray ? "quitMessageRunning" : "quitNoTrayRunning")
               : t(hasTray ? "quitMessage" : "quitNoTray")
           }
@@ -761,7 +769,7 @@ function App() {
       {restart.confirming && (
         <ConfirmDialog
           title={t("restartTitle", { version: updates?.version ?? "" })}
-          message={t("restartMessage", { count: restart.liveTunnels })}
+          message={t("restartMessage")}
           confirmLabel={t("restartToUpdate")}
           tone="accent"
           onConfirm={restart.confirm}

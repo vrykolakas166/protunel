@@ -14,7 +14,11 @@ Where the work on 1.0 stands, for whichever session goes on next. Branch:
 
 ## Now
 
-Updated 2026-12-29 by the Windows session.
+Updated 2026-12-29 by the Linux session.
+
+- A review of wording and UX of the whole app led to a round of fixes (log, 2026-12-29).
+  They passed the tests; nobody has looked at them in the running app yet. See "After the
+  review" below for what to try on Windows.
 
 - The full trial on Linux passed, in a virtual machine (`tun-mode.md`, `simple-mode.md`).
 - The Windows trials before 1.0.0 are over: what was tried passed, with three fixes on the
@@ -65,6 +69,16 @@ Updated 2026-12-29 by the Windows session.
       without the network service): back as they were after the switch was turned off and
       after quitting.
 
+### After the review of 2026-12-29 (Windows)
+
+- [ ] Uninstall the `.exe` and answer "No" to UAC: a box offers Retry, Ignore and Abort. Abort
+      keeps protunel whole, Retry asks again, Ignore uninstalls and leaves the service. The
+      service is now removed before `--clean-up` runs. Only compiled so far.
+- [ ] protunel in the tray, switch on, a program calls into the network of a VPN that needs a
+      password or one-time code: the main window comes up with the question.
+- [ ] Exit in the tray with an unsaved file in the terminal's editor: the terminal window
+      comes up and asks; protunel keeps running until Exit is chosen again.
+
 ### Left to the user test
 
 Not tried on Windows. The owner accepts them for 1.0.0.
@@ -99,6 +113,10 @@ Decided 2026-12-28:
 
 Newest first, one line each.
 
+- 2026-12-29, Linux: fixes after the wording and UX review: questions raised in the tray open
+  the window, unsaved edits are asked about before quitting, an import never replaces with a
+  part the file does not hold, Simple mode with VPNs only has the address check, Escape closes
+  only the top dialog, and wording. The installer stays in English (the owner).
 - 2026-12-29, Windows: the trials before 1.0.0, done with the owner. Fixed on the way: a new
   VPN takes its networks in the same form (`59005cc`), the sign-in window says when the
   password was refused (`5fd0d95`), and "No" in the Windows approval window is no longer

@@ -145,6 +145,9 @@ test("an address check says whose problem it is", () => {
   expect(key({})).toBe("silent");
   expect(key({}, [], ["a"])).toBe("serverDown");
   expect(key({ action: "vpn" }, [{ id: "a", manualOn: false }])).toBe("vpnOff");
+  // Switched on, but it failed or is still signing in.
+  expect(key({ action: "vpn" }, [{ id: "a", manualOn: true }], ["a"])).toBe("serverDown");
+  expect(key({ action: "vpn" }, [{ id: "a", manualOn: true }])).toBe("silent");
   expect(key({ action: "direct", connection: null, connectionId: null, reached: true })).toBe("outside");
   expect(key({ action: "direct", connection: null, connectionId: null })).toBe("unknown");
   expect(key({ action: "block", connection: null })).toBe("blocked");

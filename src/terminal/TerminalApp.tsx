@@ -726,6 +726,8 @@ export function TerminalApp() {
     onSaveButton,
     tabMenu,
     workspaceMenu,
+    workspaceLoss,
+    settleWorkspaceLoss,
   } = useWorkspaces({
     tabs,
     byId,
@@ -1024,6 +1026,8 @@ export function TerminalApp() {
         namedWorkspaces={namedWorkspaces}
         tabs={tabs}
         commitWorkspace={commitWorkspace}
+        workspaceLoss={workspaceLoss}
+        settleWorkspaceLoss={settleWorkspaceLoss}
         pendingPaste={pendingPaste}
         setPendingPaste={setPendingPaste}
         pendingUnsaved={pendingUnsaved}

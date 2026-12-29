@@ -30,6 +30,7 @@ export function PromptDialog({ title, label, initial = "", confirmLabel, hint, v
       onClose={onCancel}
       size="sm"
       dismissible={false}
+      escape
     >
       <form onSubmit={submit}>
         <label className="block text-xs font-medium text-muted">

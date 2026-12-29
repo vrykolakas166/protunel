@@ -21,14 +21,12 @@
     "agent": "Có tunnel dùng SSH agent nhưng phiên này chưa có SSH_AUTH_SOCK:",
     "hyprlandNote": "Các dòng bắt đầu bằng {{starts}} đặt vào {{file}}; đăng xuất rồi đăng nhập lại để áp dụng."
   },
-  "preferences": "Giao diện",
+  "preferences": "Chủ đề",
   "preferencesTooltip": "Chọn chủ đề",
   "languageTooltip": "Ngôn ngữ",
   "bulkAdded": "Đã thêm {{count}} tunnel.",
   "restartToUpdate": "Khởi động lại để cập nhật",
   "restartTitle": "Khởi động lại để cập nhật lên {{version}}?",
-  "restartMessage_one": "1 tunnel và các phiên terminal đang mở sẽ đóng trong lúc protunel khởi động lại. Tunnel sẽ tự kết nối lại sau đó.",
-  "restartMessage_other": "{{count}} tunnel và các phiên terminal đang mở sẽ đóng trong lúc protunel khởi động lại. Các tunnel sẽ tự kết nối lại sau đó.",
   "whatsNewTitle": "Có gì mới trong {{version}}",
   "whatsNewHint": "protunel vừa được cập nhật.",
   "whatsNewEmpty": "Phiên bản này không có ghi chú phát hành.",
@@ -76,9 +74,10 @@
   },
   "quitTitle": "Thoát protunel?",
   "quitMessage": "protunel sẽ đóng. Muốn giữ lại dưới khay hệ thống thì bật Đóng xuống khay hệ thống ở Cài đặt › Chung.",
-  "quitMessageRunning": "Mọi tunnel và phiên terminal sẽ bị đóng. Muốn giữ chúng chạy dưới khay hệ thống thì bật Đóng xuống khay hệ thống ở Cài đặt › Chung.",
+  "quitMessageRunning": "Mọi tunnel, VPN và phiên terminal sẽ bị đóng. Muốn giữ chúng chạy dưới khay hệ thống thì bật Đóng xuống khay hệ thống ở Cài đặt › Chung.",
   "quitNoTray": "protunel sẽ đóng. Màn hình này không có khay hệ thống để giữ nó lại.",
-  "quitNoTrayRunning": "Mọi tunnel và phiên terminal sẽ bị đóng. Màn hình này không có khay hệ thống để giữ chúng chạy; hãy thu nhỏ cửa sổ thay vì đóng.",
+  "quitNoTrayRunning": "Mọi tunnel, VPN và phiên terminal sẽ bị đóng. Màn hình này không có khay hệ thống để giữ chúng chạy; hãy thu nhỏ cửa sổ thay vì đóng.",
   "quit": "Thoát",
-  "new": "Mới"
+  "new": "Mới",
+  "restartMessage": "Các kết nối và phiên terminal đang mở sẽ đóng trong lúc protunel khởi động lại. Tunnel sẽ tự kết nối lại sau đó; VPN có thể hỏi đăng nhập lại."
 }

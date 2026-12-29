@@ -173,7 +173,7 @@ List the server's address, or a range that holds it, in the VPN's networks. The 
 
 ### What does a changed server certificate mean?
 
-The gateway shows another certificate than last time. Ask your administrator before you click **Forget saved pin**: it may be a renewed certificate, or somebody intercepting the connection.
+The gateway shows another certificate than last time. Ask your administrator before you click **Forget saved fingerprint**: it may be a renewed certificate, or somebody intercepting the connection.
 
 ## SSH tunnels
 
@@ -383,12 +383,12 @@ Running tunnels reconnect after an update from inside the app.
 
 ### Does closing the window stop protunel?
 
-Not by default: it hides in the system tray and tunnels keep running. To quit, use **Exit** in the tray menu, or turn off Settings › General › **Close to tray**.
+Not by default: it hides in the system tray and tunnels keep running. To quit, use **Exit** in the tray menu, or turn off Settings › General › **Close to tray**. If the file editor holds unsaved changes, protunel asks about them first; quit again once you have answered.
 
 ### How do I remove everything?
 
 1. Settings › Backup › **Remove all data**. This deletes every connection, password and setting, and cannot be undone.
-2. Uninstall protunel like any other program.
+2. Uninstall protunel like any other program. On Windows, answer **Yes** when asked for administrator permission: that removes the network service too.
 
 The uninstaller of the `.exe` also has a checkbox that removes data and passwords.
 

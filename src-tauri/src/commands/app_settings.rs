@@ -11,7 +11,9 @@ use crate::AppState;
 /// Quits protunel, as the tray's Exit (the same `RunEvent::Exit` cleanup).
 #[tauri::command]
 pub fn quit_app(app: AppHandle) {
-    app.exit(0);
+    if !super::unsaved_edits_first(&app) {
+        app.exit(0);
+    }
 }
 
 #[tauri::command]

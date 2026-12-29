@@ -1,47 +1,45 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { installUpdate } from "../api";
-import type { TunnelRuntimeState } from "./useTunnelEvents";
 
 /**
  * "Restart to update", from the banner, Settings › About or the tray. With
- * tunnels up it asks first (they drop, then come back after the restart);
+ * connections up it asks first (they drop, then come back after the restart);
  * with nothing running there is nothing to ask about.
  */
-export function useRestartToUpdate(statuses: Record<string, TunnelRuntimeState>, onError: (text: string) => void) {
+export function useRestartToUpdate(running: boolean, onError: (text: string) => void) {
   /** The confirmation is open. */
   const [confirming, setConfirming] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
 
-  /** Tunnels that a restart would drop. */
-  const liveTunnels = Object.values(statuses).filter((s) => s.status !== "disconnected" && s.status !== "error").length;
-
-  // The tray's item lands here so the user can be asked.
-  useEffect(() => {
-    const unlisten = listen("update-restart-requested", () => setConfirming(true));
-    return () => {
-      unlisten.then((f) => f());
-    };
-  }, []);
-
   const restart = async () => {
     setConfirming(false);
     setRestarting(true);
     try {
-      await installUpdate(); // only returns if it failed
+      await installUpdate(); // returns if it failed, or if unsaved edits have to be answered for first
     } catch (err) {
       onErrorRef.current(String(err));
     }
     setRestarting(false);
   };
 
+  const request = () => (running ? setConfirming(true) : void restart());
+  // The tray's item lands here so the user can be asked.
+  const latest = useRef(request);
+  latest.current = request;
+  useEffect(() => {
+    const unlisten = listen("update-restart-requested", () => latest.current());
+    return () => {
+      unlisten.then((f) => f());
+    };
+  }, []);
+
   return {
     confirming,
     restarting,
-    liveTunnels,
-    request: () => (liveTunnels > 0 ? setConfirming(true) : void restart()),
+    request,
     confirm: () => void restart(),
     cancel: () => setConfirming(false),
   };

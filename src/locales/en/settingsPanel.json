@@ -12,8 +12,8 @@
   "keepaliveTooltip": "Seconds between keepalive pings so a dead connection gets noticed. 0 disables keepalives.",
   "retriesLabel": "Retries",
   "retriesTooltip": "Give up reconnecting after this many consecutive failed attempts. 0 means never give up.",
-  "portMinTooltip": "Lower bound of the local SOCKS port range suggested when adding a new tunnel.",
-  "portMaxTooltip": "Upper bound of the local SOCKS port range suggested when adding a new tunnel.",
+  "portMinTooltip": "Lowest local port suggested for a new port forward.",
+  "portMaxTooltip": "Highest local port suggested for a new port forward.",
   "checkForUpdates": "Check for updates",
   "checking": "Checking…",
   "updateAvailable": "Version {{version}} is available",
@@ -55,7 +55,7 @@
     },
     "tunnels": {
       "title": "Tunnels",
-      "description": "How tunnels stay connected, and defaults for new ones."
+      "description": "How tunnels stay connected, and the local ports suggested for port forwards."
     },
     "terminal": {
       "title": "Terminal",
@@ -89,7 +89,7 @@
   "showNotificationsHint": "When a tunnel connects, drops or gives up reconnecting.",
   "groups": {
     "reconnect": "Staying connected",
-    "newTunnels": "New tunnels",
+    "newTunnels": "Port forwards",
     "startup": "Startup",
     "notifications": "Notifications",
     "mouse": "Mouse",
@@ -102,11 +102,11 @@
     "smart": "Suggestions & alerts",
     "tours": "Guided tours"
   },
-  "portRangeHint": "Local SOCKS ports suggested when you add a tunnel; the first free one is used.",
+  "portRangeHint": "The first free one is suggested when you add a port forward.",
   "knownHostsHint": "Servers whose host key you have trusted. A changed key is flagged on the tunnel itself.",
   "manageKnownHosts": "Manage known hosts…",
   "autoReconnectHint": "Retries with a growing delay when a tunnel's SSH session drops.",
-  "portRange": "SOCKS port range",
+  "portRange": "Suggested local ports",
   "terminalWebgl": "GPU rendering",
   "terminalWebglHint": "Faster with heavy output. Turn off for the system's own text rendering, often sharper on standard-DPI screens.",
   "terminalDimInactive": "Dim panes without focus",

@@ -116,6 +116,31 @@ Var ChosenPlugins
   !insertmacro MUI_PAGEDECLARATION_CONFIRM
 !macroend
 
+; Sets $0 to the service's program, or to nothing when there is no service or Windows
+; has already marked it for removal.
+!macro FIND_NETWORK_SERVICE
+  ReadRegStr $0 HKLM "SYSTEM\CurrentControlSet\Services\ProtunelNetwork" "ImagePath"
+  ReadRegDWORD $1 HKLM "SYSTEM\CurrentControlSet\Services\ProtunelNetwork" "DeleteFlag"
+  ${If} $1 = 1
+    StrCpy $0 ""
+  ${EndIf}
+!macroend
+
+; Once protunel's folder is gone nothing is left that could remove the service, so a
+; "no" to Windows' question is asked about. Ignore is for people without an administrator.
+!macro REMOVE_NETWORK_SERVICE
+  !insertmacro FIND_NETWORK_SERVICE
+  ${DoWhile} $0 != ""
+    ExecShellWait "runas" "$INSTDIR\resources\protunel-network-service.exe" "uninstall" SW_HIDE
+    !insertmacro FIND_NETWORK_SERVICE
+    ${If} $0 != ""
+      MessageBox MB_ABORTRETRYIGNORE|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "The protunel network service is still installed. Removing it needs administrator permission.$\r$\n$\r$\nRetry: ask again.$\r$\nIgnore: uninstall protunel and leave the service on this computer.$\r$\nAbort: keep protunel." IDRETRY +3 IDIGNORE +2
+      Abort
+      StrCpy $0 ""
+    ${EndIf}
+  ${Loop}
+!macroend
+
 ; Removing protunel also removes its network helper (All apps), a service in
 ; Program Files that only an administrator may touch: Windows asks once. Not
 ; during an update, and not when nobody is there to answer.
@@ -126,17 +151,14 @@ Var ChosenPlugins
     ; killed protunel left of its proxy goes, and with its box ticked
     ; the passwords in the vault, while the database still lists them.
     !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+    ; Before anything is deleted, so that stopping here leaves protunel whole.
+    ${IfNot} ${Silent}
+      !insertmacro REMOVE_NETWORK_SERVICE
+    ${EndIf}
     StrCpy $0 ""
     ${If} $DeleteAppDataCheckboxState = 1
       StrCpy $0 "--passwords"
     ${EndIf}
     ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --clean-up $0'
-  ${EndIf}
-  ${If} $UpdateMode <> 1
-  ${AndIfNot} ${Silent}
-    ReadRegStr $0 HKLM "SYSTEM\CurrentControlSet\Services\ProtunelNetwork" "ImagePath"
-    ${If} $0 != ""
-      ExecShellWait "runas" "$INSTDIR\resources\protunel-network-service.exe" "uninstall" SW_HIDE
-    ${EndIf}
   ${EndIf}
 !macroend

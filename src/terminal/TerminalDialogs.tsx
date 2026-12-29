@@ -14,6 +14,12 @@ export interface PendingPaste {
   resolve: (ok: boolean) => void;
 }
 
+/** Asks before a saved workspace is lost; its menu is one slip away from "Open". */
+export interface WorkspaceLoss {
+  kind: "replace" | "delete";
+  workspace: Workspace;
+}
+
 export interface Naming {
   name: string;
   id: string | null;
@@ -25,6 +31,9 @@ interface Props {
   namedWorkspaces: Workspace[];
   tabs: Tab[];
   commitWorkspace: () => void;
+  workspaceLoss: WorkspaceLoss | null;
+  /** The answer; the question goes either way. */
+  settleWorkspaceLoss: (ok: boolean) => void;
   pendingPaste: PendingPaste | null;
   setPendingPaste: (pending: PendingPaste | null) => void;
   pendingUnsaved: PendingUnsaved | null;
@@ -41,6 +50,8 @@ export function TerminalDialogs({
   namedWorkspaces,
   tabs,
   commitWorkspace,
+  workspaceLoss,
+  settleWorkspaceLoss,
   pendingPaste,
   setPendingPaste,
   pendingUnsaved,
@@ -96,6 +107,15 @@ export function TerminalDialogs({
             </div>
           </form>
         </Modal>
+      )}
+      {workspaceLoss && (
+        <ConfirmDialog
+          title={t(`workspace.${workspaceLoss.kind}Title`, { name: workspaceLoss.workspace.name })}
+          message={t(`workspace.${workspaceLoss.kind}Message`)}
+          confirmLabel={t(`workspace.${workspaceLoss.kind}Confirm`)}
+          onConfirm={() => settleWorkspaceLoss(true)}
+          onCancel={() => settleWorkspaceLoss(false)}
+        />
       )}
       {pendingPaste && (
         <ConfirmDialog

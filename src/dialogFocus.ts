@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 
 /** What Tab can land on inside a dialog. */
 const FOCUSABLE =
@@ -52,4 +52,26 @@ export function useDialogFocus(panelRef: RefObject<HTMLElement | null>, bodyRef?
     const next = e.shiftKey ? (at <= 0 ? items.length - 1 : at - 1) : at === -1 || at === items.length - 1 ? 0 : at + 1;
     items[next].focus();
   };
+}
+
+/**
+ * Escape closes the dialog on top and nothing under it. `onEscape` null: this
+ * dialog does not close that way, and still keeps the key from the ones below.
+ * The last one in the document is on top, as all share one z-index.
+ */
+export function useEscape(panelRef: RefObject<HTMLElement | null>, onEscape: (() => void) | null) {
+  const latest = useRef(onEscape);
+  latest.current = onEscape;
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      // Handled already: that dialog may be gone by now, with this one on top.
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+      const open = document.querySelectorAll('[aria-modal="true"]');
+      if (open[open.length - 1] !== panelRef.current || !latest.current) return;
+      e.preventDefault();
+      latest.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panelRef]);
 }

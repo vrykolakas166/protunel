@@ -70,7 +70,8 @@
     "pluginErrors": "Some VPN support could not be installed: {{errors}}",
     "apply": "Set up and turn on",
     "busy": "Setting up…",
-    "keeps": "Your own VPNs, theme and language stay as they are."
+    "keeps": "Your own VPNs, theme and language stay as they are.",
+    "applyOnly": "Set up"
   },
   "empty": {
     "title": "Start with the file from your administrator",

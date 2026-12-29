@@ -7,11 +7,12 @@ import { verdict } from "./verdict";
 
 interface Props {
   vpns: VpnConnection[];
-  badServers: string[];
+  /** Connections that are not up right now. */
+  notUp: string[];
 }
 
 /** "This page does not open": says whose problem it is. */
-export function AddressCheck({ vpns, badServers }: Props) {
+export function AddressCheck({ vpns, notUp }: Props) {
   const { t } = useTranslation("simple");
   const [address, setAddress] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,7 +38,7 @@ export function AddressCheck({ vpns, badServers }: Props) {
     }
   };
 
-  const found = result && verdict(result, vpns, badServers);
+  const found = result && verdict(result, vpns, notUp);
   // Only a whole address: with a bare name, http or https would be a guess.
   const url = /^https?:\/\//i.test(address.trim()) ? address.trim() : null;
   const tone = error || (found && !found.good) ? "text-amber" : "text-text";

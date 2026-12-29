@@ -28,6 +28,40 @@ pub fn terminal_has_unsaved() -> bool {
     TERMINAL_UNSAVED.load(std::sync::atomic::Ordering::SeqCst)
 }
 
+/// Quitting or restarting would drop unsaved edits: when there are some, brings the
+/// terminal window up with its own question instead and returns true.
+pub fn unsaved_edits_first(app: &AppHandle) -> bool {
+    if !terminal_has_unsaved() {
+        return false;
+    }
+    let Some(window) = app.get_webview_window(TERMINAL_WINDOW) else { return false };
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+    window.emit_to(TERMINAL_WINDOW, crate::events::TERMINAL_CLOSE_REQUESTED_EVENT, ()).is_ok()
+}
+
+/// A question waits for the person (a VPN's password, an unknown host key), often because
+/// another program needed a connection while protunel sat in the tray. Opens the main
+/// window unless one that shows the question is already on screen; that one only blinks
+/// in the taskbar, so nobody's typing goes astray.
+pub fn show_for_question(app: &AppHandle, terminal_shows_it: bool) {
+    let labels: &[&str] = if terminal_shows_it { &["main", TERMINAL_WINDOW] } else { &["main"] };
+    for window in labels.iter().filter_map(|label| app.get_webview_window(label)) {
+        if window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false) {
+            if !window.is_focused().unwrap_or(false) {
+                let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
+            }
+            return;
+        }
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 /// Hides the terminal window and closes its shells (the close button's job).
 pub fn hide_terminal_window(app: &AppHandle) {
     TERMINAL_UNSAVED.store(false, std::sync::atomic::Ordering::SeqCst);

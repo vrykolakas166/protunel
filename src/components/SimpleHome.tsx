@@ -110,6 +110,11 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
     const health = serverHealth(runtime, keyChanged);
     return { tunnel, health, message: runtime?.message ?? null, problem: health !== "bad" ? null : keyChanged ? ("hostKey" as const) : classifyError(runtime?.message ?? "") };
   });
+  // What an address check must not call connected.
+  const notUp = [
+    ...servers.filter((s) => s.health !== "ok").map((s) => s.tunnel.id),
+    ...vpns.filter((v) => vpnStatuses[v.id]?.status !== "connected").map((v) => v.id),
+  ];
   const bad = on && !turning ? servers.filter((s) => s.problem) : [];
   const state: SimpleState = failedToStart
     ? "down"
@@ -199,12 +204,14 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
     <SetupFile
       {...setup}
       again={tunnels.length > 0 || vpns.length > 0}
+      turnsOn={tunnels.length > 0 || setup.preview.tunnels.length > 0}
       onClose={() => setSetup(null)}
       onDone={(result) => {
         setSetup(null);
         if (result.pluginErrors.length) onMessage(t("setup.pluginErrors", { errors: result.pluginErrors.join("; ") }), true);
         // Off first: a server the new file changed may still be connected the old way.
-        if (result.tunnelsAdded + result.tunnelsUpdated > 0) void (async () => {
+        const servers = tunnels.length > 0 || result.tunnelsAdded > 0;
+        if (servers && result.tunnelsAdded + result.tunnelsUpdated + result.rulesReplaced > 0) void (async () => {
           if (on) await turn(false);
           await turn(true);
         })();
@@ -235,6 +242,12 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
     );
   }
 
+  const pac = on && byHand && router.port && (
+    <div className="space-y-1 text-xs text-muted">
+      <p>{t("pacHint")}</p>
+      <CopyLine text={`http://127.0.0.1:${router.port}/protunel.pac`} />
+    </div>
+  );
   const vpnCount = (wanted: string[]) => vpns.filter((v) => v.manualOn && wanted.includes(vpnStatuses[v.id]?.status ?? "")).length;
 
   return (
@@ -274,12 +287,7 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
             </div>
           )}
 
-          {on && byHand && router.port && (
-            <div className="space-y-1 border-t border-border px-4 py-3 text-xs text-muted">
-              <p>{t("pacHint")}</p>
-              <CopyLine text={`http://127.0.0.1:${router.port}/protunel.pac`} />
-            </div>
-          )}
+          {pac && <div className="border-t border-border px-4 py-3">{pac}</div>}
 
           {hasSwitch && <div className="border-t border-border px-4 py-2.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -298,7 +306,7 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
                   ))}
               </ul>
             )}
-            {on && !turning && !computerProblem && !noServer && checking && <div className="mt-3"><AddressCheck vpns={vpns} badServers={bad.map((b) => b.tunnel.id)} /></div>}
+            {on && !turning && !computerProblem && !noServer && checking && <div className="mt-3"><AddressCheck vpns={vpns} notUp={notUp} /></div>}
           </div>}
         </section>
       </div>}
@@ -307,6 +315,15 @@ export function SimpleHome({ tunnels, statuses, router, hostKeyMismatches, vpns,
       <div className="pt-2">
         <VpnSection simple vpns={vpns} statuses={vpnStatuses} networks={networks} onDisconnect={onDisconnectVpn} onError={(text) => onMessage(text, true)} />
       </div>
+
+      {/* With VPNs only there is no card to hold these. */}
+      {!hasSwitch && !computerProblem && on && (
+        <div className="mx-4 mt-2 space-y-3 rounded-lg border border-border px-4 py-2.5 text-xs">
+          {pac}
+          <button aria-expanded={checking} onClick={() => setChecking(!checking)} className={link}>{t(checking ? "check.hide" : "check.ask")}</button>
+          {checking && <AddressCheck vpns={vpns} notUp={notUp} />}
+        </div>
+      )}
 
       {servers.length > 0 && (
         <section aria-label={t("servers")} className="px-3 pb-2 pt-1.5">

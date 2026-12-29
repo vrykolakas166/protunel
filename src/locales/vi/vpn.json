@@ -96,13 +96,13 @@
   "identity": {
     "untrustedTitle": "Tin cậy chứng chỉ máy chủ?",
     "changedTitle": "Chứng chỉ máy chủ đã thay đổi",
-    "untrustedBody": "“{{name}}” tại {{gateway}} cung cấp chứng chỉ máy chủ mà máy tính chưa tin cậy. Hãy kiểm tra mã pin trước khi tin cậy.",
-    "changedBody": "“{{name}}” tại {{gateway}} cung cấp chứng chỉ máy chủ khác. Hãy hỏi quản trị viên trước khi quên mã pin đã lưu.",
+    "untrustedBody": "“{{name}}” tại {{gateway}} cung cấp chứng chỉ máy chủ mà máy tính chưa tin cậy. Hãy đối chiếu vân tay chứng chỉ trước khi tin cậy.",
+    "changedBody": "“{{name}}” tại {{gateway}} cung cấp chứng chỉ máy chủ khác. Hãy hỏi quản trị viên trước khi quên vân tay đã lưu.",
     "subject": "Chủ thể chứng chỉ: {{subject}}",
-    "savedPin": "Mã pin đã lưu: {{pin}}",
-    "offeredPin": "Mã pin mới: {{pin}}",
-    "warning": "Quên mã pin đã lưu không tin cậy chứng chỉ mới. Lần kết nối tiếp theo sẽ hỏi lại.",
+    "savedPin": "Vân tay đã lưu: {{pin}}",
+    "offeredPin": "Vân tay mới: {{pin}}",
+    "warning": "Quên vân tay đã lưu không có nghĩa là tin cậy chứng chỉ mới. Lần kết nối tiếp theo sẽ hỏi lại.",
     "trust": "Tin cậy và kết nối",
-    "forget": "Quên mã pin đã lưu"
+    "forget": "Quên vân tay đã lưu"
   }
 }

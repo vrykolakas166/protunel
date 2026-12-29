@@ -829,6 +829,9 @@ One JSON bundle. The file dialog is driven from **Rust** (`tauri-plugin-dialog`)
 not TS — that keeps file contents off the IPC boundary and out of
 `capabilities/default.json`.
 
+- `ConfigBundle::included` says whether the router and settings parts were exported (they
+  are always written); `included()` guesses for older files. An import never replaces with a
+  part that was left out.
 - Secrets are sealed separately: Argon2id → AES-256-GCM, fresh salt and nonce per
   export. `open()` reports a failed AEAD tag as *wrong passphrase*, because that
   is what it almost always is. Never widen the export to include secrets
@@ -927,7 +930,10 @@ hard-coded English string; everything the webview draws stays in
 Closing the main window hides it (`on_window_event` → `prevent_close` + `hide`)
 unless `settings.close_to_tray` is off (default on): then Rust emits
 `app-close-requested`, the page confirms, and `quit_app` calls `app.exit(0)`
-— same `RunEvent::Exit` cleanup as the tray's Exit. The terminal
+— same `RunEvent::Exit` cleanup as the tray's Exit. Every way out (`quit_app`, tray
+Exit, `install_update`) first asks `commands::unsaved_edits_first`. A question for the
+person that can come up while protunel is in the tray (VPN sign-in, VPN certificate, host
+key) must call `commands::show_for_question` after its event. The terminal
 window always hides. The main window is declared `"visible": false` and shown in `setup`,
 unless the app was started by the OS autostart entry (which passes
 `commands::AUTOSTART_ARG`) and `settings.start_minimized` is on. `setup` also
@@ -1017,6 +1023,8 @@ to quit instead of hiding it.
   `components/config/{ExportView,ImportView,ImportedView}` (shared pieces in
   `config/parts.tsx`); each import pick remounts `ImportView` so its choices
   start over. It listens to `settings-changed` to show imported settings.
+- Escape goes through `useEscape` (`dialogFocus.ts`), never a window listener of a
+  dialog's own: only the topmost `aria-modal` closes. `Modal`'s `escape` follows `dismissible`.
 - Every modal surface (`Modal`, `Drawer`) uses `useDialogFocus`
   (`src/dialogFocus.ts`): focus moves in on open, Tab wraps inside, focus
   returns on close, and the panel is named by its title (`aria-labelledby`).

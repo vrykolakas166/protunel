@@ -47,7 +47,7 @@ export function TunnelToolbar({ total, connected, connecting, searching, onConne
     <div className="px-4 pt-3">
       <div data-tour="bulk" className="flex items-center gap-2 rounded-xl border border-border bg-surface p-2 shadow-sm">
         {/* A ring that fills as tunnels come up; the count says only what is up. */}
-        <span
+        {total > 0 && <span
           title={onAdd && t("toolbar.connectedHint")}
           className="flex items-center gap-2 rounded-full border border-border bg-bg py-1 pl-1 pr-2.5 text-xs text-muted"
         >
@@ -74,7 +74,7 @@ export function TunnelToolbar({ total, connected, connecting, searching, onConne
               </span>
             )}
           </span>
-        </span>
+        </span>}
 
         {onConnectAll && <div className="flex overflow-hidden rounded-lg border border-border bg-bg">
           <button

@@ -260,6 +260,8 @@ export interface ImportPreview {
   /** The UI mode the file asks for ("simple"), if any. */
   uiMode: UiMode | null;
   plugins: PluginPreview[];
+  /** The parts that replace the importer's own, when the file has them. */
+  included: { router: boolean; settings: boolean };
 }
 
 export interface PluginPreview {

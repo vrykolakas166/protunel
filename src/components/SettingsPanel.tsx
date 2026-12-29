@@ -112,14 +112,6 @@ export function SettingsPanel({
     };
   }, []);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !inBackupFlow) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, inBackupFlow]);
-
   if (!settings) return null;
 
   const save = async (next: Settings, base = settings) => {

@@ -96,13 +96,13 @@
   "identity": {
     "untrustedTitle": "Trust server certificate?",
     "changedTitle": "Server certificate changed",
-    "untrustedBody": "“{{name}}” at {{gateway}} presented a certificate your computer does not trust. Check the pin before trusting it.",
-    "changedBody": "“{{name}}” at {{gateway}} presented a different server certificate. Check with your administrator before forgetting the saved pin.",
+    "untrustedBody": "“{{name}}” at {{gateway}} presented a certificate your computer does not trust. Check its fingerprint before trusting it.",
+    "changedBody": "“{{name}}” at {{gateway}} presented a different server certificate. Check with your administrator before forgetting the saved fingerprint.",
     "subject": "Certificate subject: {{subject}}",
-    "savedPin": "Saved pin: {{pin}}",
-    "offeredPin": "New pin: {{pin}}",
-    "warning": "Forgetting the saved pin does not trust the new certificate. The next connection will ask again.",
+    "savedPin": "Saved fingerprint: {{pin}}",
+    "offeredPin": "New fingerprint: {{pin}}",
+    "warning": "Forgetting the saved fingerprint does not trust the new certificate. The next connection will ask again.",
     "trust": "Trust and connect",
-    "forget": "Forget saved pin"
+    "forget": "Forget saved fingerprint"
   }
 }

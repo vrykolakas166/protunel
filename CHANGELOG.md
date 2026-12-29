@@ -36,8 +36,16 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 - In Simple mode, setting up from the administrator's file is one step: open it or drop it on the window, enter the passphrase, and the internal network turns on. Your own theme and language stay.
 - The Windows uninstaller now says what its checkbox deletes: connections, passwords, settings and plugins.
 
+- Deleting a workspace, or replacing it with the open tabs, asks first.
+- Esc closes the dialog on top, and only that one.
+- Exporting takes your VPNs' networks and shared settings along unless you choose "Plugin only".
+
 ### Fixes
 
+- A VPN's sign-in or an unknown host key now brings the window up when protunel is in the tray. Before, the question waited unseen until it timed out.
+- After you cancelled a VPN's certificate question, it did not come back until protunel was restarted.
+- Quitting or updating protunel no longer drops unsaved edits in the file editor: it asks about them first.
+- Importing a file that was exported without router rules or settings no longer replaces yours with empty ones.
 - When a VPN server refuses your password, the sign-in window that opens again now says so.
 - A VPN whose sign-in was refused no longer signs in again for every connection to its networks, or for each try of an SSH tunnel through it, which could lock the account. It waits until you reconnect it or change its settings.
 - Uninstalling the .exe version with "Delete the application data" ticked left saved passwords in Windows' credential store. They are removed now. With the .msi, use "Remove all data" before uninstalling.

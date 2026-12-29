@@ -359,7 +359,9 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
     if id == TOGGLE_WINDOW_ID {
         toggle_window(app);
     } else if id == EXIT_ID {
-        app.exit(0);
+        if !commands::unsaved_edits_first(app) {
+            app.exit(0);
+        }
     } else if id == UPDATE_ID {
         // The main window asks first: tunnels and terminals are about to close.
         if let Some(window) = app.get_webview_window("main") {

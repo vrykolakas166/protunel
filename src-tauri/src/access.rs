@@ -125,9 +125,10 @@ fn needs_restart(state: &AppState, previous: &RouterConfig, config: &RouterConfi
 }
 
 /// Simple mode's switch opens the way to the tunnels. With VPNs only, each has its own
-/// switch, which opens its networks too, and this one is not shown.
+/// switch, which opens its networks too, and this one is not shown; nor with nothing at all.
 pub fn has_switch(state: &AppState) -> bool {
-    !routed_tunnels(&state.db, &state.router).is_empty() || state.db.list_vpns().unwrap_or_default().is_empty()
+    !routed_tunnels(&state.db, &state.router).is_empty()
+        || (state.db.list_vpns().unwrap_or_default().is_empty() && !state.db.list().unwrap_or_default().is_empty())
 }
 
 pub async fn set(app: &AppHandle, on: bool) -> Result<(), String> {

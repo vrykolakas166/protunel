@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { useDialogFocus } from "../dialogFocus";
+import { useDialogFocus, useEscape } from "../dialogFocus";
 import { useTranslation } from "react-i18next";
 
 /** Matches `.drawer-panel-out` in index.css. */
@@ -37,13 +37,7 @@ export function Drawer({ title, onClose, width = 380, children }: Props) {
     if (timer.current !== null) window.clearTimeout(timer.current);
   }, []);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [close]);
+  useEscape(panelRef, close);
 
   return (
     <div className="fixed inset-0 z-50" onMouseDown={(e) => e.target === e.currentTarget && close()}>

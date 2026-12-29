@@ -1,8 +1,8 @@
-import type { Dispatch, MouseEvent as ReactMouseEvent, SetStateAction } from "react";
+import { useState, type Dispatch, type MouseEvent as ReactMouseEvent, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { openMenu, type MenuEntry } from "../contextMenu";
 import type { Tunnel, Workspace } from "../types";
-import type { Naming } from "./TerminalDialogs";
+import type { Naming, WorkspaceLoss } from "./TerminalDialogs";
 import { computeLayout, paneIds, reviveLayout } from "./layout";
 import { LAST_SESSION_ID, deleteWorkspace, saveWorkspace, useTerminalMemory } from "./memory";
 import { makeTab, type Tab } from "./tabs";
@@ -42,6 +42,7 @@ export function useWorkspaces({
 }) {
   const { t } = useTranslation("terminal");
   const memory = useTerminalMemory();
+  const [workspaceLoss, setWorkspaceLoss] = useState<WorkspaceLoss | null>(null);
 
   const namedWorkspaces = memory.workspaces.filter((w) => w.id !== LAST_SESSION_ID);
   const lastSession = memory.workspaces.find((w) => w.id === LAST_SESSION_ID) ?? null;
@@ -154,6 +155,19 @@ export function useWorkspaces({
     return tun ? `${tun.username}@${tun.host}` : null;
   })();
 
+  const settleWorkspaceLoss = (ok: boolean) => {
+    setWorkspaceLoss(null);
+    if (ok && workspaceLoss) {
+      const { kind, workspace } = workspaceLoss;
+      if (kind === "delete") deleteWorkspace(workspace.id);
+      else if (tabs.length > 0) {
+        saveWorkspace({ ...workspace, tabs: tabs.map((tab) => tab.root) });
+        setTabs((prev) => prev.map((tab) => ({ ...tab, workspaceId: workspace.id })));
+      }
+    }
+    refocus();
+  };
+
   const workspaceMenu = (e: ReactMouseEvent, workspace: Workspace) =>
     openMenu(e, [
       { label: t("workspace.open"), action: () => openWorkspace(workspace) },
@@ -165,14 +179,11 @@ export function useWorkspaces({
       {
         label: t("workspace.update"),
         enabled: tabs.length > 0,
-        action: () => {
-          saveWorkspace({ ...workspace, tabs: tabs.map((tab) => tab.root) });
-          setTabs((prev) => prev.map((tab) => ({ ...tab, workspaceId: workspace.id })));
-        },
+        action: () => setWorkspaceLoss({ kind: "replace", workspace }),
       },
       { label: t("workspace.rename"), action: () => setNaming({ name: workspace.name, id: workspace.id }) },
       "separator",
-      { label: t("workspace.delete"), action: () => deleteWorkspace(workspace.id) },
+      { label: t("workspace.delete"), action: () => setWorkspaceLoss({ kind: "delete", workspace }) },
     ]);
 
   return {
@@ -189,5 +200,7 @@ export function useWorkspaces({
     onSaveButton,
     tabMenu,
     workspaceMenu,
+    workspaceLoss,
+    settleWorkspaceLoss,
   };
 }

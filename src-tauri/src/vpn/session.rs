@@ -78,6 +78,7 @@ pub fn spawn_supervisor(
                 }
                 RunEnd::Identity(err) => {
                     emit_status_error(&app, vpns, id, TunnelStatus::Error, Some(err.message.clone()), Vec::new(), Some(&err));
+                    crate::commands::show_for_question(&app, false);
                     break;
                 }
                 RunEnd::Retry(msg) => {
@@ -368,6 +369,7 @@ async fn run_once(
                         pending = Some((p.id, rx));
                         prompt_deadline.as_mut().reset(tokio::time::Instant::now() + PROMPT_TIMEOUT);
                         let _ = tauri::Emitter::emit(app, VPN_PROMPT_EVENT, prompt);
+                        crate::commands::show_for_question(app, false);
                     }
                     PluginToHost::AuthWebview(_) => {
                         break RunEnd::Fatal("this VPN asks for a browser sign-in, which protunel cannot show yet".into());

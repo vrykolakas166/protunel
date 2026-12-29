@@ -82,23 +82,28 @@ export function OptionCard({
   icon,
   title,
   detail,
+  disabled = false,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
+  disabled?: boolean;
   icon: ReactNode;
   title: string;
   detail: ReactNode;
 }) {
   return (
     <label
-      className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 transition-colors focus-within:ring-2 focus-within:ring-accent/40 ${
-        checked ? "border-accent/60 bg-accent/10" : "border-border bg-bg hover:bg-surface-hover"
+      className={`flex items-start gap-2.5 rounded-lg border p-2.5 transition-colors focus-within:ring-2 focus-within:ring-accent/40 ${
+        disabled ? "opacity-60" : "cursor-pointer"
+      } ${
+        checked ? "border-accent/60 bg-accent/10" : `border-border bg-bg ${disabled ? "" : "hover:bg-surface-hover"}`
       }`}
     >
       <input
         type="checkbox"
         className="sr-only"
         checked={checked}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
       />
       <span className={`mt-0.5 ${checked ? "text-accent" : "text-muted"}`}>{icon}</span>

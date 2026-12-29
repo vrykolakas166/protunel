@@ -12,8 +12,8 @@
   "keepaliveTooltip": "Số giây giữa các lần ping keepalive để phát hiện kết nối chết. 0 để tắt keepalive.",
   "retriesLabel": "Số lần thử lại",
   "retriesTooltip": "Ngừng kết nối lại sau số lần thất bại liên tiếp này. 0 nghĩa là không bao giờ bỏ cuộc.",
-  "portMinTooltip": "Giới hạn dưới của dải cổng SOCKS cục bộ được gợi ý khi thêm tunnel mới.",
-  "portMaxTooltip": "Giới hạn trên của dải cổng SOCKS cục bộ được gợi ý khi thêm tunnel mới.",
+  "portMinTooltip": "Cổng cục bộ nhỏ nhất được gợi ý cho port forward mới.",
+  "portMaxTooltip": "Cổng cục bộ lớn nhất được gợi ý cho port forward mới.",
   "checkForUpdates": "Kiểm tra cập nhật",
   "checking": "Đang kiểm tra…",
   "updateAvailable": "Đã có bản {{version}}",
@@ -34,7 +34,7 @@
   "hyprlandAutostart": "Hyprland bỏ qua mục autostart mà tuỳ chọn này ghi ra. Hãy thêm dòng sau vào {{file}}:",
   "updatedByPackageManager": "Cập nhật qua trình quản lý gói của hệ thống.",
   "preferences": {
-    "title": "Giao diện",
+    "title": "Chủ đề",
     "hint": "Thay đổi áp dụng ngay — rê chuột lên chủ đề để xem trước trên cửa sổ."
   },
   "themeSlotLive": "đang dùng",
@@ -55,7 +55,7 @@
     },
     "tunnels": {
       "title": "Tunnel",
-      "description": "Cách tunnel duy trì kết nối, và giá trị mặc định cho tunnel mới."
+      "description": "Cách tunnel duy trì kết nối, và cổng cục bộ gợi ý cho port forward."
     },
     "terminal": {
       "title": "Terminal",
@@ -89,7 +89,7 @@
   "showNotificationsHint": "Khi tunnel kết nối, bị rớt hoặc ngừng thử kết nối lại.",
   "groups": {
     "reconnect": "Duy trì kết nối",
-    "newTunnels": "Tunnel mới",
+    "newTunnels": "Port forward",
     "startup": "Khởi động",
     "notifications": "Thông báo",
     "mouse": "Chuột",
@@ -102,11 +102,11 @@
     "smart": "Gợi ý & thông báo",
     "tours": "Hướng dẫn"
   },
-  "portRangeHint": "Dải cổng SOCKS cục bộ gợi ý khi thêm tunnel; cổng trống đầu tiên được dùng.",
+  "portRangeHint": "Cổng trống đầu tiên được gợi ý khi bạn thêm port forward.",
   "knownHostsHint": "Các máy chủ có khóa bạn đã tin cậy. Khóa bị đổi sẽ được báo ngay trên tunnel.",
   "manageKnownHosts": "Quản lý máy chủ đã tin cậy…",
   "autoReconnectHint": "Thử lại với khoảng chờ tăng dần khi phiên SSH của tunnel bị rớt.",
-  "portRange": "Dải cổng SOCKS",
+  "portRange": "Cổng cục bộ gợi ý",
   "terminalWebgl": "Vẽ bằng GPU",
   "terminalWebglHint": "Nhanh hơn khi output nhiều. Tắt để dùng cách hiển thị chữ của hệ thống, thường nét hơn trên màn hình DPI thường.",
   "terminalDimInactive": "Làm mờ khung không focus",
@@ -134,7 +134,7 @@
   "autoUpdateHint": "protunel kiểm tra vài giờ một lần và tải ngầm; bạn tự chọn lúc khởi động lại.",
   "autoUpdateHintExit": "protunel kiểm tra vài giờ một lần và tải ngầm; bản đã tải được cài khi bạn thoát ứng dụng, hoặc khởi động lại ngay.",
   "mode": {
-    "title": "Giao diện",
+    "title": "Chế độ sử dụng",
     "simple": "Đơn giản",
     "full": "Đầy đủ",
     "simpleHint": "Một công tắc Mạng nội bộ; không sửa được tunnel ở chế độ này.",

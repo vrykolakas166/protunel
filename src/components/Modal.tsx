@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
-import { useDialogFocus } from "../dialogFocus";
+import { useDialogFocus, useEscape } from "../dialogFocus";
 import { useTranslation } from "react-i18next";
 import { fitWindow, popupClosed, popupOpened } from "../windowFit";
 
@@ -27,6 +27,8 @@ interface Props {
    * that must be made on purpose.
    */
   dismissible?: boolean;
+  /** Escape closes it; as `dismissible` unless said otherwise. */
+  escape?: boolean;
   /**
    * No header and no body padding: the content draws its own frame (and its
    * own close button), e.g. Settings' side list.
@@ -45,6 +47,7 @@ export function Modal({
   size = "md",
   borderClassName = "border-border",
   dismissible = true,
+  escape = dismissible,
   bare = false,
   children,
 }: Props) {
@@ -55,6 +58,7 @@ export function Modal({
   const titleId = useId();
 
   const trapTab = useDialogFocus(panelRef, bodyRef);
+  useEscape(panelRef, escape ? onClose : null);
 
   useLayoutEffect(() => {
     popupOpened();

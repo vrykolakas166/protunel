@@ -53,6 +53,28 @@ pub struct ConfigBundle {
     /// VPN plugins the config uses, installed from the library on import.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plugins: Vec<PluginExport>,
+    /// Which of the parts that replace the importer's own were exported: left out,
+    /// they are still written, as defaults. Absent in files from before 1.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub included: Option<Included>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub struct Included {
+    pub router: bool,
+    pub settings: bool,
+}
+
+impl ConfigBundle {
+    /// What an import may replace. An older file does not say: there, a part that
+    /// holds nothing but defaults was left out, and must not wipe anyone's own.
+    fn included(&self) -> Included {
+        self.included.unwrap_or_else(|| Included {
+            router: !self.router_rules.is_empty() || self.router_config != RouterConfig::default(),
+            settings: serde_json::to_value(&self.settings).ok() != serde_json::to_value(Settings::default()).ok(),
+        })
+    }
 }
 
 /// A plugin in a config file, and the VPNs exported with it as skeletons.
@@ -228,6 +250,7 @@ fn build_bundle(
         secrets,
         ui_mode: sections.simple_mode.then(|| "simple".to_string()),
         plugins,
+        included: Some(Included { router: sections.router, settings: sections.settings }),
     })
 }
 
@@ -343,6 +366,8 @@ pub struct ImportPreview {
     /// The UI mode the file asks for, if any (see `ConfigBundle::ui_mode`).
     pub ui_mode: Option<String>,
     pub plugins: Vec<PluginPreview>,
+    /// The parts that replace the importer's own, when the file has them.
+    pub included: Included,
 }
 
 #[derive(Serialize)]
@@ -440,7 +465,9 @@ pub async fn preview_import(
     // see what else is in the file while they retype it.
     let secrets = decrypt_secrets(&bundle, passphrase.as_deref()).ok().flatten();
 
+    let included = bundle.included();
     Ok(ImportPreview {
+        included,
         app_version: bundle.app_version,
         exported_at: bundle.exported_at,
         tunnels,
@@ -633,7 +660,8 @@ pub async fn apply_import(
         }
     }
 
-    if sections.router {
+    let included = bundle.included();
+    if sections.router && included.router {
         let rules = remap_rules(&bundle.router_rules, &id_map);
         result.rules_replaced = rules.len();
         let current = state.router.config();
@@ -661,7 +689,7 @@ pub async fn apply_import(
         }
     }
 
-    if sections.settings {
+    if sections.settings && included.settings {
         // The mode belongs to the person, not the file: only `ui_mode` below
         // (an explicit choice by the exporter) changes it.
         let settings = state.settings.try_modify(|current| {
@@ -716,6 +744,7 @@ mod tests {
             secrets: None,
             ui_mode: None,
             plugins: Vec::new(),
+            included: None,
         };
         let json = serde_json::to_string(&bundle).unwrap();
         assert!(!json.contains("secrets"), "{json}");
@@ -811,6 +840,7 @@ mod import_tests {
             secrets: None,
             ui_mode: None,
             plugins: Vec::new(),
+            included: None,
         })
         .unwrap()
     }
@@ -832,6 +862,20 @@ mod import_tests {
         assert_eq!(remap_jump(&imported[2], &map), None);
         let rules = remap_rules(&[rule(Some(imported[0].id))], &map);
         assert_eq!(rules[0].target_tunnel_id, Some(copy_id));
+    }
+
+    #[test]
+    fn a_part_left_out_of_a_file_replaces_nothing() {
+        let mut bundle = parse_bundle(&bundle_json(FORMAT, VERSION)).unwrap();
+        // An older file does not say what it holds.
+        assert!(!bundle.included().router && !bundle.included().settings);
+        bundle.router_rules = vec![rule(None)];
+        bundle.settings.tour_completed = !bundle.settings.tour_completed;
+        assert!(bundle.included().router && bundle.included().settings);
+        // An empty list chosen on purpose still counts.
+        bundle.router_rules.clear();
+        bundle.included = Some(Included { router: true, settings: false });
+        assert!(bundle.included().router && !bundle.included().settings);
     }
 
     #[test]
