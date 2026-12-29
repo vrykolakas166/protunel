@@ -5,10 +5,9 @@ import enCommon from "../locales/en/common.json";
 import enTunnelList from "../locales/en/tunnelList.json";
 import enAddTunnelForm from "../locales/en/addTunnelForm.json";
 import enConfigPanel from "../locales/en/configPanel.json";
-import enRouterPanel from "../locales/en/routerPanel.json";
+import enNetworks from "../locales/en/networks.json";
 import enSettingsPanel from "../locales/en/settingsPanel.json";
 import enTourGuide from "../locales/en/tourGuide.json";
-import enCapturePanel from "../locales/en/capturePanel.json";
 import enKnownHostsPanel from "../locales/en/knownHostsPanel.json";
 import enHostKeyPrompt from "../locales/en/hostKeyPrompt.json";
 import enApp from "../locales/en/app.json";
@@ -22,10 +21,9 @@ import viCommon from "../locales/vi/common.json";
 import viTunnelList from "../locales/vi/tunnelList.json";
 import viAddTunnelForm from "../locales/vi/addTunnelForm.json";
 import viConfigPanel from "../locales/vi/configPanel.json";
-import viRouterPanel from "../locales/vi/routerPanel.json";
+import viNetworks from "../locales/vi/networks.json";
 import viSettingsPanel from "../locales/vi/settingsPanel.json";
 import viTourGuide from "../locales/vi/tourGuide.json";
-import viCapturePanel from "../locales/vi/capturePanel.json";
 import viKnownHostsPanel from "../locales/vi/knownHostsPanel.json";
 import viHostKeyPrompt from "../locales/vi/hostKeyPrompt.json";
 import viApp from "../locales/vi/app.json";
@@ -54,10 +52,9 @@ void i18next.use(initReactI18next).init({
     "tunnelList",
     "addTunnelForm",
     "configPanel",
-    "routerPanel",
+    "networks",
     "settingsPanel",
     "tourGuide",
-    "capturePanel",
     "knownHostsPanel",
     "hostKeyPrompt",
     "app",
@@ -73,10 +70,9 @@ void i18next.use(initReactI18next).init({
       tunnelList: enTunnelList,
       addTunnelForm: enAddTunnelForm,
       configPanel: enConfigPanel,
-      routerPanel: enRouterPanel,
+      networks: enNetworks,
       settingsPanel: enSettingsPanel,
       tourGuide: enTourGuide,
-      capturePanel: enCapturePanel,
       knownHostsPanel: enKnownHostsPanel,
       hostKeyPrompt: enHostKeyPrompt,
       app: enApp,
@@ -91,10 +87,9 @@ void i18next.use(initReactI18next).init({
       tunnelList: viTunnelList,
       addTunnelForm: viAddTunnelForm,
       configPanel: viConfigPanel,
-      routerPanel: viRouterPanel,
+      networks: viNetworks,
       settingsPanel: viSettingsPanel,
       tourGuide: viTourGuide,
-      capturePanel: viCapturePanel,
       knownHostsPanel: viKnownHostsPanel,
       hostKeyPrompt: viHostKeyPrompt,
       app: viApp,

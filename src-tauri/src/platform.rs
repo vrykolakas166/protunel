@@ -12,6 +12,9 @@ pub struct PlatformStatus {
     /// `XDG_CURRENT_DESKTOP`, lower-cased, e.g. `"hyprland"`, `"kde"`,
     /// `"gnome"`. Empty on Windows or when unset.
     pub desktop: String,
+    /// Hyprland reads `hyprland.lua` (0.55 and later), not `hyprland.conf`, so
+    /// the lines to paste are Lua.
+    pub hyprland_lua: bool,
     /// The credential vault answered. False means saving a password fails.
     pub vault_available: bool,
     /// `SSH_AUTH_SOCK` points at an existing socket. Always true on Windows,
@@ -41,6 +44,7 @@ pub async fn platform_status() -> PlatformStatus {
         .unwrap_or(false);
     PlatformStatus {
         desktop: desktop(),
+        hyprland_lua: hyprland_lua(),
         vault_available,
         ssh_agent_available: ssh_agent_available(),
         install_command: install_command(),
@@ -62,6 +66,14 @@ fn desktop() -> String {
     std::env::var("XDG_CURRENT_DESKTOP")
         .unwrap_or_default()
         .to_lowercase()
+}
+
+fn hyprland_lua() -> bool {
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|dir| !dir.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| Some(std::path::PathBuf::from(std::env::var_os("HOME")?).join(".config")));
+    !cfg!(windows) && config.is_some_and(|dir| dir.join("hypr/hyprland.lua").exists())
 }
 
 fn ssh_agent_available() -> bool {

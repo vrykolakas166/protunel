@@ -12,8 +12,8 @@
   "keepaliveTooltip": "Seconds between keepalive pings so a dead connection gets noticed. 0 disables keepalives.",
   "retriesLabel": "Retries",
   "retriesTooltip": "Give up reconnecting after this many consecutive failed attempts. 0 means never give up.",
-  "portMinTooltip": "Lower bound of the local SOCKS port range suggested when adding a new tunnel.",
-  "portMaxTooltip": "Upper bound of the local SOCKS port range suggested when adding a new tunnel.",
+  "portMinTooltip": "Lowest local port suggested for a new port forward.",
+  "portMaxTooltip": "Highest local port suggested for a new port forward.",
   "checkForUpdates": "Check for updates",
   "checking": "Checking…",
   "updateAvailable": "Version {{version}} is available",
@@ -31,7 +31,7 @@
     "light": "Light"
   },
   "themeNoMatch": "No theme matches.",
-  "hyprlandAutostart": "Hyprland ignores the autostart entry this writes. Add this to ~/.config/hypr/hyprland.conf instead:",
+  "hyprlandAutostart": "Hyprland ignores the autostart entry this writes. Add this to {{file}} instead:",
   "updatedByPackageManager": "Updates come from your package manager.",
   "preferences": {
     "title": "Theme",
@@ -55,7 +55,7 @@
     },
     "tunnels": {
       "title": "Tunnels",
-      "description": "How tunnels stay connected, and defaults for new ones."
+      "description": "How tunnels stay connected, and the local ports suggested for port forwards."
     },
     "terminal": {
       "title": "Terminal",
@@ -67,7 +67,7 @@
     },
     "backup": {
       "title": "Backup",
-      "description": "Move tunnels, rules and settings to another machine, or keep a copy."
+      "description": "Move tunnels, networks and settings to another machine, or keep a copy."
     },
     "about": {
       "title": "About",
@@ -76,6 +76,10 @@
     "devtools": {
       "title": "Developer tools",
       "description": "Fake update states and tunnel failures for testing."
+    },
+    "network": {
+      "title": "Network",
+      "description": "What always goes direct, the address for programs, and recent connections."
     }
   },
   "runAtStartup": "Run at startup",
@@ -85,7 +89,7 @@
   "showNotificationsHint": "When a tunnel connects, drops or gives up reconnecting.",
   "groups": {
     "reconnect": "Staying connected",
-    "newTunnels": "New tunnels",
+    "newTunnels": "Port forwards",
     "startup": "Startup",
     "notifications": "Notifications",
     "mouse": "Mouse",
@@ -98,11 +102,11 @@
     "smart": "Suggestions & alerts",
     "tours": "Guided tours"
   },
-  "portRangeHint": "Local SOCKS ports suggested when you add a tunnel; the first free one is used.",
+  "portRangeHint": "The first free one is suggested when you add a port forward.",
   "knownHostsHint": "Servers whose host key you have trusted. A changed key is flagged on the tunnel itself.",
   "manageKnownHosts": "Manage known hosts…",
   "autoReconnectHint": "Retries with a growing delay when a tunnel's SSH session drops.",
-  "portRange": "SOCKS port range",
+  "portRange": "Suggested local ports",
   "terminalWebgl": "GPU rendering",
   "terminalWebglHint": "Faster with heavy output. Turn off for the system's own text rendering, often sharper on standard-DPI screens.",
   "terminalDimInactive": "Dim panes without focus",
@@ -112,7 +116,7 @@
   "terminalFocusEnlargePercent": "Enlarge by",
   "terminalFocusEnlargePercentHint": "How much larger the focused pane gets, in percent (10–100).",
   "knownHostsTitle": "Known hosts",
-  "tagline": "SSH tunnels, SOCKS routing and terminals in one tray app.",
+  "tagline": "SSH, VPN and internal networks in one tray app.",
   "updatesTitle": "protunel updates",
   "lastChecked": "Last checked {{when}}",
   "neverChecked": "Not checked yet",
@@ -134,7 +138,7 @@
     "simple": "Simple",
     "full": "Full",
     "simpleHint": "One Internal network switch; tunnels can't be changed in this mode.",
-    "fullHint": "Everything: tunnels, router rules, terminal, capture."
+    "fullHint": "Everything: connections and their networks, terminal, files."
   },
   "terminalSuggestions": "Command suggestions",
   "terminalSuggestionsHint": "Remembers the commands you run on each host to suggest as you type: the rest of a command you have run before (→ takes it, Ctrl+→ one word), the commands you usually start with, and a fix after common errors (Alt+Enter puts it at the prompt; nothing runs by itself). Kept on this computer only, never exported. Lines starting with a space or looking like a password are skipped.",
@@ -149,5 +153,19 @@
   "tipsShowAgain": "Show tips again",
   "tipsReset": "Tips will show again when they apply",
   "closeToTray": "Close to tray",
-  "closeToTrayHint": "Closing the window keeps protunel and its tunnels running in the tray. Off: closing the window quits protunel and closes every tunnel and shell."
+  "closeToTrayHint": "Closing the window keeps protunel and its tunnels running in the tray. Off: closing the window quits protunel and closes every tunnel and shell.",
+  "removeAll": {
+    "title": "Remove data",
+    "row": "Remove all data",
+    "hint": "Tunnels, VPNs, networks, passwords, trusted servers, plugins and settings on this computer.",
+    "button": "Remove…",
+    "busy": "Removing…",
+    "askTitle": "Remove all protunel data?",
+    "ask": "This deletes every tunnel, VPN, network, saved password, trusted server, plugin and setting on this computer, and protunel's own backups. It cannot be undone.\n\nAll connections and terminals close, and protunel starts again as if newly installed. Files you exported stay; export first if you may need this configuration again.",
+    "confirm": "Remove everything",
+    "failed": "The data was not removed, though some passwords may be: {{message}}",
+    "refusedTitle": "Passwords could not be deleted",
+    "refused": "The system's password vault did not delete them: {{message}}\n\nSome may already be gone. protunel can remove everything else, but the remaining passwords then stay in the vault, and protunel can no longer find them to delete them.",
+    "refusedConfirm": "Remove the rest"
+  }
 }

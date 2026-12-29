@@ -1,9 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
 import { AddTunnelForm } from "./components/AddTunnelForm";
-import { CapturePanel } from "./components/CapturePanel";
-import { isWindows } from "./platform";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { PromptDialog } from "./components/PromptDialog";
 import { groupNames, groupOf } from "./groups";
@@ -11,7 +9,8 @@ import { HostKeyPrompt } from "./components/HostKeyPrompt";
 import { KnownHostsPanel } from "./components/KnownHostsPanel";
 import { LocalIps } from "./components/LocalIps";
 import { MessageBar } from "./components/MessageBar";
-import { RouterPanel, type RouterTab } from "./components/RouterPanel";
+import { AccessBar } from "./components/AccessBar";
+import { ConversionDialog } from "./components/ConversionDialog";
 import { Sample1 } from "./components/Sample1";
 import { LanguageMenu } from "./components/LanguageMenu";
 import { PreferencesPanel } from "./components/PreferencesPanel";
@@ -26,7 +25,9 @@ import { SetupNotice } from "./components/SetupNotice";
 import { requestTerminalTour } from "./terminal/TerminalTour";
 import { TourGuide, type TourPanel } from "./components/TourGuide";
 import { TunnelList } from "./components/TunnelList";
+import { useNetworks } from "./hooks/useNetworks";
 import { useRouterEvents } from "./hooks/useRouterEvents";
+import { networksById } from "./networks";
 import { useLanguage } from "./hooks/useLanguage";
 import { usedLocalPorts } from "./hostRange";
 import { useTheme } from "./themes";
@@ -64,6 +65,7 @@ import {
   getSettings,
   listVpnDependents,
   listVpns,
+  setNetworks,
   setSimpleVpn,
   listTunnels,
   openTerminalWindow,
@@ -81,13 +83,11 @@ interface Message {
 }
 
 /**
- * The panels that replace each other: the add/edit form, Router, Capture,
+ * The panels that replace each other: the add/edit form,
  * the theme drawer and Settings. Confirmations and prompts stack on top.
  */
 type Panel =
   | { kind: "form"; form: FormState }
-  | { kind: "router"; tab?: RouterTab }
-  | { kind: "capture" }
   | { kind: "preferences" }
   | { kind: "settings"; page: SettingsPage };
 
@@ -133,6 +133,7 @@ function App() {
   const [groupAction, setGroupAction] = useState<{ kind: "rename" | "ungroup"; name: string } | null>(null);
   const [pendingBulkAction, setPendingBulkAction] = useState<"connect" | "disconnect" | null>(null);
   const [confirmQuit, setConfirmQuit] = useState(false);
+  const [hasTray, setHasTray] = useState(true);
   const [pendingVpnOff, setPendingVpnOff] = useState<{ vpn: VpnConnection; dependents: VpnDependent[]; simple: boolean } | null>(null);
   const updates = useUpdates();
   /** Release notes of the version this launch just updated to, shown once. */
@@ -145,6 +146,8 @@ function App() {
   useLanguage(settings?.language);
 
   const router = useRouterEvents();
+  const networks = useNetworks();
+  const byConnection = useMemo(() => networksById(networks?.entries ?? []), [networks]);
 
   // Simple mode says what went wrong on the tunnel's row, in plain words;
   // the raw SSH error up top would only alarm.
@@ -153,6 +156,10 @@ function App() {
   tunnelsRef.current = tunnels;
   simpleRef.current = settings?.uiMode === "simple";
   const vpnState = useVpns();
+  // Put aside once is not for good: the next try that fails the same way asks again.
+  useEffect(() => {
+    if (dismissedVpnIdentity && vpnState.statuses[dismissedVpnIdentity.split(":")[0]]?.status !== "error") setDismissedVpnIdentity(null);
+  }, [dismissedVpnIdentity, vpnState.statuses]);
   const requestVpnOff = useCallback(async (vpn: VpnConnection) => {
     const simple = settings?.uiMode === "simple";
     try {
@@ -210,7 +217,10 @@ function App() {
     // put the other window's change back on this window's next save.
     const unlistenSettings = listen<Settings>("settings-changed", (e) => setSettings(e.payload));
     // "Close to tray" off: the close button asks before quitting.
-    const unlistenClose = listen("app-close-requested", () => setConfirmQuit(true));
+    const unlistenClose = listen<boolean>("app-close-requested", ({ payload }) => {
+      setHasTray(payload);
+      setConfirmQuit(true);
+    });
     return () => {
       unlisten.then((f) => f());
       unlistenSettings.then((f) => f());
@@ -218,7 +228,11 @@ function App() {
     };
   }, []);
 
-  const restart = useRestartToUpdate(statuses, (text) => setMessage({ text, isError: true }));
+  /** Tunnels and VPNs that quitting or restarting would drop. */
+  const running = [...Object.values(statuses), ...Object.values(vpnState.statuses)].some(
+    (s) => s.status !== "disconnected" && s.status !== "error",
+  );
+  const restart = useRestartToUpdate(running, (text) => setMessage({ text, isError: true }));
 
   useEffect(() => {
     if (!message) return;
@@ -259,8 +273,7 @@ function App() {
     if (target === null) setPanel(null);
     else if (target === "add") setPanel({ kind: "form", form: { mode: "add" } });
     else if (target.startsWith("settings:")) setPanel({ kind: "settings", page: target.slice(9) as SettingsPage });
-    else if (target.startsWith("router:")) setPanel({ kind: "router", tab: target.slice(7) as RouterTab });
-    else setPanel({ kind: target as "capture" | "preferences" });
+    else setPanel({ kind: "preferences" });
   }, []);
 
   // Ctrl+T (Full mode): open the terminal and hide this window. Plain
@@ -386,11 +399,13 @@ function App() {
   // the backend copies it vault-to-vault so it never reaches the webview.
   const copySecretFrom = formState?.mode === "clone" ? formState.tunnel.id : undefined;
 
-  const handleSubmit = async (input: TunnelInput, secret?: string) => {
+  const handleSubmit = async (input: TunnelInput, secret: string | undefined, list: string[]) => {
     if (formState?.mode === "edit") {
       await updateTunnel(formState.tunnel.id, input, secret);
+      await setNetworks({ kind: "tunnel", id: formState.tunnel.id }, list);
     } else {
-      await addTunnel(input, secret, copySecretFrom);
+      const created = await addTunnel(input, secret, copySecretFrom);
+      await setNetworks({ kind: "tunnel", id: created.id }, list);
     }
     await refresh();
     setFormState(null);
@@ -414,9 +429,9 @@ function App() {
         <ConfirmDialog
           title={t("quitTitle")}
           message={
-            Object.values(statuses).some((s) => s.status !== "disconnected" && s.status !== "error")
-              ? t("quitMessageRunning")
-              : t("quitMessage")
+            running
+              ? t(hasTray ? "quitMessageRunning" : "quitNoTrayRunning")
+              : t(hasTray ? "quitMessage" : "quitNoTray")
           }
           confirmLabel={t("quit")}
           tone="danger"
@@ -475,38 +490,6 @@ function App() {
                   <path d="M7 1.5h3.5V5M10.5 1.5 5.5 6.5M9 7.5v2.5a.5.5 0 0 1-.5.5h-6.5a.5.5 0 0 1-.5-.5V3.5a.5.5 0 0 1 .5-.5H4.5" />
                 </svg>
               </button>
-              <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
-              <button
-                onClick={() => setPanel({ kind: "router" })}
-                data-tour="router"
-                title={
-                  router.status === "running"
-                    ? t("routerListening", { port: router.port })
-                    : t("routerTooltip")
-                }
-                className="flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted hover:bg-surface-hover hover:text-text"
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    router.status === "running"
-                      ? "bg-accent"
-                      : router.status === "error"
-                        ? "bg-coral"
-                        : "bg-slate"
-                  }`}
-                />
-                {t("router")}
-              </button>
-              {isWindows && (
-                <button
-                  onClick={() => setPanel({ kind: "capture" })}
-                  data-tour="capture"
-                  title={t("captureTooltip")}
-                  className="rounded px-2 py-1 text-xs font-medium text-muted hover:bg-surface-hover hover:text-text"
-                >
-                  {t("capture")}
-                </button>
-              )}
             </>
           )}
           <button
@@ -590,15 +573,17 @@ function App() {
           statuses={statuses}
           router={router}
           hostKeyMismatches={hostKeyMismatches}
-          onImport={() => openSettings("backup")}
           vpns={vpnState.vpns}
           vpnStatuses={vpnState.statuses}
+          networks={byConnection}
           onNewVpn={() => setAddVpnPath(null)}
           onDisconnectVpn={(vpn) => void requestVpnOff(vpn)}
-          onError={(text) => setMessage({ text, isError: true })}
+          onMessage={(text, isError) => setMessage({ text, isError })}
         />
       ) : (
         <>
+          <AccessBar networks={networks} router={router} onOpenSettings={() => openSettings("network")}
+            onError={(text) => setMessage({ text, isError: true })} />
           <TunnelToolbar
             // Whole list, not the search result: the bulk actions act on every tunnel.
             total={tunnels.length}
@@ -655,6 +640,7 @@ function App() {
               </div>
             )}
             <VpnSection
+              networks={byConnection}
               vpns={vpnState.vpns}
               statuses={vpnState.statuses}
               onError={(text) => setMessage({ text, isError: true })}
@@ -667,6 +653,7 @@ function App() {
               throughput={throughput}
               suggestedForwardPort={suggestPort(tunnels, settings)}
               onToggle={handleToggle}
+              networks={byConnection}
               onEdit={(tunnel) => setFormState({ mode: "edit", tunnel })}
               onClone={(tunnel) => setFormState({ mode: "clone", tunnel })}
               onDelete={setPendingDelete}
@@ -714,6 +701,7 @@ function App() {
 
       {addVpnPath !== undefined && (
         <AddVpnDialog
+          showNetworks={!simple}
           droppedPath={addVpnPath ?? undefined}
           onClose={() => setAddVpnPath(undefined)}
           onDone={(text) => setMessage({ text, isError: false })}
@@ -721,10 +709,11 @@ function App() {
         />
       )}
 
-      {panel?.kind === "router" && (
-        <RouterPanel tunnels={tunnels} vpns={vpnState.vpns} runtime={router} tab={panel.tab} onClose={closePanel} />
+      {/* After "What's new", which tells why the rules are gone. */}
+      {!simple && networks?.report && whatsNewChecked && !whatsNew && !hostKeyQueue[0] && (
+        <ConversionDialog report={networks.report} tunnels={tunnels} vpns={vpnState.vpns}
+          onError={(text) => setMessage({ text, isError: true })} />
       )}
-      {panel?.kind === "capture" && <CapturePanel runtime={router} onClose={closePanel} />}
       {panel?.kind === "preferences" && settings && (
         <PreferencesPanel
           settings={settings}
@@ -780,7 +769,7 @@ function App() {
       {restart.confirming && (
         <ConfirmDialog
           title={t("restartTitle", { version: updates?.version ?? "" })}
-          message={t("restartMessage", { count: restart.liveTunnels })}
+          message={t("restartMessage")}
           confirmLabel={t("restartToUpdate")}
           tone="accent"
           onConfirm={restart.confirm}
@@ -830,7 +819,7 @@ function App() {
           }}
         />
       )}
-      {showTour && !simple && whatsNewChecked && !whatsNew && !hostKeyQueue[0] && <TourGuide onFinish={finishTour} onRequestPanel={showTourPanel} />}
+      {showTour && !simple && !networks?.report && whatsNewChecked && !whatsNew && !hostKeyQueue[0] && <TourGuide onFinish={finishTour} onRequestPanel={showTourPanel} />}
 
       {hostKeyQueue[0] && (
         <HostKeyPrompt request={hostKeyQueue[0]} onResolved={dismissHostKey} />

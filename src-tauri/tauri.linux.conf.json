@@ -1,0 +1,31 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": [
+      "resources/protunel-network-helper",
+      "resources/protunel-network-approve",
+      "resources/protunel-tun-engine",
+      "resources/tun-licenses.txt"
+    ],
+    "linux": {
+      "deb": {
+        "postRemoveScript": "installer/remove-approved.sh",
+        "recommends": [
+          "pkexec | policykit-1"
+        ],
+        "files": {
+          "/usr/share/polkit-1/actions/com.admin.protunel.policy": "installer/com.admin.protunel.policy"
+        }
+      },
+      "rpm": {
+        "postRemoveScript": "installer/remove-approved.sh",
+        "recommends": [
+          "polkit"
+        ],
+        "files": {
+          "/usr/share/polkit-1/actions/com.admin.protunel.policy": "installer/com.admin.protunel.policy"
+        }
+      }
+    }
+  }
+}

@@ -24,6 +24,8 @@ tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
+# The same folders as Tauri's path API, before there is an app to ask (erase.rs).
+dirs = "6"
 keyring = "4.2.0"
 uuid = { version = "1.24.0", features = ["v4", "serde"] }
 tokio = { version = "1.53.1", features = ["full"] }
@@ -53,6 +55,8 @@ russh-sftp = "4.0.0"
 # VPN plugins (docs/vpn-plugins.md). The crates live in ../crates, each its own workspace.
 protunel-plugin = { path = "../crates/protunel-plugin", features = ["tokio"] }
 protunel-netstack = { path = "../crates/protunel-netstack" }
+# All apps (docs/tun-mode.md). Its helper program is built apart: scripts/build-tun.mjs.
+protunel-tun = { path = "../crates/protunel-tun" }
 protunel-plugin-registry = { path = "../crates/protunel-plugin-registry" }
 semver = "1"
 # Same reqwest/rustls build as tauri-plugin-updater: the plugin library download.
@@ -85,15 +89,14 @@ windows-sys = { version = "0.61.2", features = [
   "Win32_Networking_WinSock",
   "Win32_Foundation",
   "Win32_System_Threading",
-  "Win32_System_Diagnostics_Debug",
-  "Win32_System_Memory",
-  "Win32_System_LibraryLoader",
   "Win32_Security",
   "Win32_Security_Authorization",
   "Win32_Storage_FileSystem",
   "Win32_System_JobObjects",
   "Win32_NetworkManagement_IpHelper",
   "Win32_NetworkManagement_Ndis",
+  "Win32_System_Registry",
+  "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }
 
@@ -108,10 +111,4 @@ libc = "0.2"
 # same minor as the tray-icon tauri depends on, or two copies get built.
 tray-icon = { version = "0.25", default-features = false, features = ["ksni"] }
 
-# The injected process-capture hook (src-tauri/capture-hook) is a separate
-# cdylib artifact built and bundled as a resource — see scripts/build-hook-dll.mjs
-# — not linked into this crate. `default-members` keeps `cargo check`/`cargo test`
-# scoped to the app only, as CLAUDE.md documents.
 [workspace]
-members = ["capture-hook"]
-default-members = ["."]

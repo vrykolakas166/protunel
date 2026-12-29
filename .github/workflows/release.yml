@@ -46,6 +46,11 @@ jobs:
       - name: install frontend dependencies
         run: bun install
 
+      # clang and llvm-ar come with the runner image; GNU make does not.
+      - name: install make for the All apps engine
+        if: startsWith(matrix.platform, 'windows')
+        run: choco install make --no-progress -y
+
       # Release notes: the tag's section of CHANGELOG.md + CHANGELOG.vi.md
       # (scripts/changelog.ts). They become the release body and latest.json
       # `notes`, which the in-app "What's new" shows in the app's language.

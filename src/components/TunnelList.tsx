@@ -42,6 +42,8 @@ interface Props {
   throughput: Record<string, Throughput>;
   suggestedForwardPort: number;
   onToggle: (tunnel: Tunnel) => void;
+  /** Tunnel id to the networks it leads to. */
+  networks: Record<string, string[]>;
   onEdit: (tunnel: Tunnel) => void;
   onClone: (tunnel: Tunnel) => void;
   onDelete: (tunnel: Tunnel) => void;
@@ -85,6 +87,7 @@ export function TunnelList({
   stats,
   throughput,
   onToggle,
+  networks,
   onEdit,
   onClone,
   onDelete,
@@ -653,6 +656,12 @@ export function TunnelList({
                 )}
               </span>
             </div>
+
+            {networks[tunnel.id] && (
+              <p title={networks[tunnel.id].join("\n")} className="mt-1.5 truncate font-mono text-[11px] text-muted">
+                {networks[tunnel.id].join(", ")}
+              </p>
+            )}
 
             {status === "connected" && tunnelStats && (
               <p className="mt-1.5 font-mono text-[11px] text-muted">

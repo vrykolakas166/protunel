@@ -21,6 +21,8 @@ describe("test group selection", () => {
     ["src-tauri/src/router/system_proxy.rs", ["rust", "ssh-it", "windows"]],
     ["src-tauri\\src\\ssh\\drag_out\\mod.rs", ["rust", "ssh-it", "windows"]],
     ["src-tauri/src/secrets.rs", ["rust", "windows"]],
+    ["src-tauri/src/tun/worker.rs", ["rust", "windows"]],
+    ["crates/protunel-tun/src/net.rs", ["rust", "windows"]],
     ["docs/src/guide.md", []],
   ] as const)("selects relevant groups for %s", (path, expected) => {
     expect(namesFor(path)).toEqual(expected);

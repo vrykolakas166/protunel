@@ -33,14 +33,15 @@ export function ExportView({ tunnels, busy, run }: Props) {
   const [pluginChoice, setPluginChoice] = useState<Record<string, "off" | "plugin" | "vpns">>({});
 
   useEffect(() => {
-    void listPlugins()
-      .then((list) => {
+    void Promise.all([listPlugins(), listVpns()])
+      .then(([list, vpns]) => {
         const installed = list.plugins.filter((p) => p.installed !== null && !p.dev);
         setPlugins(installed);
-        setPluginChoice(Object.fromEntries(installed.map((p) => [p.id, "plugin" as const])));
+        setVpns(vpns);
+        // With its VPNs: left out, their networks would be missing without a word.
+        setPluginChoice(Object.fromEntries(installed.map((p) => [p.id, vpns.some((v) => v.pluginId === p.id) ? "vpns" : "plugin"])));
       })
       .catch(() => {});
-    void listVpns().then(setVpns).catch(() => {});
   }, []);
 
   // New tunnels created after the panel opened should default to included.

@@ -8,11 +8,12 @@ interface Props {
   connected: number;
   /** And how many are on their way up (connecting or reconnecting). */
   connecting: number;
-  searching: boolean;
-  onConnectAll: () => void;
-  onDisconnectAll: () => void;
-  onSearch: () => void;
-  onAdd: () => void;
+  searching?: boolean;
+  /** The tunnels' part, which Simple mode leaves out: there it counts VPNs. */
+  onConnectAll?: () => void;
+  onDisconnectAll?: () => void;
+  onSearch?: () => void;
+  onAdd?: () => void;
   onAddVpn: () => void;
 }
 
@@ -46,8 +47,8 @@ export function TunnelToolbar({ total, connected, connecting, searching, onConne
     <div className="px-4 pt-3">
       <div data-tour="bulk" className="flex items-center gap-2 rounded-xl border border-border bg-surface p-2 shadow-sm">
         {/* A ring that fills as tunnels come up; the count says only what is up. */}
-        <span
-          title={t("toolbar.connectedHint")}
+        {total > 0 && <span
+          title={onAdd && t("toolbar.connectedHint")}
           className="flex items-center gap-2 rounded-full border border-border bg-bg py-1 pl-1 pr-2.5 text-xs text-muted"
         >
           <svg width="18" height="18" viewBox="0 0 20 20" className="-rotate-90" aria-hidden="true">
@@ -73,9 +74,9 @@ export function TunnelToolbar({ total, connected, connecting, searching, onConne
               </span>
             )}
           </span>
-        </span>
+        </span>}
 
-        <div className="flex overflow-hidden rounded-lg border border-border bg-bg">
+        {onConnectAll && <div className="flex overflow-hidden rounded-lg border border-border bg-bg">
           <button
             onClick={onConnectAll}
             disabled={total === 0 || live === total}
@@ -99,10 +100,10 @@ export function TunnelToolbar({ total, connected, connecting, searching, onConne
             </svg>
             {t("disconnectAll")}
           </button>
-        </div>
+        </div>}
 
         <div className="ml-auto flex items-center gap-1.5">
-          <button
+          {onSearch && <button
             onClick={onSearch}
             title={t("toolbar.search")}
             aria-label={t("toolbar.search")}
@@ -115,9 +116,9 @@ export function TunnelToolbar({ total, connected, connecting, searching, onConne
               <circle cx="7" cy="7" r="4.2" />
               <path d="M10.2 10.2L13.5 13.5" />
             </svg>
-          </button>
+          </button>}
           <button
-            onClick={(event) => openMenuBelow(event.currentTarget, [
+            onClick={(event) => !onAdd ? onAddVpn() : openMenuBelow(event.currentTarget, [
               { label: t("toolbar.addSsh"), action: onAdd },
               { label: t("toolbar.addVpn"), action: onAddVpn },
             ])}
@@ -127,7 +128,7 @@ export function TunnelToolbar({ total, connected, connecting, searching, onConne
             <svg {...iconProps} width={14} height={14} strokeWidth={2}>
               <path d="M8 3v10M3 8h10" />
             </svg>
-            {t("new")}
+            {t(onAdd ? "new" : "simple:empty.vpn")}
           </button>
         </div>
       </div>

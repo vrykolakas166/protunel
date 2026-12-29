@@ -1,7 +1,5 @@
 {
   "title": "VPN",
-  "newVpn": "New VPN…",
-  "emptySimple": "No VPNs yet. Add one to connect to your network.",
   "status": {
     "connected": "Connected · {{addresses}}",
     "connecting": "Connecting…",
@@ -9,6 +7,7 @@
   },
   "connect": "Connect",
   "disconnect": "Disconnect",
+  "reconnect": "Reconnect now",
   "disconnectDependentsTitle_one": "Disconnect {{count}} connection using {{name}}?",
   "disconnectDependentsTitle_other": "Disconnect {{count}} connections using {{name}}?",
   "disconnectAll": "Disconnect all",
@@ -16,10 +15,10 @@
   "renameTitle": "Rename VPN",
   "nameLabel": "Name",
   "deleteTitle": "Delete VPN?",
-  "deleteMessage": "Delete “{{name}}” and its stored keys? Router rules that send traffic to it are turned off.",
+  "deleteMessage": "Delete “{{name}}”, its stored keys and its networks?",
   "imported": "Imported “{{name}}”.",
-  "importedRules_one": "Imported “{{name}}” and added {{count}} router rule for its network.",
-  "importedRules_other": "Imported “{{name}}” and added {{count}} router rules for its networks.",
+  "importedRules_one": "Imported “{{name}}” with {{count}} network.",
+  "importedRules_other": "Imported “{{name}}” with {{count}} networks.",
   "add": {
     "title": "Add VPN",
     "intro": "Choose a VPN plugin to import a profile or enter connection details.",
@@ -75,9 +74,13 @@
     "dns": "Name servers (optional)",
     "dnsHelp": "For internal names. Empty: use the name servers sent by the VPN server. If none are available, lookups through this VPN fail.",
     "cancel": "Cancel",
-    "save": "Save"
+    "save": "Save",
+    "networks": "Networks this VPN leads to",
+    "networksHelp": "One per line: an address range or a domain, which includes its subdomains.",
+    "saveAndMove": "Save and move"
   },
   "prompt": {
+    "refused": "The VPN server refused the password. Enter it again, or cancel: several wrong tries can lock the account.",
     "title": "Sign in to {{name}}",
     "remember": "Remember on this computer (one-time codes never are)",
     "cancel": "Cancel",
@@ -93,13 +96,13 @@
   "identity": {
     "untrustedTitle": "Trust server certificate?",
     "changedTitle": "Server certificate changed",
-    "untrustedBody": "“{{name}}” at {{gateway}} presented a certificate your computer does not trust. Check the pin before trusting it.",
-    "changedBody": "“{{name}}” at {{gateway}} presented a different server certificate. Check with your administrator before forgetting the saved pin.",
+    "untrustedBody": "“{{name}}” at {{gateway}} presented a certificate your computer does not trust. Check its fingerprint before trusting it.",
+    "changedBody": "“{{name}}” at {{gateway}} presented a different server certificate. Check with your administrator before forgetting the saved fingerprint.",
     "subject": "Certificate subject: {{subject}}",
-    "savedPin": "Saved pin: {{pin}}",
-    "offeredPin": "New pin: {{pin}}",
-    "warning": "Forgetting the saved pin does not trust the new certificate. The next connection will ask again.",
+    "savedPin": "Saved fingerprint: {{pin}}",
+    "offeredPin": "New fingerprint: {{pin}}",
+    "warning": "Forgetting the saved fingerprint does not trust the new certificate. The next connection will ask again.",
     "trust": "Trust and connect",
-    "forget": "Forget saved pin"
+    "forget": "Forget saved fingerprint"
   }
 }

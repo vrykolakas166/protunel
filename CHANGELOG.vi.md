@@ -8,6 +8,51 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ## [Unreleased]
 
+### Nổi bật
+
+- Một công tắc "Truy cập mạng nội bộ" thay cho bảng Router ở chế độ Đầy đủ. Mỗi kết nối SSH hoặc VPN giờ khai báo các mạng mà nó dẫn tới: dải địa chỉ và tên miền (gồm cả tên miền con). Mạng hẹp nhất được ưu tiên nên không còn phải sắp thứ tự quy tắc.
+- Trên Windows, công tắc này mở các mạng đó cho mọi ứng dụng mà không cần cấu hình trong ứng dụng (TCP qua IPv4). Tính năng này cần dịch vụ mạng của protunel, cài một lần với quyền quản trị. Khi chưa có dịch vụ, trình duyệt và ứng dụng dùng proxy của Windows vẫn dùng được, và protunel sẽ đề nghị mở cho mọi ứng dụng.
+- Trên Linux, công tắc này cũng mở mạng nội bộ cho mọi ứng dụng (gói .deb, .rpm và Arch). Chỉ cần mật khẩu quản trị khi cài gói, và một lần cho mỗi tên miền hoặc dải IP công cộng; không hỏi lại khi bật; sau khi tắt không có gì chạy ngầm. Bản AppImage không có công tắc: ứng dụng vẫn dùng địa chỉ hiện ở cửa sổ chính như trước.
+- Simple mode có màn hình mới, cho biết trang nội bộ có thật sự mở được hay không: đang kết nối, đã sẵn sàng, một số trang chưa mở được, hoặc chưa mở được trang nào, thay vì vẫn xanh khi mọi máy chủ đều hỏng. Khi có lỗi, protunel nói rõ cần làm gì và sao chép sẵn chi tiết để gửi quản trị viên.
+- Trong Simple mode, "Có trang không mở được?" kiểm tra địa chỉ bạn dán vào: có thuộc mạng nội bộ không, máy chủ của nó đã kết nối chưa, và trang có trả lời không.
+
+### Cải thiện
+
+- Ở chế độ Đầy đủ, bật truy cập mạng nội bộ không còn tự kết nối mọi VPN. Mỗi VPN kết nối khi có ứng dụng cần tới mạng của nó. Muốn VPN sẵn sàng trước, bật "Kết nối VPN khi mở protunel" trong Cài đặt › Mạng.
+- VPN đang lỗi hoặc đang thử lại có nút kết nối lại ngay, không phải chờ lần thử tiếp theo.
+- Chế độ Đơn giản hiển thị và thêm VPN giống chế độ Đầy đủ. Nếu mạng nội bộ chỉ đi qua VPN thì không còn công tắc chính, chỉ cần công tắc của từng VPN.
+- Quy tắc router được chuyển vào các kết nối ở lần mở đầu tiên của phiên bản này. protunel liệt kê một lần những gì không chuyển được: regex, wildcard ở giữa tên, quy tắc cho một cổng riêng, chặn kết nối, quy tắc đang tắt và tuyến mặc định đi qua một kết nối. Bản sao cấu hình cũ được giữ trong thư mục backups.
+- Cài đặt có thêm trang Mạng: các mạng luôn đi thẳng, địa chỉ SOCKS5 cho ứng dụng có thiết lập proxy riêng, và các kết nối gần đây kèm đường đi của chúng.
+- Khi công tắc mở mạng cho mọi ứng dụng, tên miền và dải IP công cộng cần quản trị viên duyệt một lần. protunel liệt kê các mục đang chờ và hỏi chung một lượt. Dải IP nội bộ như 10.0.0.0/8 không cần duyệt.
+- Khi lưu một mạng đang thuộc kết nối khác, protunel hỏi trước khi chuyển.
+- Form tunnel không còn tùy chọn cổng SOCKS5 riêng cho từng tunnel. Tunnel đang có cổng riêng vẫn giữ cho tới khi bạn tắt.
+- Trình cài đặt Windows (.exe) có thêm trang Options: cài dịch vụ mạng và chọn plugin OpenVPN, FortiGate; protunel tải các plugin này ở lần mở đầu tiên. Bản .msi cài dịch vụ mạng cho mọi người dùng trên máy.
+- Sau khi chuyển sang mạng khác, chẳng hạn từ dây mạng sang Wi-Fi, tunnel tự kết nối lại sau khoảng 10 giây thay vì một phút.
+- Đã bỏ tính năng "Ứng dụng qua router"; công tắc mới thay thế tính năng này.
+- Khi cổng cục bộ của protunel đang bị chiếm, cửa sổ chính báo rõ, có nút Thử lại và giữ nguyên cổng bạn đã chọn.
+- Trên Hyprland, các dòng protunel đưa ra để dán khớp với tệp cấu hình bạn đang dùng: hyprland.lua hoặc hyprland.conf.
+- Cài đặt › Sao lưu có thêm "Xóa toàn bộ dữ liệu": xóa mọi kết nối, mật khẩu đã lưu và cài đặt trên máy, rồi mở lại protunel như mới cài.
+- Trong Simple mode, công tắc mở mạng nội bộ cho cả các chương trình ngoài trình duyệt, nếu máy đã cài dịch vụ mạng protunel. Tên miền nội bộ cần quyền quản trị viên một lần, được hỏi khi bạn bật công tắc.
+- Trong Simple mode, thiết lập từ tệp của quản trị viên chỉ còn một bước: mở tệp hoặc kéo tệp vào cửa sổ, nhập passphrase, rồi mạng nội bộ tự bật. Chủ đề và ngôn ngữ của bạn được giữ nguyên.
+- Trình gỡ cài đặt trên Windows nay ghi rõ ô đánh dấu sẽ xóa gì: kết nối, mật khẩu, cài đặt và plugin.
+
+- Xóa một workspace, hoặc thay nó bằng các tab đang mở, giờ có hỏi lại.
+- Phím Esc đóng hộp thoại trên cùng, và chỉ hộp thoại đó.
+- Khi xuất cấu hình, mạng và thiết lập chung của VPN được kèm theo, trừ khi bạn chọn "Chỉ plugin".
+
+### Sửa lỗi
+
+- Khi VPN cần đăng nhập hoặc gặp khóa máy chủ lạ, cửa sổ giờ tự hiện lên nếu protunel đang ở khay hệ thống. Trước đây câu hỏi chờ mà không ai thấy cho tới khi hết hạn.
+- Sau khi bạn hủy câu hỏi về chứng chỉ VPN, câu hỏi đó không hiện lại cho tới khi mở lại protunel.
+- Thoát hoặc cập nhật protunel không còn làm mất nội dung chưa lưu trong trình sửa tệp: ứng dụng hỏi trước.
+- Nhập tệp được xuất mà không có quy tắc router hoặc cài đặt không còn thay phần của bạn bằng phần trống.
+- Khi máy chủ VPN từ chối mật khẩu, cửa sổ đăng nhập mở lại giờ nói rõ lý do.
+- VPN bị từ chối đăng nhập không còn tự đăng nhập lại theo từng kết nối tới mạng của nó, hoặc mỗi lần một tunnel SSH đi qua nó thử lại, việc có thể làm khóa tài khoản. VPN chờ đến khi bạn kết nối lại hoặc đổi cài đặt của nó.
+- Gỡ bản .exe có tích ô xóa dữ liệu ứng dụng vẫn để lại mật khẩu trong kho thông tin đăng nhập của Windows. Giờ các mật khẩu này cũng được xóa. Với bản .msi, hãy dùng "Xóa toàn bộ dữ liệu" trước khi gỡ.
+- Gỡ protunel sau khi app bị tắt đột ngột có thể để proxy của Windows trỏ vào protunel, khiến trình duyệt mất mạng.
+- Cổng cục bộ của protunel có thể bị đóng với lỗi "Address already in use" sau khi chuyển giữa chế độ Đơn giản và Đầy đủ hoặc nhập cấu hình.
+- Trên Linux, protunel không mở được nếu màn hình không có khay hệ thống, chẳng hạn GNOME chưa cài tiện ích AppIndicator, hoặc khi nó khởi động trước thanh khay lúc đăng nhập. Giờ protunel vẫn mở, và biểu tượng khay hiện ra khi có khay.
+
 ## [0.14.6] - 2026-12-21
 
 ### Sửa lỗi

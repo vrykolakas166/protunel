@@ -1,11 +1,12 @@
 mod access;
-mod capture;
 mod commands;
 mod config_io;
 mod db;
+mod erase;
 mod events;
 mod i18n;
 mod network;
+mod networks;
 mod platform;
 mod router;
 mod retry;
@@ -13,6 +14,7 @@ mod secrets;
 mod settings;
 mod ssh;
 mod tray;
+mod tun;
 mod tunnel;
 mod conn;
 mod updates;
@@ -44,6 +46,10 @@ fn work_around_nvidia_dmabuf() {
 pub fn run() {
     #[cfg(target_os = "linux")]
     work_around_nvidia_dmabuf();
+
+    if erase::at_launch() {
+        return;
+    }
 
     let mut builder = tauri::Builder::default();
 
@@ -92,6 +98,8 @@ pub fn run() {
             let db = db::Db::open(&data_dir.join("protunel.db"))?;
             app.manage(AppState::new(&data_dir, db));
             app.manage(updates::Updates::default());
+            app.manage(tun::Tun::default());
+            app.manage(networks::Trouble::default());
             app.manage(ssh::sftp::Files::default());
             tray::setup(app.handle())?;
             if let Some(main) = app.get_webview_window("main") {
@@ -117,13 +125,15 @@ pub fn run() {
             // recovery would restore over our own fresh settings.
             router::system_proxy::recover(app.handle());
 
+            vpn::plugins::install_chosen(app.handle(), &data_dir);
             updates::start(app.handle());
             updates::connect_on_launch(app.handle());
 
             let state = app.state::<AppState>();
             access::reconcile_on_launch(app.handle());
             let _ = state.router.reload_rules(&state.db);
-            if state.router.config().enabled {
+            tun::start(app.handle());
+            if access::router_should_run(app.handle()) {
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     match router::start(&handle).await {
@@ -134,13 +144,11 @@ pub fn run() {
                             access::connect_manual_vpns(&handle);
                             tray::rebuild_menu(&handle);
                         }
-                        Ok(()) => {}
-                        Err(e) => router::emit_status(
-                            &handle,
-                            events::RouterStatus::Error,
-                            None,
-                            Some(e),
-                        ),
+                        Ok(()) => {
+                            if access::wants_routed_vpns(&handle) { access::connect_routed_vpns(&handle); }
+                        }
+                        // `start` reported it.
+                        Err(_) => {}
                     }
                 });
             }
@@ -149,19 +157,23 @@ pub fn run() {
         .on_window_event(|window, event| match event {
             // Closing the main window hides it to the tray, unless the user
             // chose "quit on close": then it exits like the tray's Exit (the
-            // same `RunEvent::Exit` cleanup runs).
+            // same `RunEvent::Exit` cleanup runs). Without a tray nothing would
+            // bring it back.
             tauri::WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
                 api.prevent_close();
+                let tray = tray::present(window.app_handle());
                 let to_tray = window
                     .app_handle()
                     .try_state::<AppState>()
-                    .is_none_or(|s| s.settings.get().close_to_tray);
+                    .is_none_or(|s| s.settings.get().close_to_tray)
+                    && tray;
                 if to_tray {
                     let _ = window.hide();
                 } else {
                     // Quitting closes every tunnel and shell: the page asks
-                    // first, then calls `quit_app`.
-                    let _ = window.emit_to(window.label(), events::APP_CLOSE_REQUESTED_EVENT, ());
+                    // first, then calls `quit_app`. It is told whether there is a
+                    // tray to suggest instead.
+                    let _ = window.emit_to(window.label(), events::APP_CLOSE_REQUESTED_EVENT, tray);
                 }
             }
             // The terminal window is hidden too, but its shells close as if it
@@ -226,17 +238,13 @@ pub fn run() {
             commands::update_router_config,
             commands::router_snapshot,
             commands::list_router_rules,
-            commands::add_router_rule,
-            commands::update_router_rule,
-            commands::delete_router_rule,
-            commands::reorder_router_rules,
+            commands::set_network_switch,
+            networks::network_state,
+            networks::check_networks,
+            networks::set_networks,
+            networks::dismiss_conversion,
             commands::list_router_decisions,
-            commands::pick_capture_target,
-            commands::launch_capture,
-            commands::stop_capture,
-            commands::list_active_captures,
-            commands::list_recent_captures,
-            commands::list_capture_connections,
+            commands::check_address,
             commands::open_terminal_window,
             window_anim::animate_window,
             commands::terminal_open,
@@ -247,6 +255,7 @@ pub fn run() {
             commands::terminal_set_unsaved,
             commands::terminal_window_hide,
             commands::quit_app,
+            erase::remove_all_data,
             commands::files_home,
             commands::files_list,
             commands::files_properties,
@@ -273,6 +282,7 @@ pub fn run() {
             commands::list_vpn_statuses,
             commands::set_simple_vpn,
             commands::connect_vpn,
+            commands::reconnect_vpn,
             commands::disconnect_vpn,
             commands::list_vpn_dependents,
             commands::disconnect_vpn_and_dependents,
@@ -303,6 +313,10 @@ pub fn run() {
             winscp::winscp_import,
             network::list_local_ips,
             platform::platform_status,
+            tun::tun_snapshot,
+            tun::install_tun_helper,
+            tun::approve_networks,
+            tun::retry_tun,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application");

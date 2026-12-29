@@ -113,14 +113,39 @@ export interface RouterRule {
   targetVpnId: string | null;
 }
 
-export interface RouterRuleInput {
-  enabled: boolean;
-  kind: RuleKind;
-  pattern: string;
-  port: number | null;
-  action: RuleAction;
-  targetTunnelId: string | null;
-  targetVpnId: string | null;
+/** Where a network's connections go. */
+export type NetworkRoute = { kind: "tunnel"; id: string } | { kind: "vpn"; id: string } | { kind: "direct" };
+
+export interface NetworkEntry {
+  /** "10.20.0.0/16", or a domain with everything under it. */
+  network: string;
+  route: NetworkRoute;
+}
+
+/** A network another connection already has. */
+export type NetworkTaken = NetworkEntry;
+
+export type OldOutcome = "block" | { route: NetworkRoute };
+
+export type DropReason =
+  | "disabled" | "regex" | "wildcard" | "port" | "block" | "everything" | "noTarget" | "taken" | "invalid";
+
+/** What became of the ordered rules from before 1.0 (`networks.rs`). */
+export interface NetworkConversion {
+  entries: NetworkEntry[];
+  dropped: { rule: RouterRule; reason: DropReason }[];
+  changes: { host: string; before: OldOutcome; after: NetworkRoute }[];
+  defaultDropped: OldOutcome | null;
+  bypassDropped: string[];
+  needsDomains: string[];
+}
+
+export interface NetworkState {
+  entries: NetworkEntry[];
+  /** Until the person has read it. */
+  report: NetworkConversion | null;
+  /** Why the old rules could not be converted; they stay in use. */
+  error: string | null;
 }
 
 export interface RouterConfig {
@@ -130,12 +155,22 @@ export interface RouterConfig {
   defaultAction: RuleAction;
   defaultTunnelId: string | null;
   setSystemProxy: boolean;
+  /** All apps (Windows, Full mode). */
+  tun?: boolean;
   bypassList: string;
   resolveForIpRules: boolean;
+  /** Bring up the VPNs that rules use at launch, without the system proxy. */
+  connectVpnsOnStart: boolean;
+  /** Set by the backend; see `RouterConfig::for_mode`. */
+  alwaysOn: boolean;
+  /** Set by the backend: networks are in use, not the old rules. */
+  networks?: boolean;
 }
 
 export interface RouterSnapshot {
   running: boolean;
+  /** Why the router is not running, when it should be. */
+  error: string | null;
   port: number | null;
   pacUrl: string | null;
   compileErrors: string[];
@@ -150,6 +185,41 @@ export interface RoutingDecision {
   targetTunnelId: string | null;
   targetVpnId?: string | null;
   outcome: string;
+}
+
+export type TunProblem = "helperMissing" | "needsPermission" | "refused" | "helperOutdated" | "busy" | "routerDown" | "other";
+
+export type TunSkipped = { network: string } & (
+  | { reason: "attached"; card: string }
+  | { reason: "tooWide" | "reserved" | "tooMany" | "ipv6" }
+);
+
+/** All apps: the switch's state and the networks it covers. */
+export interface TunSnapshot {
+  supported: boolean;
+  helperInstalled: boolean;
+  phase: "off" | "starting" | "on" | "error";
+  problem: TunProblem | null;
+  message: string | null;
+  networks: string[];
+  names: string[];
+  skipped: TunSkipped[];
+  /** Domains and public ranges that stay closed until an administrator approves them. */
+  pending: string[];
+  /** The system is asking for that right now. */
+  approving: boolean;
+}
+
+/** What became of an address the person typed. */
+export interface AddressCheck {
+  host: string;
+  port: number;
+  action: RuleAction;
+  /** The SSH or VPN connection it goes through. */
+  connection: string | null;
+  connectionId: string | null;
+  reached: boolean;
+  message: string | null;
 }
 
 export type RouterStatus = "stopped" | "running" | "error";
@@ -190,6 +260,8 @@ export interface ImportPreview {
   /** The UI mode the file asks for ("simple"), if any. */
   uiMode: UiMode | null;
   plugins: PluginPreview[];
+  /** The parts that replace the importer's own, when the file has them. */
+  included: { router: boolean; settings: boolean };
 }
 
 export interface PluginPreview {
@@ -238,37 +310,6 @@ export interface ImportResult {
   pluginsInstalled: string[];
   pluginErrors: string[];
   vpnsAdded: number;
-}
-
-export interface CapturedProcess {
-  id: string;
-  pid: number;
-  exePath: string;
-  label: string | null;
-  startedAt: number;
-}
-
-export interface LaunchCaptureInput {
-  exePath: string;
-  args: string[];
-  label: string | null;
-}
-
-export interface RecentCapture {
-  exePath: string;
-  args: string[];
-  label: string | null;
-  lastLaunchedAt: number;
-}
-
-export interface CaptureConnection {
-  at: number;
-  captureId: string;
-  pid: number;
-  host: string;
-  port: number;
-  action: RuleAction;
-  outcome: string;
 }
 
 export interface Settings {
@@ -374,6 +415,8 @@ export interface TerminalExit {
 export interface PlatformStatus {
   /** `XDG_CURRENT_DESKTOP`, lower-cased ("hyprland", "kde", …); empty on Windows. */
   desktop: string;
+  /** Hyprland is configured by `hyprland.lua`, not `hyprland.conf`. */
+  hyprlandLua: boolean;
   vaultAvailable: boolean;
   sshAgentAvailable: boolean;
   /** e.g. "sudo pacman -S --needed"; empty when the distro is unknown. */
@@ -570,6 +613,8 @@ export interface VpnPrompt {
   promptId: string;
   message: string | null;
   fields: PromptField[];
+  /** It asks again for a password it was given: the server refused that one. */
+  refused: boolean;
 }
 
 export interface VpnConfigField {

@@ -27,7 +27,7 @@ pub struct Spawned {
 
 /// Environment a plugin may see (spec 2.2). Everything else is dropped:
 /// proxies, tokens and the user's shell variables never reach it.
-fn scrub(cmd: &mut tokio::process::Command, cwd: &Path) {
+pub(crate) fn scrub(cmd: &mut tokio::process::Command, cwd: &Path) {
     cmd.env_clear();
     #[cfg(unix)]
     cmd.env("PATH", "/usr/bin:/bin");
@@ -57,7 +57,11 @@ fn scrub(cmd: &mut tokio::process::Command, cwd: &Path) {
 pub struct TempDir(PathBuf);
 
 impl TempDir {
-    fn new() -> std::io::Result<Self> {
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
+    }
+
+    pub(crate) fn new() -> std::io::Result<Self> {
         let path = std::env::temp_dir().join(format!("protunel-plugin-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&path)?;
         Ok(Self(path))

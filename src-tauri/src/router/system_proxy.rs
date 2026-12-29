@@ -160,6 +160,11 @@ mod platform {
         system_settings(&|| backup_path(app)).recover();
     }
 
+    /// [`recover`] with no app around (`erase.rs`).
+    pub fn recover_from(data_dir: &std::path::Path) {
+        system_settings(&|| Ok(data_dir.join(super::BACKUP_FILE))).recover();
+    }
+
     impl ProxySettings<'_> {
         fn open_settings(&self) -> Result<RegKey, String> {
             RegKey::predef(HKEY_CURRENT_USER)
@@ -434,7 +439,7 @@ pub use platform::{disable, enable};
 /// Called once at startup, before the router starts. Restores the system proxy
 /// if a previous run was killed without cleaning up.
 #[cfg(windows)]
-pub use platform::recover;
+pub use platform::{recover, recover_from};
 
 #[cfg(not(windows))]
 pub fn recover(app: &AppHandle) {

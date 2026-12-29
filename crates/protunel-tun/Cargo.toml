@@ -1,0 +1,63 @@
+[package]
+name = "protunel-tun"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+description = "All apps (TUN): route planning, and the helper that owns the network card."
+
+[workspace]
+
+[features]
+# The privileged program. protunel itself uses only the library.
+helper = ["dep:sha2", "dep:getrandom"]
+
+[[bin]]
+name = "protunel-network-service"
+path = "src/helper/main.rs"
+required-features = ["helper"]
+
+# Linux: a program of its own, so that polkit cannot take one for the other.
+[[bin]]
+name = "protunel-network-approve"
+path = "src/helper/approve.rs"
+required-features = ["helper"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+sha2 = { version = "0.10", optional = true }
+getrandom = { version = "0.3", optional = true }
+windows-sys = { version = "0.61.2", features = [
+  "Win32_Foundation",
+  "Win32_Globalization",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_NetworkManagement_Ndis",
+  "Win32_Networking_WinSock",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Com",
+  "Win32_System_Console",
+  "Win32_System_IO",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Pipes",
+  "Win32_System_Registry",
+  "Win32_System_Services",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(windows)'.dev-dependencies]
+tokio = { version = "1", features = ["net", "rt"] }
+
+[profile.release]
+strip = true
+lto = true

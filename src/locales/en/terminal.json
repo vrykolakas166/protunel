@@ -123,7 +123,13 @@
     "inWorkspace": "In workspace “{{name}}”",
     "changedHint": "Unsaved changes in “{{name}}”: click for save options",
     "savedHint": "Workspace “{{name}}”, no unsaved changes",
-    "restoreOne": "Restore last session · {{target}}"
+    "restoreOne": "Restore last session · {{target}}",
+    "replaceTitle": "Replace “{{name}}”?",
+    "replaceMessage": "Its saved tabs and panes are replaced by the ones open now.",
+    "replaceConfirm": "Replace",
+    "deleteTitle": "Delete “{{name}}”?",
+    "deleteMessage": "Its saved tabs and panes are removed. Open tabs stay open.",
+    "deleteConfirm": "Delete"
   },
   "kbTile": "tile panes evenly",
   "broadcastPaused": "broadcast paused while zoomed",

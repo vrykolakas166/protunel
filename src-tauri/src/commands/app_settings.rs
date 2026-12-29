@@ -11,7 +11,9 @@ use crate::AppState;
 /// Quits protunel, as the tray's Exit (the same `RunEvent::Exit` cleanup).
 #[tauri::command]
 pub fn quit_app(app: AppHandle) {
-    app.exit(0);
+    if !super::unsaved_edits_first(&app) {
+        app.exit(0);
+    }
 }
 
 #[tauri::command]
@@ -51,6 +53,7 @@ pub fn sync_autostart(app: &AppHandle, enabled: bool) -> Result<(), String> {
 
 #[tauri::command]
 pub fn update_settings(app: AppHandle, state: State<AppState>, patch: Map<String, Value>) -> Result<Settings, String> {
+    let before = state.settings.get().ui_mode;
     let settings = state.settings.apply_patch(patch, |settings| {
         sync_autostart(&app, settings.autostart_enabled)
     })?;
@@ -62,6 +65,11 @@ pub fn update_settings(app: AppHandle, state: State<AppState>, patch: Map<String
     state
         .router
         .set_tunnels_allowed(config.tunnels_allowed || !crate::access::is_simple(&app));
+    // Also the first choice of Full mode, which converts the old rules.
+    if before != settings.ui_mode {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { crate::access::mode_changed(&app).await });
+    }
     // The tray menu differs between Simple and Full mode.
     crate::tray::rebuild_menu(&app);
     Ok(settings)

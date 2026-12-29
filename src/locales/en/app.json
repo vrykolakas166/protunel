@@ -1,9 +1,4 @@
 {
-  "routerListening": "Router listening on 127.0.0.1:{{port}}",
-  "routerTooltip": "Rule-based proxy router",
-  "router": "Router",
-  "captureTooltip": "Launch an app with its traffic routed through the router",
-  "capture": "Capture",
   "terminal": "Terminal",
   "terminalTooltip": "Open the SSH terminal in a new window (Ctrl+T opens it and hides this one)",
   "settings": "Settings",
@@ -24,7 +19,7 @@
     "dismiss": "Dismiss",
     "vault": "No Secret Service is running, so saved passwords and key passphrases cannot be stored. Install gnome-keyring (or enable Secret Service integration in KeePassXC):",
     "agent": "A tunnel uses the SSH agent, but SSH_AUTH_SOCK is not set for this session:",
-    "hyprlandNote": "Lines starting with exec-once / env go in ~/.config/hypr/hyprland.conf; log out and back in afterwards."
+    "hyprlandNote": "Lines starting with {{starts}} go in {{file}}; log out and back in afterwards."
   },
   "preferences": "Theme",
   "preferencesTooltip": "Theme",
@@ -32,8 +27,6 @@
   "bulkAdded": "Added {{count}} tunnels.",
   "restartToUpdate": "Restart to update",
   "restartTitle": "Restart to update to {{version}}?",
-  "restartMessage_one": "1 tunnel and any open terminal sessions will close while protunel restarts. The tunnel reconnects on its own afterwards.",
-  "restartMessage_other": "{{count}} tunnels and any open terminal sessions will close while protunel restarts. The tunnels reconnect on their own afterwards.",
   "whatsNewTitle": "What's new in {{version}}",
   "whatsNewHint": "protunel was just updated.",
   "whatsNewEmpty": "No release notes for this version.",
@@ -81,7 +74,10 @@
   },
   "quitTitle": "Quit protunel?",
   "quitMessage": "protunel will close. To keep it in the tray instead, turn on Close to tray in Settings › General.",
-  "quitMessageRunning": "Every tunnel and terminal session will be closed. To keep them running in the tray instead, turn on Close to tray in Settings › General.",
+  "quitMessageRunning": "Every tunnel, VPN and terminal session will be closed. To keep them running in the tray instead, turn on Close to tray in Settings › General.",
+  "quitNoTray": "protunel will close. This desktop has no system tray to keep it in.",
+  "quitNoTrayRunning": "Every tunnel, VPN and terminal session will be closed. This desktop has no system tray to keep them running in; minimize the window instead.",
   "quit": "Quit",
-  "new": "New"
+  "new": "New",
+  "restartMessage": "Open connections and terminal sessions will close while protunel restarts. Tunnels reconnect on their own afterwards; a VPN may ask you to sign in again."
 }

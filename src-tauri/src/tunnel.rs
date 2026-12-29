@@ -12,7 +12,6 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use crate::capture::CaptureState;
 use crate::db::Db;
 use crate::conn::{ForwardCommand, TunnelHandle};
 use crate::events::{StatusEvent, TunnelStatus};
@@ -29,7 +28,6 @@ pub struct AppState {
     pub settings: SettingsStore,
     pub terminal_memory: TerminalMemoryStore,
     pub router: RouterState,
-    pub capture: CaptureState,
     pub terminals: Terminals,
     pub vpns: crate::vpn::VpnState,
     /// `app_data_dir/plugins`: installed VPN plugins.
@@ -57,7 +55,6 @@ impl AppState {
             settings: SettingsStore::load(data_dir.join("settings.json")),
             terminal_memory: TerminalMemoryStore::load(data_dir.join("terminal_memory.json")),
             router: RouterState::new(data_dir),
-            capture: CaptureState::new(data_dir),
             terminals: Terminals::default(),
             vpns: crate::vpn::VpnState::default(),
             plugins_dir: data_dir.join("plugins"),

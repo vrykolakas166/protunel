@@ -97,6 +97,10 @@ jobs:
       - name: install frontend dependencies
         run: bun install --frozen-lockfile
 
+      # Here too, so a release does not find out first.
+      - name: build the All apps helper and engine
+        run: node scripts/build-tun.mjs
+
       # tauri's build script embeds frontendDist (../dist), which must exist.
       - name: build frontend, check Rust, and run library tests
         run: bun scripts/test-changed.ts --group rust
@@ -163,6 +167,14 @@ jobs:
 
       - name: install frontend dependencies
         run: bun install --frozen-lockfile
+
+      # clang and llvm-ar come with the runner image; GNU make does not.
+      - name: install make for the All apps engine
+        run: choco install make --no-progress -y
+
+      # Here too, so a release does not find out first.
+      - name: build the All apps helper and engine
+        run: node scripts/build-tun.mjs
 
       - name: build frontend and run Rust library tests
         run: bun scripts/test-changed.ts --group windows

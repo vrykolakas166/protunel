@@ -16,6 +16,12 @@ const ICON_PATHS: Record<SettingsPage | "settings", ReactNode> = {
       <circle cx="5" cy="11.5" r="1.5" />
     </>
   ),
+  network: (
+    <>
+      <circle cx="8" cy="8" r="6.2" />
+      <path d="M1.8 8h12.4M8 1.8c2 1.8 2.8 4 2.8 6.2S10 12.4 8 14.2C6 12.4 5.2 10.2 5.2 8S6 3.6 8 1.8z" />
+    </>
+  ),
   tunnels: (
     <>
       <path d="M2 13.5V8a6 6 0 0 1 12 0v5.5" />

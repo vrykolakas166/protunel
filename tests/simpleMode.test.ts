@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { classifyError, routedTunnels } from "../src/simpleMode";
+import { verdict } from "../src/components/simple/verdict";
+import { adminReport, classifyError, openNetworks, routedTunnels, serverHealth, simpleState } from "../src/simpleMode";
 import type { RouterConfig, RouterRule, Tunnel } from "../src/types";
 
 describe("classifyError", () => {
   test.each([
     ["password authentication failed: simulated", "auth"],
     ["authentication failed", "auth"],
+    ["attempt 2: the VPN stopped: Authentication failed", "other"],
     ["no password stored for this tunnel", "auth"],
     ["Unknown server key", "hostKey"],
     ["failed to connect to 10.0.0.1:22: Connection timed out (os error 110)", "unreachable"],
@@ -46,6 +48,8 @@ const config = (defaultTunnelId: string | null): RouterConfig => ({
   defaultAction: defaultTunnelId ? "tunnel" : "direct",
   defaultTunnelId,
   setSystemProxy: true,
+  connectVpnsOnStart: false,
+  alwaysOn: false,
   bypassList: "",
   resolveForIpRules: false,
 });
@@ -53,7 +57,7 @@ const config = (defaultTunnelId: string | null): RouterConfig => ({
 describe("routedTunnels", () => {
   const all = [tunnel("bastion"), tunnel("app", "bastion"), tunnel("db"), tunnel("shell")];
 
-  test("no tunnel rules: everything", () => expect(routedTunnels(all, [], config(null))).toEqual(all));
+  test("no tunnel rules: none, since the switch connects none", () => expect(routedTunnels(all, [], config(null))).toEqual([]));
   test("rule targets plus the hop they jump through, in list order", () =>
     expect(routedTunnels(all, [rule("app")], config(null)).map((t) => t.id)).toEqual(["bastion", "app"]));
   test("default tunnel counts; disabled rules don't", () =>
@@ -74,4 +78,77 @@ describe("plainSshError", () => {
   test("anything else is left to the raw text", () => {
     expect(plainSshError("channel closed")).toBeNull();
   });
+});
+
+describe("the one state the window shows", () => {
+  test("a server retried for ever is a problem, a single drop is not", () => {
+    const retrying = (n: number) => ({ status: "reconnecting" as const, message: `attempt ${n}: Connection timed out` });
+    expect(serverHealth(undefined, false)).toBe("waiting");
+    expect(serverHealth({ status: "connecting", message: null }, false)).toBe("waiting");
+    expect(serverHealth(retrying(1), false)).toBe("waiting");
+    expect(serverHealth(retrying(2), false)).toBe("bad");
+    expect(serverHealth(retrying(12), false)).toBe("bad");
+    expect(serverHealth({ status: "error", message: "authentication failed" }, false)).toBe("bad");
+    expect(serverHealth({ status: "reconnecting", message: null }, true)).toBe("bad");
+    // The new key was accepted: the old warning says nothing any more.
+    expect(serverHealth({ status: "connected", message: null }, true)).toBe("ok");
+  });
+
+  test("Rust still words a retry the way serverHealth reads it", async () => {
+    expect(await Bun.file("src-tauri/src/ssh/mod.rs").text()).toContain('"attempt {attempt}: {}"');
+  });
+
+  test.each([
+    [false, true, ["bad"], "off"],
+    [true, true, ["ok", "ok"], "ready"],
+    [true, true, ["ok", "waiting"], "connecting"],
+    [true, true, [], "down"],
+    [true, true, ["waiting", "waiting"], "connecting"],
+    [true, true, ["ok", "bad"], "partly"],
+    [true, true, ["waiting", "bad"], "partly"],
+    [true, true, ["bad", "bad"], "down"],
+    // Every server is up, but no program is pointed at them.
+    [true, false, ["ok"], "down"],
+  ] as const)("on=%p reaches=%p %p: %s", (on, reaches, servers, expected) => {
+    expect(simpleState(on, reaches, [...servers])).toBe(expected);
+  });
+
+  test("lists what is switched on, each address once", () => {
+    const r = (pattern: string, action: RouterRule["action"], more: Partial<RouterRule> = {}) =>
+      ({ id: pattern, position: 0, enabled: true, kind: "hostWildcard", pattern, port: null, action, targetTunnelId: null, targetVpnId: null, ...more }) as RouterRule;
+    const rules = [
+      r("*.corp.example", "tunnel"),
+      r("corp.example", "tunnel"),
+      r("10.0.0.0/8", "vpn", { kind: "ipCidr", targetVpnId: "v" }),
+      r("public.example", "direct"),
+      r("off.example", "tunnel", { enabled: false }),
+      r("^db", "tunnel", { kind: "hostRegex" }),
+    ];
+    const vpn = (manualOn: boolean) => [{ id: "v", manualOn }] as never;
+    expect(openNetworks(rules, true, vpn(true))).toEqual(["corp.example", "10.0.0.0/8"]);
+    expect(openNetworks(rules, true, vpn(false))).toEqual(["corp.example"]);
+    expect(openNetworks(rules, false, vpn(true))).toEqual(["10.0.0.0/8"]);
+  });
+
+  test("the details for the administrator hold the raw error", () => {
+    const text = adminReport({ version: "1.0.0", state: "down", servers: [{ tunnel: tunnel("gate"), health: "bad", message: "authentication failed" }], router: null, card: null, open: ["corp.example"] });
+    expect(text).toContain("gate (u@gate.example:22): bad, authentication failed");
+    expect(text).toContain("Opens: corp.example");
+    expect(text).not.toContain("null");
+  });
+});
+
+test("an address check says whose problem it is", () => {
+  const base = { host: "h", port: 443, action: "tunnel", connection: "Gate", connectionId: "a", reached: false, message: null } as const;
+  const key = (r: object, vpns: { id: string; manualOn: boolean }[] = [], bad: string[] = []) => verdict({ ...base, ...r } as never, vpns, bad).key;
+  expect(key({ reached: true })).toBe("opens");
+  expect(key({})).toBe("silent");
+  expect(key({}, [], ["a"])).toBe("serverDown");
+  expect(key({ action: "vpn" }, [{ id: "a", manualOn: false }])).toBe("vpnOff");
+  // Switched on, but it failed or is still signing in.
+  expect(key({ action: "vpn" }, [{ id: "a", manualOn: true }], ["a"])).toBe("serverDown");
+  expect(key({ action: "vpn" }, [{ id: "a", manualOn: true }])).toBe("silent");
+  expect(key({ action: "direct", connection: null, connectionId: null, reached: true })).toBe("outside");
+  expect(key({ action: "direct", connection: null, connectionId: null })).toBe("unknown");
+  expect(key({ action: "block", connection: null })).toBe("blocked");
 });

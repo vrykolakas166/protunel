@@ -20,12 +20,14 @@
       ]
     },
     "rust": {
-      "paths": ["src-tauri/**"],
+      "paths": ["src-tauri/**", "crates/protunel-tun/**", "scripts/build-tun.mjs"],
       "commands": [
         { "argv": ["bun", "test", "tests/ipcContract.test.ts"] },
         { "argv": ["bun", "run", "build"] },
         { "cwd": "src-tauri", "argv": ["cargo", "check", "--locked"] },
-        { "cwd": "src-tauri", "argv": ["cargo", "test", "--lib", "--locked"] }
+        { "cwd": "src-tauri", "argv": ["cargo", "test", "--lib", "--locked"] },
+        { "cwd": "crates/protunel-tun", "argv": ["cargo", "test", "--locked", "--features", "helper"] },
+        { "cwd": "crates/protunel-tun", "argv": ["cargo", "test", "--locked", "--features", "helper", "--test", "linux", "--", "--ignored"] }
       ]
     },
     "ssh-it": {
@@ -33,6 +35,8 @@
         "src-tauri/src/ssh/**",
         "src-tauri/src/router/**",
         "src-tauri/src/tunnel.rs",
+        "src-tauri/src/vpn/mod.rs",
+        "src-tauri/src/vpn/session.rs",
         "src-tauri/src/commands/connection.rs",
         "src-tauri/src/commands/files.rs",
         "src-tauri/src/commands/terminal*.rs",
@@ -44,7 +48,7 @@
         "it_copy": ["src-tauri/src/ssh/**/copy_across.rs", "src-tauri/src/it/copy.rs"],
         "it_sftp": ["src-tauri/src/ssh/sftp/**", "src-tauri/src/it/sftp.rs"],
         "it_router": ["src-tauri/src/router/**"],
-        "it_tunnel": ["src-tauri/src/ssh/mod.rs", "src-tauri/src/tunnel.rs", "src-tauri/src/commands/connection.rs"]
+        "it_tunnel": ["src-tauri/src/ssh/mod.rs", "src-tauri/src/tunnel.rs", "src-tauri/src/vpn/mod.rs", "src-tauri/src/vpn/session.rs", "src-tauri/src/commands/connection.rs"]
       },
       "defaultFilter": "it_",
       "commands": [
@@ -56,11 +60,12 @@
       ]
     },
     "windows": {
-      "paths": ["src-tauri/src/ssh/drag_out/**", "src-tauri/src/router/system_proxy.rs", "src-tauri/src/secrets.rs", "src-tauri/src/vpn/process.rs"],
+      "paths": ["src-tauri/src/ssh/drag_out/**", "src-tauri/src/router/system_proxy.rs", "src-tauri/src/secrets.rs", "src-tauri/src/network.rs", "src-tauri/src/vpn/process.rs", "src-tauri/src/tun/**", "crates/protunel-tun/**", "scripts/build-tun.mjs"],
       "commands": [
         { "argv": ["bun", "run", "build"] },
         { "cwd": "src-tauri", "argv": ["cargo", "test", "--lib", "--locked", "win_"] },
-        { "cwd": "src-tauri", "argv": ["cargo", "test", "--lib", "--locked"] }
+        { "cwd": "src-tauri", "argv": ["cargo", "test", "--lib", "--locked"] },
+        { "cwd": "crates/protunel-tun", "argv": ["cargo", "test", "--locked", "--features", "helper"] }
       ]
     }
   }

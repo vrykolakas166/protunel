@@ -1,7 +1,6 @@
 import { invoke, type Channel } from "@tauri-apps/api/core";
 import type {
-  CaptureConnection,
-  CapturedProcess,
+  AddressCheck,
   ImportPreview,
   ImportResult,
   ImportSections,
@@ -20,15 +19,16 @@ import type {
   WhatsNew,
   DebugTunnelFailure,
   KnownHostEntry,
-  LaunchCaptureInput,
   PlatformStatus,
-  RecentCapture,
   PortForward,
   PortForwardInput,
+  NetworkRoute,
+  NetworkState,
+  NetworkTaken,
   RouterConfig,
   RouterRule,
-  RouterRuleInput,
   RouterSnapshot,
+  TunSnapshot,
   RoutingDecision,
   Settings,
   StatusEvent,
@@ -130,18 +130,34 @@ export const updateRouterConfig = (config: RouterConfig) =>
 
 export const routerSnapshot = () => invoke<RouterSnapshot>("router_snapshot");
 
+export const tunSnapshot = () => invoke<TunSnapshot>("tun_snapshot");
+
+/** Asks Windows for permission; false when the person said no. */
+export const installTunHelper = () => invoke<boolean>("install_tun_helper");
+
+/** Asks for an administrator; false when the person said no. */
+export const approveNetworks = () => invoke<boolean>("approve_networks");
+
+export const retryTun = () => invoke<void>("retry_tun");
+
 export const listRouterRules = () => invoke<RouterRule[]>("list_router_rules");
 
-export const addRouterRule = (input: RouterRuleInput) =>
-  invoke<RouterRule>("add_router_rule", { input });
+/** Full mode's one switch (Windows). */
+export const setNetworkSwitch = (on: boolean) => invoke<RouterConfig>("set_network_switch", { on });
 
-export const updateRouterRule = (id: string, input: RouterRuleInput) =>
-  invoke<RouterRule>("update_router_rule", { id, input });
+export const networkState = () => invoke<NetworkState>("network_state");
 
-export const deleteRouterRule = (id: string) => invoke<void>("delete_router_rule", { id });
+/** Which of these belong to another connection; rejects what is not a network. */
+export const checkNetworks = (route: NetworkRoute | null, networks: string[]) =>
+  invoke<NetworkTaken[]>("check_networks", { route, networks });
 
-export const reorderRouterRules = (ids: string[]) =>
-  invoke<void>("reorder_router_rules", { ids });
+/** The whole list of one connection; takes networks from others. */
+export const setNetworks = (route: NetworkRoute, networks: string[]) =>
+  invoke<void>("set_networks", { route, networks });
+
+export const dismissConversion = () => invoke<void>("dismiss_conversion");
+
+export const checkAddress = (address: string) => invoke<AddressCheck>("check_address", { address });
 
 export const listRouterDecisions = () => invoke<RoutingDecision[]>("list_router_decisions");
 
@@ -166,23 +182,10 @@ export const applyImport = (path: string, passphrase: string | undefined, sectio
     sections,
   });
 
-export const pickCaptureTarget = () => invoke<string | null>("pick_capture_target");
-
-export const launchCapture = (input: LaunchCaptureInput) =>
-  invoke<CapturedProcess>("launch_capture", { input });
-
-export const stopCapture = (id: string) => invoke<void>("stop_capture", { id });
-
 export const listLocalIps = () => invoke<string[]>("list_local_ips");
 
 export const platformStatus = () => invoke<PlatformStatus>("platform_status");
 
-export const listActiveCaptures = () => invoke<CapturedProcess[]>("list_active_captures");
-
-export const listRecentCaptures = () => invoke<RecentCapture[]>("list_recent_captures");
-
-export const listCaptureConnections = () =>
-  invoke<CaptureConnection[]>("list_capture_connections");
 
 /** `hideMain`: Ctrl+T in the main window swaps the windows instead of stacking them. */
 export const openTerminalWindow = (hideMain = false) => invoke<void>("open_terminal_window", { hideMain });
@@ -228,6 +231,11 @@ export const terminalSetUnsaved = (unsaved: boolean) => invoke<void>("terminal_s
 export const terminalWindowHide = () => invoke<void>("terminal_window_hide");
 /** Quits protunel (the close button with "close to tray" off, once confirmed). */
 export const quitApp = () => invoke<void>("quit_app");
+/**
+ * Restarts protunel as on a new machine (null), or resolves to why the vault did
+ * not delete the passwords; rejects with nothing but passwords touched.
+ */
+export const removeAllData = (keepPasswords: boolean) => invoke<string | null>("remove_all_data", { keepPasswords });
 
 // File panel: SFTP on the pane's tunnel session. Errors that the UI
 // translates are bare codes: "not-connected", "no-such-file",
@@ -330,6 +338,7 @@ export const animateWindow = (frame: { width: number; height: number; x: number;
 export const listVpns = () => invoke<VpnConnection[]>("list_vpns");
 export const listVpnStatuses = () => invoke<VpnStatusEvent[]>("list_vpn_statuses");
 export const connectVpn = (id: string) => invoke<void>("connect_vpn", { id });
+export const reconnectVpn = (id: string) => invoke<void>("reconnect_vpn", { id });
 export const disconnectVpn = (id: string) => invoke<void>("disconnect_vpn", { id });
 export const listVpnDependents = (id: string) => invoke<VpnDependent[]>("list_vpn_dependents", { id });
 export const disconnectVpnAndDependents = (id: string, simple: boolean) =>

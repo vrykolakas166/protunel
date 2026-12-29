@@ -2,14 +2,17 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+Work goes on in two sessions, one on Windows and one on Linux: read
+`docs/handover.md` first, and update it with your last push.
+
 ## Commands
 
 Package manager is **Bun**. Targets Windows (MSVC toolchain) and Linux x86_64
 (WebKitGTK 4.1 + ayatana-appindicator dev packages; see `release.yml`).
-Windows-only features — process capture (`capture/`) and the system proxy
-(`router/system_proxy.rs`) — keep platform-neutral signatures with non-Windows
-stubs (`capture/unsupported.rs`), and the UI hides them via `src/platform.ts`.
-The hook DLL resource is declared only in `tauri.windows.conf.json`.
+The system proxy (`router/system_proxy.rs`) is Windows-only: it keeps
+platform-neutral signatures with non-Windows stubs, and the UI hides it via
+`src/platform.ts`. The files All apps (`tun/`) needs are declared as resources in
+`tauri.windows.conf.json` and `tauri.linux.conf.json`.
 On Linux, `platform.rs` (`platform_status`) reports desktop, Secret Service and
 agent reachability, distro install command, and whether self-update applies
 (AppImage only); the frontend reads it once via `getPlatformStatus()` and drives
@@ -170,7 +173,7 @@ A command touches four places and all four must agree:
 
 1. Rust command definition: most live in `src-tauri/src/commands/<subject>.rs`
    (tunnels, connection, host_keys, terminal_window, router_rules,
-   app_settings, app_update, process_capture, dev_tools, files, vpns;
+   app_settings, app_update, dev_tools, files, vpns;
    re-exported by `commands/mod.rs`). `config_io`, `winscp`, `network`,
    `platform`, and `window_anim` also register commands directly from their
    modules. A `#[tauri::command]` fn that can fail returns
@@ -197,7 +200,10 @@ names (`key_id` param → `{ keyId }` in the JS call).
   traffic over one authenticated session; when it dies the loop reconnects behind the
   same listeners.
 - Liveness comes from russh keepalives killing the session; `HEALTH_CHECK_INTERVAL`
-  polling of `session.is_closed()` is only how fast the supervisor notices.
+  polling of `session.is_closed()` is only how fast the supervisor notices. A move to
+  another network ends it sooner (`network::Way::is_gone`, two looks in a row): only
+  when the address it came from is gone and the system would use another one, never
+  just because the machine is offline.
 - Retry policy: `is_fatal` (a fixed substring list of unrecoverable error texts) →
   `should_retry` → `backoff` (2/4/8/16s then flat 30s). A session that lived ≥60s
   resets the attempt counter to 1, so a flapping server still escalates.
@@ -269,8 +275,98 @@ connection instead of per application.
   is just a `disable()` call. Cleanup hangs off `RunEvent::Exit` in `lib.rs` —
   that is the only clean-shutdown hook, since tray Exit calls `app.exit(0)`.
 
+In Full mode the listener runs whenever the app does (`access::router_should_run`);
+the switch only decides what is pointed at it. `RouterConfig.enabled` is Simple
+mode's saved state (Full mode mirrors its switch into it on Windows).
+`RouterConfig::for_mode` migrates configs from before that and converts on a mode
+switch or import: call `access::fit_router_config` after replacing the config or
+the mode. A start that fails in Full mode is a `router-status` error with the
+reason kept in `RouterSnapshot.error`, the main window offers Retry, and the saved
+config is not touched. The switch only opens the way: a routed VPN comes up
+with the first connection that needs it, or at launch when `connect_vpns_on_start` is set.
+One that ended with an error waits for the person (`vpn::ensure_stack`, for programs and SSH tunnels; `clear_error`
+when they changed what it was about): a sign-in per
+connection could lock the account.
+
 Any rule or config mutation must end in `router::apply_change` (or `start`) so the
 compiled snapshot and the live listener stay in step with the database.
+
+### All apps (`src-tauri/src/tun/`, `crates/protunel-tun`, `docs/tun-mode.md`)
+
+Full mode, `RouterConfig.tun`. A card `protunel0` (Wintun on Windows) takes the
+networks that lead to a tunnel or VPN, plus ready VPNs' own networks and the
+listed domains, and an engine turns that traffic into SOCKS connections to the router.
+Three processes: protunel (user) plans and supervises (`tun/worker.rs`, one
+task); the helper (`protunel-network-service`, a LocalSystem service in
+`Program Files\protunel\network`) owns the card and its routes; the engine (`hev-socks5-tunnel` with
+`engine/hev-tunnel-windows.c`, user) parses packets.
+
+- Linux (`tun/helper_linux.rs`, `helper/linux/`): no service. `pkexec` starts
+  `protunel-network-helper` with a socket as stdin; it makes card, routes (netlink) and
+  names (`resolvectl`, else an nftables table with `flags owner` that the kernel drops
+  with the process) and hands the card's descriptor to protunel, which starts the
+  engine (`engine/main-linux.c`, unpatched hev). The engine ends when its stdin or
+  the helper's lifeline closes, so nothing is left whoever is killed: keep it that way.
+  Never keep a copy of the card's descriptor. The packages'
+  polkit action (`installer/com.admin.protunel.policy`) lets the active local user
+  start the helper without a password, so treat it as reachable by any program of
+  theirs. Other copies are asked: only `tun::asked_for` (switch, button) allows a
+  prompt, and without it `pkcheck` must say none is needed, else `needsPermission`. The
+  AppImage has no switch (`tun::has_switch`). Killing tests in a private network:
+  `cargo test --features helper --test linux -- --ignored` in `crates/protunel-tun`.
+- The helper trusts nothing it is sent: `net::parse` and `proto` decide, it takes
+  no paths and runs nothing. It serves one client and removes the card when that
+  client hangs up, however it ends, so there is no recovery file. Changing what
+  the two say to each other means raising `proto::PROTOCOL`, and one more UAC
+  prompt for every user.
+- Domains and public ranges need an administrator's yes once per account
+  (`protunel_tun::approval`; private ranges are free). The helper leaves the others out
+  and names them in `pending`; `tun::approve_networks` asks, by itself only right after the
+  switch or a save (`may_approve`). On Linux that is `protunel-network-approve`, a
+  program and polkit action of its own: never make it a command of the helper, which
+  starts without a password. On Windows the elevated service program asks in its own
+  window (`helper/consent.rs`), since UAC does not show arguments.
+- Anything protunel itself dials directly goes through `tun::connect_direct`,
+  never plain `TcpStream::connect`: a routed address would come back to the
+  router and loop. VPN servers (plugins dial them) and DNS servers (UDP) are cut
+  out of the routes (`plan.rs` `keep_out`). The helper does the same
+  by itself (`plan::guard`, again every 2 s): any program of the person can ask it.
+- Names (`tun::names`, `helper/names.rs`): Windows policy rules send them to the
+  engine's `mapdns`, which answers with a placeholder (198.19/16) and passes the name
+  to the router. Whatever protunel or a plugin dials by name itself must be in
+  `except`, or its lookup leads back to the router. The registry keys are volatile
+  and cleared before the card goes, at service start and at uninstall.
+- `router::emit_status`, `apply_change` and a VPN's network report call
+  `tun::refresh`; the worker also looks at the machine's networks every 5 s.
+- UAC is asked only from the main window (`install_tun_helper`), never by a retry. An
+  import keeps this machine's `tun`. Page state: `tun_snapshot`, re-read on
+  `tun-status`.
+- `scripts/build-tun.mjs` stages helper, engine, `wintun.dll` (both downloads
+  pinned by SHA-256) and licences; it needs clang, llvm-ar and make (`LLVM_BIN`).
+  `build.rs` seeds empty stand-ins so `cargo check` works without them.
+- The `.exe` has an Options page (service, plugins) added by redefining Modern UI's
+  `MUI_PAGE_INSTFILES` in `installer/hooks.nsh`; chosen plugins are installed by
+  `plugins::install_chosen` at the next launch. The `.msi` always installs the service.
+- Uninstalling removes the service, updating keeps it: `installer/hooks.nsh`
+  (`.exe`), `installer/network-service.wxs` (`.msi`). The `.msi` steps run as
+  LocalSystem: never let them use `INSTALLDIR`, which comes from the user's registry.
+
+**Networks** (`networks.rs`, `docs/one-switch.md`): each connection lists its
+networks (ranges, domains with their subdomains) and the narrowest wins.
+`RouterConfig.networks` says this install uses them; an install only ever used in
+Simple mode keeps its `router_rules`. Always read rules through
+`networks::rules_in_use`: with networks it writes them as ordered rules
+(`as_rules`, narrowest first), so the matcher, All apps, Simple mode and exports
+know nothing of networks. Convert only through `take_over` / `adopt` (backup in
+`backups/`, then one report, `ConversionDialog`, until dismissed); the old rows stay
+in the database. `networks-changed` tells the pages.
+**The switch** (`set_network_switch`, tray, `AccessBar.tsx`): Full mode, where
+`tun::has_switch`. `RouterConfig::with_switch` turns on exactly one of `tun`
+(`tun::available`) and, on Windows, `set_system_proxy`; read it with `tun::switched_on`; never set those two anywhere else.
+`fit_router_config` settles it again at launch, on a mode switch and after an import.
+Forms save networks after the connection itself (`set_networks`), checked before
+(`check_networks`): a network owned elsewhere moves only on the second submit
+(`NetworksField.tsx`).
 
 **DNS**: neither `ssh/socks.rs` nor the router calls `resolve_dns()`. Hostnames go
 to the SSH server unresolved, which is what makes internal-only names work.
@@ -685,7 +781,7 @@ no dropping files on a shell — only on the panel, which names the target.
   stream cancels the reader and closes the SFTP handle. Queue rows are
   `Direction::DragOut`, shown as "Explorer".
 
-### Simple mode (`settings.ui_mode`, `access.rs`, `SimpleHome`)
+### Simple mode (`settings.ui_mode`, `access.rs`, `SimpleHome`, `docs/simple-mode.md`)
 
 For QA/testers/POs who only browse internal sites through tunnels an
 administrator set up. `ui_mode` is `None` until chosen: `ModeChooser` asks on a fresh install and
@@ -698,10 +794,18 @@ off = every tunnel stopped; the router and proxy remain up while a VPN the user
 turned on needs them. `RouterConfig.tunnels_allowed` is the persisted scope:
 with the switch off, tunnel rules and the tunnel default fall through, while
 VPN/direct/block rules still work. VPNs have separate saved on/off switches and
-reconnect at launch. The tunnel list is read-only and filtered
-by `simpleMode.ts` `routedTunnels`; errors are classified (`classifyError`) into
-"ask your administrator" wording, raw text only in the tooltip, and the top message bar
-stays quiet. Hidden: terminal, router panel, capture, add/edit, tour, known
+reconnect at launch. With VPNs only there is no Internal network switch (`access::has_switch`,
+`hasSwitch` in `SimpleHome`: keep the two alike). Where `tun::available`, the card runs **as well as** the proxy
+(Full mode uses one or the other): browsers keep the router's VPN DNS and regex rules,
+other programs gain the networks, and a card that fails must never be shown as a
+failure. It serves only what is switched on (`tun::switched`) and never offers
+the service; turning a switch on asks to approve domains, as in Full mode. `SimpleHome` is one big card with the switch, then Full mode's `TunnelToolbar` and `VpnSection` for the VPNs, then the routed tunnels as a plain list (own parts in `components/simple/`). It shows one state for the whole
+(`simpleMode.ts` `simpleState`): a server on its second retry or later is a problem
+(`serverHealth` reads "attempt N:" off the status, worded in `ssh/mod.rs`), and nothing
+is "ready" before every server is. Errors are classified (`classifyError`) into what to
+do; raw text goes only into the report for the administrator (`adminReport`). "A page
+won't open?" runs `check_address`, which dials through the router's own port.
+`SetupFile` imports the administrator's file in one step, without settings or mode. Hidden: terminal, networks, add/edit, tour, known
 hosts, the Tunnels/Terminal settings pages. The tray shows an "Internal network"
 check item and one per VPN instead of per-tunnel ones (`update_settings` rebuilds it).
 An administrator hands out a config exported with "Open in Simple mode" (`ConfigBundle::ui_mode`,
@@ -725,12 +829,17 @@ One JSON bundle. The file dialog is driven from **Rust** (`tauri-plugin-dialog`)
 not TS — that keeps file contents off the IPC boundary and out of
 `capabilities/default.json`.
 
+- `ConfigBundle::included` says whether the router and settings parts were exported (they
+  are always written); `included()` guesses for older files. An import never replaces with a
+  part that was left out.
 - Secrets are sealed separately: Argon2id → AES-256-GCM, fresh salt and nonce per
   export. `open()` reports a failed AEAD tag as *wrong passphrase*, because that
   is what it almost always is. Never widen the export to include secrets
   unsealed — the whole point is that the vault is the only plaintext store.
 - `apply_import` decrypts **before** writing anything, so a bad passphrase can't
   leave tunnels imported without credentials.
+- Networks are exported as the rules they stand for and converted back on import, so
+  old files work and the format is unchanged; an import never sets `networks` or `tun`.
 - Tunnel ids can change on import (name conflicts imported as copies), so every
   id goes through `id_map` and router rule targets are rewritten through it.
   Forwards always get fresh ids or a copy collides with the original's primary key.
@@ -778,6 +887,14 @@ not TS — that keeps file contents off the IPC boundary and out of
   validates and merges top-level settings patches under the same lock. Router
   config is stored separately.
 
+**Removing it all** (`erase.rs`): `remove_all_data` deletes the vault entries of the
+database and its backups, then leaves a flag and restarts; `erase::at_launch` (first
+thing in `run`, before the database and webview open the folders) renames them away
+and deletes them. The `.exe` uninstaller runs `protunel.exe --clean-up [--passwords]`.
+If the vault refuses, the page asks and calls it again with `keep_passwords`.
+A new vault entry must be listed by a table `secrets_in` reads; data in a new folder
+must be under one of `at_launch`'s.
+
 ### Host-key TOFU
 
 `SshHandler::check_server_key` consults `KnownHosts`; an unknown key emits
@@ -800,7 +917,7 @@ Names are declared in `events.rs` (never a string literal at the `emit` call)
 and consumed by the hooks in `src/hooks/`:
 `tunnel-status`, `tunnel-stats` (1 Hz per connected tunnel), and `host-key-pending`
 in `useTunnelEvents.ts`; `router-status` and `router-stats` (1 Hz while running) in
-`useRouterEvents.ts`. The routing decision log is *polled* by `RouterPanel`, not
+`useRouterEvents.ts`. The routing decision log is *polled* by Settings › Network, not
 evented — it grows once per proxied connection, which is far too chatty for an event.
 
 ### Tray and window
@@ -813,7 +930,10 @@ hard-coded English string; everything the webview draws stays in
 Closing the main window hides it (`on_window_event` → `prevent_close` + `hide`)
 unless `settings.close_to_tray` is off (default on): then Rust emits
 `app-close-requested`, the page confirms, and `quit_app` calls `app.exit(0)`
-— same `RunEvent::Exit` cleanup as the tray's Exit. The terminal
+— same `RunEvent::Exit` cleanup as the tray's Exit. Every way out (`quit_app`, tray
+Exit, `install_update`) first asks `commands::unsaved_edits_first`. A question for the
+person that can come up while protunel is in the tray (VPN sign-in, VPN certificate, host
+key) must call `commands::show_for_question` after its event. The terminal
 window always hides. The main window is declared `"visible": false` and shown in `setup`,
 unless the app was started by the OS autostart entry (which passes
 `commands::AUTOSTART_ARG`) and `settings.start_minimized` is on. `setup` also
@@ -825,10 +945,10 @@ tested): Open terminal; running tunnels (≤10, then "…and N more" which shows
 the window); Recent (≤5 not running, from `settings.tray_recent`, moved to
 the front by `remember_recent` on every Connected); "All tunnels" as one
 submenu per group (sorted, ungrouped last, "name (running/total)"; a group
-over 30 goes alphabetical in "A–F" chunks); Router check item
-(`commands::set_router_enabled`, same path as the panel switch); Disconnect
+over 30 goes alphabetical in "A–F" chunks); "Internal network" check item where there is a switch
+(`commands::set_network_switch`, same path as the main window's switch); Disconnect
 all. A tunnel may appear twice (running and in its group): same id, both work.
-On Linux the on/off items (tunnels, Router, Internal network) are plain
+On Linux the on/off items (tunnels, Internal network) are plain
 items with a "✓ " label (`tray::check_item`), never `CheckMenuItem`: muda
 0.20's ksni snapshot clones a check item's `Rc` platform handle on the
 D-Bus thread while `rebuild_menu` runs on the main thread, which corrupts
@@ -840,6 +960,9 @@ only because `Cargo.toml` enables tray-icon's `ksni` feature (StatusNotifierItem
 the default AppIndicator backend emits no tray events at all. That dependency must
 track the tray-icon minor Tauri uses (0.25 for tauri 2.12), or two copies build and
 the feature stops applying.
+A Linux desktop may have no tray, or start it after protunel: `tray::setup` then keeps
+looking and never fails, and without one (`tray::present`) closing the main window asks
+to quit instead of hiding it.
 
 ### Frontend conventions
 
@@ -872,8 +995,8 @@ the feature stops applying.
   (the app's language, not the OS locale) — never a bare `toLocale*String()`.
 - Vietnamese wording follows one glossary: máy chủ, khóa máy chủ, máy chủ đã
   tin cậy, quy tắc, lưu lượng, nhập/xuất cấu hình, tệp, chủ đề, sao chép, ứng
-  dụng; capture is "Ứng dụng" on its button and "Ứng dụng qua router" as a
-  title; in the terminal pane = khung, broadcast = gõ đồng thời. Kept in
+  dụng; All apps = Tất cả ứng dụng; in the terminal pane = khung,
+  broadcast = gõ đồng thời. Kept in
   English: tunnel, SSH, SOCKS5, port forward, passphrase, regex, wildcard,
   tab, workspace, and UI names of other programs (Firefox's settings).
 - SSH errors the user can act on (`simpleMode.ts` `plainSshError`: auth,
@@ -887,11 +1010,11 @@ the feature stops applying.
   in `MessageBar`.
 - `src/App.tsx` owns tunnel list, settings, and dialog state; child components are
   presentational and call back up. The big panels that replace each other
-  (add/edit form, Router, Capture, theme drawer, Settings + page) are one
+  (add/edit form, theme drawer, Settings + page) are one
   `panel` state — the tour opens exactly one; confirmations and prompts stack
   on top as their own state. Search lives in `useTunnelSearch`, restart-to-update
   in `useRestartToUpdate`.
-- `SettingsPanel` is one page per subject (General, Tunnels, Terminal, Backup,
+- `SettingsPanel` is one page per subject (General, Network, Tunnels, Terminal, Backup,
   About; bodies in `src/components/settings/*Page.tsx`, shared `Group`/`Row`/
   `Switch`/`NumberControl` in `settings/parts.tsx`) with a side list, drawn in a `bare` `Modal` (own frame and close
   button); settings are `Group`/`Row` cards with a `Switch` on the right. Put a
@@ -900,6 +1023,8 @@ the feature stops applying.
   `components/config/{ExportView,ImportView,ImportedView}` (shared pieces in
   `config/parts.tsx`); each import pick remounts `ImportView` so its choices
   start over. It listens to `settings-changed` to show imported settings.
+- Escape goes through `useEscape` (`dialogFocus.ts`), never a window listener of a
+  dialog's own: only the topmost `aria-modal` closes. `Modal`'s `escape` follows `dismissible`.
 - Every modal surface (`Modal`, `Drawer`) uses `useDialogFocus`
   (`src/dialogFocus.ts`): focus moves in on open, Tab wraps inside, focus
   returns on close, and the panel is named by its title (`aria-labelledby`).
@@ -918,8 +1043,7 @@ the feature stops applying.
 - The main-window `TourGuide` runs in Full mode after the mode chooser and
   What's new; F1 or Settings › About replays it (no toolbar button: it is
   used once). `App.showTourPanel` opens the one
-  preview panel for a step (`settings:<page>` or `router:<tab>` selects the page
-  or tab). The shared `GuidedTour` groups steps into chapters, waits briefly for
+  preview panel for a step (`settings:<page>` selects the page). The shared `GuidedTour` groups steps into chapters, waits briefly for
   each `data-tour` target to mount, and skips unavailable targets. The terminal
   window's empty state or Settings › About replays `TerminalTour`, offered
   once via localStorage (shared by both windows: About clears the flag, and
@@ -945,7 +1069,7 @@ only from Rust (notification, autostart) need no entry; anything invoked from TS
 ## Stack and source layout
 
 Tauri v2 · React 19 · TypeScript · Tailwind CSS v4 · xterm.js · `russh` · `fast-socks5` ·
-`rusqlite` · `regex` + `ipnet` · `minhook`. Development needs [Bun](https://bun.sh) and,
+`rusqlite` · `regex` + `ipnet`. Development needs [Bun](https://bun.sh) and,
 on Windows, the [Rust MSVC toolchain](https://www.rust-lang.org/tools/install).
 
 ```
@@ -959,7 +1083,7 @@ src-tauri/src/
   ssh/               per-tunnel supervisor, SOCKS5 + local forwards, TOFU,
                      terminal PTY channels, SFTP (file panel)
   router/            rule matcher, listener, Windows system proxy, PAC
-  capture/           process launch + hook-DLL injection
+  tun/               All apps: supervises the network service and engine
   db.rs              SQLite: tunnels, forwards, router rules
   secrets.rs         OS credential vault (keyring)
   settings.rs        JSON-backed settings and router config

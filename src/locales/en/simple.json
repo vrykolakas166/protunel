@@ -1,32 +1,84 @@
 {
   "title": "Internal network",
-  "off": "Off. Turn it on, then open your internal site in your browser.",
-  "turningOn": "Turning on…",
   "turningOff": "Turning off…",
-  "on": "On. Internal sites open in your browser through the tunnels.",
-  "onManual": "On. Paste the address below into your browser's automatic proxy configuration setting (once).",
-  "pacHint": "Automatic proxy configuration URL:",
-  "onNoProxy": "On, but the system proxy could not be set: {{error}}. Tell your administrator.",
-  "error": "Could not turn on: {{error}}",
   "switchFailed": "Could not switch the internal network: {{error}}",
-  "servers": "Servers",
-  "status": {
-    "connected": "Connected",
+  "state": {
+    "off": "Internal network is off",
     "connecting": "Connecting…",
-    "standby": "Connects when needed",
-    "off": "Off"
+    "ready": "Internal sites are ready",
+    "partly": "Some internal sites won't open",
+    "down": "Internal sites won't open yet"
+  },
+  "line": {
+    "off": "Turn it on to open internal sites.",
+    "connecting": "This usually takes a few seconds.",
+    "readyAll": "Open them in your browser or any other app.",
+    "readyBrowser": "Open them in your browser. Other apps may not reach them on this computer.",
+    "readyByHand": "Open them in the browser that uses the address below.",
+    "partly": "{{bad}} of {{count}} servers can't connect.",
+    "down": "No server is connected.",
+    "notReachable": "The servers work, but this computer isn't set up to use them.",
+    "notStarted": "protunel could not start on this computer.",
+    "noServer": "The setup file has no server for the internal network. Send the details to your administrator."
+  },
+  "health": {
+    "ok": "connected",
+    "waiting": "connecting",
+    "bad": "not connected",
+    "off": "off"
   },
   "problem": {
-    "auth": "Couldn't sign in — ask your administrator to check the login details",
-    "unreachable": "Server unreachable — check your VPN or network",
-    "hostKey": "Server's security key changed — contact your administrator before using it",
-    "other": "Could not connect — contact your administrator"
+    "auth": "the sign-in was refused. Ask your administrator to check the password.",
+    "unreachable": "no answer. Check your internet connection; protunel keeps trying.",
+    "hostKey": "blocked because its security key has changed. Send the details to your administrator.",
+    "other": "can't connect. Send the details to your administrator.",
+    "computer": "Try again. If it still fails, send the details to your administrator.",
+    "unreachableOne": "no answer. The server may be down; protunel keeps trying."
   },
-  "needChanges": "Need a server or password changed? Your administrator can switch protunel to Full mode under Settings › General.",
+  "retry": "Try again",
+  "copyForAdmin": "Copy details for your administrator",
+  "copied": "Copied. Paste it into a message.",
+  "pacHint": "Paste this address once into your browser's automatic proxy (PAC) setting:",
+  "servers": "Servers",
+  "addresses_one": "{{count}} internal address",
+  "addresses_other": "{{count}} internal addresses",
+  "check": {
+    "ask": "A page won't open?",
+    "label": "Paste the page's address",
+    "run": "Check",
+    "busy": "Checking…",
+    "open": "Open it",
+    "notAnAddress": "This isn't a web address. Copy it from the browser's address bar.",
+    "opens": "{{host}} answers, through {{name}}.",
+    "outside": "{{host}} answers, but it isn't part of the internal network.",
+    "vpnOff": "{{host}} needs the VPN {{name}}. Turn it on below.",
+    "serverDown": "{{host}} goes through {{name}}, which isn't connected.",
+    "silent": "{{name}} is connected, but {{host}} doesn't answer. The site itself may be down.",
+    "unknown": "{{host}} isn't in your internal network list and doesn't answer. If it is an internal site, ask your administrator to add it.",
+    "blocked": "{{host}} is blocked by your administrator's settings.",
+    "hide": "Hide"
+  },
+  "setup": {
+    "title": "Set up protunel",
+    "servers_one": "{{count}} server",
+    "servers_other": "{{count}} servers",
+    "vpns_one": "{{count}} VPN",
+    "vpns_other": "{{count}} VPNs",
+    "passphrase": "Passphrase from your administrator",
+    "wrongPassphrase": "That passphrase doesn't open this file.",
+    "failed": "This file could not be used: {{error}}",
+    "pluginErrors": "Some VPN support could not be installed: {{errors}}",
+    "apply": "Set up and turn on",
+    "busy": "Setting up…",
+    "keeps": "Your own VPNs, theme and language stay as they are.",
+    "applyOnly": "Set up"
+  },
   "empty": {
-    "title": "Nothing set up yet",
-    "body": "Get the protunel config file from your administrator and import it here. Then turn on Internal network.",
-    "import": "Import config file…"
+    "title": "Start with the file from your administrator",
+    "body": "It sets up the servers for you. You only turn the internal network on or off.",
+    "import": "Open the file…",
+    "vpn": "Add a VPN",
+    "drop": "or drop it anywhere in this window"
   },
   "chooser": {
     "welcome": "Welcome to protunel",
@@ -36,8 +88,8 @@
     "simpleTagline": "Open internal sites with one switch",
     "simpleDetail": "Your administrator sets up the servers and sends you a config file. You turn the internal network on and browse; nothing else to configure.",
     "fullTitle": "Full",
-    "fullTagline": "Tunnels, routing rules, SSH terminal",
-    "fullDetail": "Create and edit tunnels, port forwards and router rules, open SSH terminals, route single apps.",
+    "fullTagline": "Connections, internal networks, SSH terminal",
+    "fullDetail": "Create and edit SSH and VPN connections, choose the networks they lead to, forward ports, open SSH terminals.",
     "roles": {
       "qa": "QA",
       "tester": "Tester",
@@ -47,8 +99,7 @@
     "footer": "Change any time in Settings › General",
     "details": "More about this mode",
     "language": "Language",
-    "simpleDetailLinux": "Your administrator sets up the servers and sends you a config file. You turn the internal network on and, the first time, paste one address into your browser’s proxy setting."
+    "simpleDetailLinux": "Your administrator sets up the servers and sends you a config file. You turn the internal network on and browse. Only the AppImage needs one address pasted into your browser’s proxy setting first."
   },
-  "copyError": "Copy error details",
-  "offManual": "Off. Turn it on, then paste the address it shows into your browser’s automatic proxy setting (once)."
+  "retrying": "Trying again…"
 }

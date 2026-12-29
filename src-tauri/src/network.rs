@@ -1,18 +1,78 @@
 //! Enumerates the machine's active, non-loopback IPv4 addresses, for display
 //! in the UI. Uses the OS interface APIs directly rather than pulling in a
 //! crate: `GetAdaptersAddresses` on Windows (`windows-sys` with this feature
-//! set is already linked for `capture/pid_lookup.rs`), `getifaddrs` elsewhere.
+//! set is already linked), `getifaddrs` elsewhere.
+
+use std::net::{IpAddr, Ipv4Addr};
 
 #[tauri::command]
 pub fn list_local_ips() -> Result<Vec<String>, String> {
     let mut ips: Vec<String> = platform::active_ipv4()?
         .into_iter()
-        .filter(|ip| !ip.is_loopback())
+        // Nor the card's (`tun/`): nobody can reach this computer there.
+        .filter(|ip| !ip.is_loopback() && *ip != protunel_tun::proto::CARD_ADDRESS)
         .map(|ip| ip.to_string())
         .collect();
     ips.sort();
     ips.dedup();
     Ok(ips)
+}
+
+/// The addresses a connection was made between.
+#[derive(Debug, Clone, Copy)]
+pub struct Way {
+    local: Ipv4Addr,
+    peer: Ipv4Addr,
+}
+
+impl Way {
+    /// `None` over IPv6.
+    pub fn of(stream: &tokio::net::TcpStream) -> Option<Self> {
+        match (stream.local_addr().ok()?.ip(), stream.peer_addr().ok()?.ip()) {
+            (IpAddr::V4(local), IpAddr::V4(peer)) => Some(Self { local, peer }),
+            _ => None,
+        }
+    }
+
+    /// The machine moved to another network: the address this connection came from is
+    /// gone, and a new connection would leave from another one. Offline is not that:
+    /// the address may come back, and the connection with it.
+    pub fn is_gone(&self) -> bool {
+        // All apps may lead the peer to its own card; then any other host tells.
+        let now = source_for(self.peer).or_else(|| source_for(Ipv4Addr::new(192, 0, 2, 1)));
+        // The list is only read when it matters.
+        now.is_some_and(|now| now != self.local) && platform::active_ipv4().is_ok_and(|all| !all.contains(&self.local))
+    }
+}
+
+/// The address the system would connect to `peer` from. Sends nothing.
+fn source_for(peer: Ipv4Addr) -> Option<Ipv4Addr> {
+    let socket = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    socket.connect((peer, 9)).ok()?;
+    match socket.local_addr().ok()?.ip() {
+        IpAddr::V4(ip) if !ip.is_unspecified() && ip != protunel_tun::proto::CARD_ADDRESS => Some(ip),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_way_is_gone_only_with_its_address() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let stream = tokio::net::TcpStream::connect(listener.local_addr().unwrap()).await.unwrap();
+        let way = Way::of(&stream).unwrap();
+        assert!(!way.is_gone());
+        // An address this machine does not have; it reaches the peer from another.
+        assert!(Way { local: Ipv4Addr::new(192, 0, 2, 77), ..way }.is_gone());
+        // Still there, though the system would now choose another.
+        assert_eq!(source_for(way.peer), Some(way.local));
+        if let Some(other) = platform::active_ipv4().unwrap().into_iter().find(|ip| !ip.is_loopback()) {
+            assert!(!Way { local: other, ..way }.is_gone());
+        }
+    }
 }
 
 #[cfg(windows)]

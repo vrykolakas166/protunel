@@ -2,13 +2,12 @@
   "chapters": {
     "basics": "Cơ bản",
     "tunnels": "Tunnel",
-    "router": "Router",
-    "capture": "Ứng dụng qua router",
     "terminal": "Terminal",
     "settings": "Cài đặt và sao lưu",
     "sessions": "Máy chủ và phiên",
     "panes": "Khung và bố cục",
-    "keyboard": "Lệnh và phím tắt"
+    "keyboard": "Lệnh và phím tắt",
+    "networks": "Mạng nội bộ"
   },
   "stepProgress": "{{current}} / {{total}}",
   "skipChapter": "Bỏ qua chương",
@@ -28,7 +27,7 @@
     },
     "add": {
       "title": "Thêm tunnel SSH",
-      "body": "Chọn Thêm tunnel rồi nhập máy chủ SSH, cổng và tên người dùng. Lần kết nối đầu, protunel hiện vân tay khóa máy chủ: so với vân tay bạn tin cậy rồi mới chấp nhận."
+      "body": "Chọn Mới › Tunnel SSH mới rồi nhập máy chủ SSH, cổng và tên người dùng. Lần kết nối đầu, protunel hiện vân tay khóa máy chủ: so với vân tay bạn tin cậy rồi mới chấp nhận. VPN cũng được thêm từ menu này."
     },
     "add-auth": {
       "title": "Chọn cách đăng nhập",
@@ -36,15 +35,11 @@
     },
     "add-jump": {
       "title": "Kết nối qua jump host",
-      "body": "Lưu jump host thành một tunnel riêng trước, rồi chọn nó ở mục Kết nối qua. Jump host không cần bật SOCKS5. Kết nối tunnel này sẽ tự dựng cả chuỗi jump."
+      "body": "Lưu jump host thành một tunnel riêng trước, rồi chọn nó ở mục Kết nối qua. Jump host không cần bật SOCKS5. Kết nối tunnel này sẽ tự dựng cả chuỗi jump. Máy chủ nằm sau VPN thì không cần chọn ở đây: chỉ cần khai báo mạng của nó ở VPN."
     },
     "add-group": {
       "title": "Xếp máy chủ vào nhóm",
       "body": "Gõ tên nhóm, hoặc chọn nhóm có sẵn, để máy chủ nằm trong một mục có tên, ở đây và trong cây máy chủ của terminal. Bấm tiêu đề mục để thu gọn; Ctrl+click để thu gọn hoặc mở tất cả nhóm."
-    },
-    "add-socks": {
-      "title": "Thiết lập proxy cục bộ",
-      "body": "Bật SOCKS5 rồi cho ứng dụng dùng cổng cục bộ hiện ở đây. Máy chủ chỉ dùng để mở shell SSH thì để SOCKS5 tắt."
     },
     "forwards": {
       "title": "Chuyển tiếp một cổng",
@@ -58,49 +53,13 @@
       "title": "Thanh trạng thái",
       "body": "Thanh dưới cùng hiện lưu lượng của mọi tunnel đang kết nối và phiên bản, hoặc bản cập nhật khi có."
     },
-    "router": {
-      "title": "Định tuyến qua một proxy cục bộ",
-      "body": "Router là thêm một địa chỉ SOCKS5 cục bộ, tách khỏi SOCKS5 riêng của từng tunnel. Với mỗi kết nối, quy tắc chọn một tunnel, Trực tiếp hoặc Chặn."
-    },
-    "router-rules": {
-      "title": "Viết quy tắc",
-      "body": "Thêm wildcard tên miền, regex hoặc dải IP rồi chọn tunnel, Trực tiếp hoặc Chặn. Quy tắc bật đầu tiên khớp sẽ được dùng, nên đưa quy tắc cụ thể lên trên."
-    },
-    "router-settings": {
-      "title": "Đặt tuyến mặc định",
-      "body": "Ở tab Cài đặt, chọn kết nối đi đâu khi không quy tắc nào khớp, và cổng của router."
-    },
-    "router-enable": {
-      "title": "Bật router và trỏ ứng dụng vào",
-      "body": "Bật công tắc, rồi sao chép địa chỉ SOCKS5 của router vào ứng dụng hoặc trình duyệt. Tunnel mà quy tắc cần sẽ tự kết nối khi có lưu lượng."
-    },
-    "router-log": {
-      "title": "Xem kết nối đã đi đường nào",
-      "body": "Sau khi dùng ứng dụng, mở Nhật ký để xem với từng đích, quy tắc nào đã khớp và kết nối đi đâu."
-    },
-    "router-proxy": {
-      "title": "Dùng proxy hệ thống Windows",
-      "body": "Bật proxy hệ thống để các ứng dụng hỗ trợ đi qua router bằng PAC. Thêm địa chỉ vào danh sách bỏ qua nếu muốn các ứng dụng đó kết nối thẳng."
-    },
-    "router-pac": {
-      "title": "Sao chép URL PAC cho trình duyệt",
-      "body": "Mở phần hướng dẫn proxy cho Linux rồi sao chép URL PAC vào cài đặt proxy tự động của trình duyệt. Phần này cũng chỉ cách đặt SOCKS5 cho từng ứng dụng."
-    },
-    "capture-launch": {
-      "title": "Chạy ứng dụng qua router",
-      "body": "Mở Ứng dụng, chọn tệp chạy và thêm tham số nếu cần. Chạy từ biểu mẫu này để lưu lượng của nó đi qua router."
-    },
-    "capture-monitor": {
-      "title": "Theo dõi ứng dụng và lưu lượng",
-      "body": "Dùng danh sách đang chạy để tìm hoặc dừng tiến trình. Xem nhật ký bên dưới để biết router đã gửi từng kết nối đi đâu."
-    },
     "terminal": {
       "title": "Mở terminal SSH",
       "body": "Bấm Terminal, hoặc nhấn Ctrl+T để mở terminal và ẩn cửa sổ này. Terminal có hướng dẫn riêng: xem lại từ màn hình trống của nó hoặc ở Cài đặt › Giới thiệu."
     },
     "settings": {
       "title": "Tìm cài đặt theo chủ đề",
-      "body": "Cài đặt gồm Chung (chế độ, khởi động, ngôn ngữ), Tunnel (keepalive và kết nối lại), Terminal (gợi ý và thông báo), Sao lưu và Giới thiệu. Nút bên cạnh dùng để chọn chủ đề."
+      "body": "Cài đặt gồm Chung (chế độ, khởi động, ngôn ngữ), Mạng (luôn đi thẳng, địa chỉ cho ứng dụng, VPN khi khởi động, kết nối gần đây), Tunnel (keepalive và kết nối lại), Terminal (gợi ý và thông báo), Sao lưu và Giới thiệu. Nút bên cạnh dùng để chọn chủ đề."
     },
     "settings-config": {
       "title": "Xuất và nhập cấu hình",
@@ -173,6 +132,34 @@
     "term-shortcuts": {
       "title": "Ghi nhớ phím tắt",
       "body": "Dùng các phím bên dưới để tìm máy chủ, sao chép và dán; màn hình terminal trống liệt kê thêm. F1 thuộc về shell, nên xem lại hướng dẫn từ màn hình trống hoặc ở Cài đặt › Giới thiệu trong cửa sổ chính."
+    },
+    "add-networks": {
+      "title": "Khai báo tunnel dẫn tới đâu",
+      "body": "Nhập các dải địa chỉ và tên miền phía sau máy chủ này, mỗi dòng một mục. Tên miền gồm cả tên miền con. Để trống nếu máy chủ chỉ dùng cho terminal và tệp."
+    },
+    "vpns": {
+      "title": "Kết nối VPN",
+      "body": "Công tắc của VPN chỉ kết nối VPN đó. Khai báo các mạng nó dẫn tới khi thêm VPN, hoặc sau đó trong cài đặt của VPN (nhấp chuột phải). Khi VPN mất kết nối hoặc đang thử lại, bấm mũi tên tròn để kết nối lại ngay."
+    },
+    "access": {
+      "title": "Mở các mạng nội bộ",
+      "body": "Công tắc này mở mạng của mọi kết nối cho các ứng dụng trên máy. Nó không tự kết nối gì: VPN hoặc tunnel chỉ kết nối khi có ứng dụng cần tới mạng của nó. Muốn VPN sẵn sàng trước, xem Cài đặt › Mạng."
+    },
+    "access-linux": {
+      "title": "Mở mạng nội bộ",
+      "body": "Công tắc này mở mạng của mọi kết nối cho tất cả ứng dụng. Hệ thống có thể hỏi mật khẩu quản trị. VPN hoặc tunnel chỉ kết nối khi có ứng dụng cần tới mạng của nó. Bản AppImage không có công tắc: hãy trỏ ứng dụng tới địa chỉ hiện ở đây."
+    },
+    "network-direct": {
+      "title": "Giữ một số mạng đi thẳng",
+      "body": "Các mạng ở đây không bao giờ đi qua tunnel hoặc VPN, trừ khi một kết nối khai báo mạng hẹp hơn."
+    },
+    "network-pac": {
+      "title": "Thiết lập trình duyệt",
+      "body": "Mở phần hướng dẫn cho Linux rồi sao chép URL PAC vào cài đặt proxy tự động của trình duyệt. Phần này cũng hướng dẫn thiết lập ứng dụng khác."
+    },
+    "network-recent": {
+      "title": "Xem kết nối đã đi đường nào",
+      "body": "Sau khi mở một trang nội bộ, xem ở đây từng đích và kết nối mà nó đi qua."
     }
   }
 }

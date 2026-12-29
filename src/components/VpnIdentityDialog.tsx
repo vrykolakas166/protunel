@@ -19,7 +19,7 @@ export function VpnIdentityDialog({ vpn, status, onClose, onError }: {
   };
   return <Modal title={t(changed ? "identity.changedTitle" : "identity.untrustedTitle")} size="md" onClose={onClose}>
     <div className="space-y-3 text-sm text-text">
-      <p>{t(changed ? "identity.changedBody" : "identity.untrustedBody", { name: vpn.name, gateway: String(vpn.config.gateway ?? "") })}</p>
+      <p>{t(changed ? "identity.changedBody" : "identity.untrustedBody", { name: vpn.name, gateway: String(vpn.config.gateway || identity.subject) })}</p>
       <p>{t("identity.subject", { subject: identity.subject })}</p>
       {changed && <p className="break-all text-xs">{t("identity.savedPin", { pin: String(vpn.config.serverCert ?? "") })}</p>}
       <p className="break-all rounded border border-border bg-bg p-2 font-mono text-xs">{t("identity.offeredPin", { pin: identity.value })}</p>

@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 use zeroize::Zeroize;
@@ -53,6 +53,28 @@ pub struct ConfigBundle {
     /// VPN plugins the config uses, installed from the library on import.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plugins: Vec<PluginExport>,
+    /// Which of the parts that replace the importer's own were exported: left out,
+    /// they are still written, as defaults. Absent in files from before 1.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub included: Option<Included>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub struct Included {
+    pub router: bool,
+    pub settings: bool,
+}
+
+impl ConfigBundle {
+    /// What an import may replace. An older file does not say: there, a part that
+    /// holds nothing but defaults was left out, and must not wipe anyone's own.
+    fn included(&self) -> Included {
+        self.included.unwrap_or_else(|| Included {
+            router: !self.router_rules.is_empty() || self.router_config != RouterConfig::default(),
+            settings: serde_json::to_value(&self.settings).ok() != serde_json::to_value(Settings::default()).ok(),
+        })
+    }
 }
 
 /// A plugin in a config file, and the VPNs exported with it as skeletons.
@@ -206,12 +228,12 @@ fn build_bundle(
         app_version: app.package_info().version.to_string(),
         tunnels,
         router_config: if sections.router {
-            state.router.config()
+            state.router.config().portable()
         } else {
             RouterConfig::default()
         },
         router_rules: if sections.router {
-            exportable_rules(state.db.list_router_rules().map_err(|e| e.to_string())?, &plugins)
+            exportable_rules(crate::networks::rules_in_use(&state.db, &state.router.config()).map_err(|e| e.to_string())?, &plugins)
         } else {
             Vec::new()
         },
@@ -228,6 +250,7 @@ fn build_bundle(
         secrets,
         ui_mode: sections.simple_mode.then(|| "simple".to_string()),
         plugins,
+        included: Some(Included { router: sections.router, settings: sections.settings }),
     })
 }
 
@@ -343,6 +366,8 @@ pub struct ImportPreview {
     /// The UI mode the file asks for, if any (see `ConfigBundle::ui_mode`).
     pub ui_mode: Option<String>,
     pub plugins: Vec<PluginPreview>,
+    /// The parts that replace the importer's own, when the file has them.
+    pub included: Included,
 }
 
 #[derive(Serialize)]
@@ -440,14 +465,14 @@ pub async fn preview_import(
     // see what else is in the file while they retype it.
     let secrets = decrypt_secrets(&bundle, passphrase.as_deref()).ok().flatten();
 
+    let included = bundle.included();
     Ok(ImportPreview {
+        included,
         app_version: bundle.app_version,
         exported_at: bundle.exported_at,
         tunnels,
         router_rule_count: bundle.router_rules.len(),
-        current_router_rule_count: state
-            .db
-            .list_router_rules()
+        current_router_rule_count: crate::networks::rules_in_use(&state.db, &state.router.config())
             .map(|r| r.len())
             .unwrap_or(0),
         known_host_count: bundle.known_hosts.len(),
@@ -635,18 +660,36 @@ pub async fn apply_import(
         }
     }
 
-    if sections.router {
+    let included = bundle.included();
+    if sections.router && included.router {
         let rules = remap_rules(&bundle.router_rules, &id_map);
         result.rules_replaced = rules.len();
-        state
-            .db
-            .replace_router_rules(&rules)
-            .map_err(|e| e.to_string())?;
-        state.router.store.update(bundle.router_config.clone())?;
-        crate::router::apply_change(&app, true).await?;
+        let current = state.router.config();
+        // Not the exporter's flag: it says what this machine's lists hold. `tun`
+        // likewise, and `fit_router_config` settles how the switch works here.
+        let mut config = crate::settings::RouterConfig {
+            networks: current.networks,
+            tun: current.tun,
+            ..bundle.router_config.clone()
+        };
+        if current.networks {
+            let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+            crate::networks::take_over(&dir, &state.db, rules, &bundle.router_config, false)?;
+            config = config.on_networks();
+        } else {
+            state.db.replace_router_rules(&rules).map_err(|e| e.to_string())?;
+        }
+        state.router.store.update(config)?;
+        crate::networks::changed(&app);
+        crate::access::fit_router_config(&app);
+        // A busy port is the router's status to show, not a failed import: the
+        // rest of the file still has to go in.
+        if let Err(e) = crate::router::apply_change(&app, true).await {
+            log::warn!("router after import: {e}");
+        }
     }
 
-    if sections.settings {
+    if sections.settings && included.settings {
         // The mode belongs to the person, not the file: only `ui_mode` below
         // (an explicit choice by the exporter) changes it.
         let settings = state.settings.try_modify(|current| {
@@ -669,8 +712,12 @@ pub async fn apply_import(
         sections.ui_mode,
         &crate::settings::normalize_ui_mode(bundle.ui_mode.clone()),
     ) {
+        let was_simple = crate::access::is_simple(&app);
         let settings = state.settings.modify(|settings| settings.ui_mode = Some(mode.clone()))?;
         let _ = app.emit(crate::events::SETTINGS_CHANGED_EVENT, &settings);
+        if was_simple != crate::access::is_simple(&app) {
+            crate::access::mode_changed(&app).await;
+        }
         crate::tray::rebuild_menu(&app);
     }
 
@@ -697,6 +744,7 @@ mod tests {
             secrets: None,
             ui_mode: None,
             plugins: Vec::new(),
+            included: None,
         };
         let json = serde_json::to_string(&bundle).unwrap();
         assert!(!json.contains("secrets"), "{json}");
@@ -792,6 +840,7 @@ mod import_tests {
             secrets: None,
             ui_mode: None,
             plugins: Vec::new(),
+            included: None,
         })
         .unwrap()
     }
@@ -813,6 +862,20 @@ mod import_tests {
         assert_eq!(remap_jump(&imported[2], &map), None);
         let rules = remap_rules(&[rule(Some(imported[0].id))], &map);
         assert_eq!(rules[0].target_tunnel_id, Some(copy_id));
+    }
+
+    #[test]
+    fn a_part_left_out_of_a_file_replaces_nothing() {
+        let mut bundle = parse_bundle(&bundle_json(FORMAT, VERSION)).unwrap();
+        // An older file does not say what it holds.
+        assert!(!bundle.included().router && !bundle.included().settings);
+        bundle.router_rules = vec![rule(None)];
+        bundle.settings.tour_completed = !bundle.settings.tour_completed;
+        assert!(bundle.included().router && bundle.included().settings);
+        // An empty list chosen on purpose still counts.
+        bundle.router_rules.clear();
+        bundle.included = Some(Included { router: true, settings: false });
+        assert!(bundle.included().router && !bundle.included().settings);
     }
 
     #[test]

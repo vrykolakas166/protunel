@@ -94,6 +94,7 @@ impl client::Handler for SshHandler {
                 algorithm: algorithm.clone(),
             },
         );
+        crate::commands::show_for_question(&self.app, true);
 
         let accepted = tokio::time::timeout(Duration::from_secs(120), rx)
             .await

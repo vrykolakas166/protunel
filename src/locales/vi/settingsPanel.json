@@ -12,8 +12,8 @@
   "keepaliveTooltip": "Số giây giữa các lần ping keepalive để phát hiện kết nối chết. 0 để tắt keepalive.",
   "retriesLabel": "Số lần thử lại",
   "retriesTooltip": "Ngừng kết nối lại sau số lần thất bại liên tiếp này. 0 nghĩa là không bao giờ bỏ cuộc.",
-  "portMinTooltip": "Giới hạn dưới của dải cổng SOCKS cục bộ được gợi ý khi thêm tunnel mới.",
-  "portMaxTooltip": "Giới hạn trên của dải cổng SOCKS cục bộ được gợi ý khi thêm tunnel mới.",
+  "portMinTooltip": "Cổng cục bộ nhỏ nhất được gợi ý cho port forward mới.",
+  "portMaxTooltip": "Cổng cục bộ lớn nhất được gợi ý cho port forward mới.",
   "checkForUpdates": "Kiểm tra cập nhật",
   "checking": "Đang kiểm tra…",
   "updateAvailable": "Đã có bản {{version}}",
@@ -31,10 +31,10 @@
     "light": "Sáng"
   },
   "themeNoMatch": "Không có chủ đề phù hợp.",
-  "hyprlandAutostart": "Hyprland bỏ qua mục autostart mà tuỳ chọn này ghi ra. Hãy thêm dòng sau vào ~/.config/hypr/hyprland.conf:",
+  "hyprlandAutostart": "Hyprland bỏ qua mục autostart mà tuỳ chọn này ghi ra. Hãy thêm dòng sau vào {{file}}:",
   "updatedByPackageManager": "Cập nhật qua trình quản lý gói của hệ thống.",
   "preferences": {
-    "title": "Giao diện",
+    "title": "Chủ đề",
     "hint": "Thay đổi áp dụng ngay — rê chuột lên chủ đề để xem trước trên cửa sổ."
   },
   "themeSlotLive": "đang dùng",
@@ -55,7 +55,7 @@
     },
     "tunnels": {
       "title": "Tunnel",
-      "description": "Cách tunnel duy trì kết nối, và giá trị mặc định cho tunnel mới."
+      "description": "Cách tunnel duy trì kết nối, và cổng cục bộ gợi ý cho port forward."
     },
     "terminal": {
       "title": "Terminal",
@@ -67,7 +67,7 @@
     },
     "backup": {
       "title": "Sao lưu",
-      "description": "Chuyển tunnel, quy tắc và cài đặt sang máy khác, hoặc giữ một bản sao."
+      "description": "Chuyển tunnel, mạng và cài đặt sang máy khác, hoặc giữ một bản sao."
     },
     "about": {
       "title": "Giới thiệu",
@@ -76,6 +76,10 @@
     "devtools": {
       "title": "Kiểm thử",
       "description": "Giả lập trạng thái cập nhật và lỗi tunnel để kiểm tra."
+    },
+    "network": {
+      "title": "Mạng",
+      "description": "Những gì luôn đi thẳng, địa chỉ cho ứng dụng và các kết nối gần đây."
     }
   },
   "runAtStartup": "Chạy khi khởi động máy",
@@ -85,7 +89,7 @@
   "showNotificationsHint": "Khi tunnel kết nối, bị rớt hoặc ngừng thử kết nối lại.",
   "groups": {
     "reconnect": "Duy trì kết nối",
-    "newTunnels": "Tunnel mới",
+    "newTunnels": "Port forward",
     "startup": "Khởi động",
     "notifications": "Thông báo",
     "mouse": "Chuột",
@@ -98,11 +102,11 @@
     "smart": "Gợi ý & thông báo",
     "tours": "Hướng dẫn"
   },
-  "portRangeHint": "Dải cổng SOCKS cục bộ gợi ý khi thêm tunnel; cổng trống đầu tiên được dùng.",
+  "portRangeHint": "Cổng trống đầu tiên được gợi ý khi bạn thêm port forward.",
   "knownHostsHint": "Các máy chủ có khóa bạn đã tin cậy. Khóa bị đổi sẽ được báo ngay trên tunnel.",
   "manageKnownHosts": "Quản lý máy chủ đã tin cậy…",
   "autoReconnectHint": "Thử lại với khoảng chờ tăng dần khi phiên SSH của tunnel bị rớt.",
-  "portRange": "Dải cổng SOCKS",
+  "portRange": "Cổng cục bộ gợi ý",
   "terminalWebgl": "Vẽ bằng GPU",
   "terminalWebglHint": "Nhanh hơn khi output nhiều. Tắt để dùng cách hiển thị chữ của hệ thống, thường nét hơn trên màn hình DPI thường.",
   "terminalDimInactive": "Làm mờ khung không focus",
@@ -112,7 +116,7 @@
   "terminalFocusEnlargePercent": "Mức phóng",
   "terminalFocusEnlargePercentHint": "Khung đang dùng to thêm bao nhiêu phần trăm (10–100).",
   "knownHostsTitle": "Máy chủ đã tin cậy",
-  "tagline": "SSH tunnel, định tuyến SOCKS và terminal trong một ứng dụng ở khay hệ thống.",
+  "tagline": "SSH, VPN và mạng nội bộ trong một ứng dụng ở khay hệ thống.",
   "updatesTitle": "Cập nhật protunel",
   "lastChecked": "Lần kiểm tra cuối: {{when}}",
   "neverChecked": "Chưa kiểm tra",
@@ -130,11 +134,11 @@
   "autoUpdateHint": "protunel kiểm tra vài giờ một lần và tải ngầm; bạn tự chọn lúc khởi động lại.",
   "autoUpdateHintExit": "protunel kiểm tra vài giờ một lần và tải ngầm; bản đã tải được cài khi bạn thoát ứng dụng, hoặc khởi động lại ngay.",
   "mode": {
-    "title": "Giao diện",
+    "title": "Chế độ sử dụng",
     "simple": "Đơn giản",
     "full": "Đầy đủ",
     "simpleHint": "Một công tắc Mạng nội bộ; không sửa được tunnel ở chế độ này.",
-    "fullHint": "Đầy đủ tính năng: tunnel, quy tắc router, terminal, định tuyến ứng dụng."
+    "fullHint": "Đầy đủ: kết nối và các mạng của chúng, terminal, tệp."
   },
   "terminalSuggestions": "Gợi ý lệnh",
   "terminalSuggestionsHint": "Ghi nhớ lệnh bạn chạy trên từng máy chủ để gợi ý khi gõ: phần còn lại của lệnh đã chạy trước đó (→ để nhận, Ctrl+→ nhận một từ), các lệnh hay chạy khi mở máy chủ, và cách sửa sau lỗi thường gặp (Alt+Enter điền vào dòng lệnh, không tự chạy). Chỉ lưu trên máy này, không bao giờ xuất ra tệp. Bỏ qua các dòng bắt đầu bằng dấu cách hoặc có vẻ chứa mật khẩu.",
@@ -149,5 +153,19 @@
   "tipsShowAgain": "Hiện lại các gợi ý",
   "tipsReset": "Các gợi ý sẽ hiện lại khi phù hợp",
   "closeToTray": "Đóng xuống khay hệ thống",
-  "closeToTrayHint": "Đóng cửa sổ thì protunel và các tunnel vẫn chạy dưới khay hệ thống. Tắt: đóng cửa sổ là thoát protunel, đóng mọi tunnel và shell."
+  "closeToTrayHint": "Đóng cửa sổ thì protunel và các tunnel vẫn chạy dưới khay hệ thống. Tắt: đóng cửa sổ là thoát protunel, đóng mọi tunnel và shell.",
+  "removeAll": {
+    "title": "Xóa dữ liệu",
+    "row": "Xóa toàn bộ dữ liệu",
+    "hint": "Tunnel, VPN, mạng, mật khẩu, máy chủ đã tin cậy, plugin và cài đặt trên máy này.",
+    "button": "Xóa…",
+    "busy": "Đang xóa…",
+    "askTitle": "Xóa toàn bộ dữ liệu protunel?",
+    "ask": "Thao tác này xóa mọi tunnel, VPN, mạng, mật khẩu đã lưu, máy chủ đã tin cậy, plugin và cài đặt trên máy này, cùng các bản sao lưu của protunel. Không thể hoàn tác.\n\nMọi kết nối và terminal sẽ đóng, rồi protunel mở lại như mới cài. Các tệp bạn đã xuất vẫn còn; hãy xuất cấu hình trước nếu có thể cần lại.",
+    "confirm": "Xóa tất cả",
+    "failed": "Chưa xóa được dữ liệu; có thể một số mật khẩu đã bị xóa: {{message}}",
+    "refusedTitle": "Không xóa được mật khẩu",
+    "refused": "Kho mật khẩu của hệ thống không xóa được: {{message}}\n\nCó thể một số mật khẩu đã bị xóa. protunel vẫn xóa được mọi thứ còn lại, nhưng các mật khẩu còn sót sẽ ở lại trong kho và protunel không còn tìm lại được để xóa.",
+    "refusedConfirm": "Xóa phần còn lại"
+  }
 }

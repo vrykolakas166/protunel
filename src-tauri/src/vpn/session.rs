@@ -1,13 +1,15 @@
 //! The per-VPN supervisor: runs the plugin, bridges its packet channel to a
 //! userspace network stack, and restarts it after a retryable failure.
 
+use std::collections::BTreeSet;
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
 use protunel_netstack::{IpCidr, NetStack, StackConfig};
 use protunel_plugin::{
     encode_frame, host_handshake_async, AnswerMessage, AsyncControlReader, AsyncControlWriter,
-    FrameDecoder, HostToPlugin, NetworkMessage, Phase, PluginToHost, ProtocolRange, StartMessage, StateError,
+    FrameDecoder, HostToPlugin, NetworkMessage, Phase, PluginToHost, PromptField,
+    PromptFieldKind, ProtocolRange, StartMessage, StateError,
 };
 use tauri::{AppHandle, Manager};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
@@ -76,6 +78,7 @@ pub fn spawn_supervisor(
                 }
                 RunEnd::Identity(err) => {
                     emit_status_error(&app, vpns, id, TunnelStatus::Error, Some(err.message.clone()), Vec::new(), Some(&err));
+                    crate::commands::show_for_question(&app, false);
                     break;
                 }
                 RunEnd::Retry(msg) => {
@@ -99,6 +102,11 @@ fn parse_cidr(text: &str) -> Option<IpCidr> {
     let (addr, prefix) = text.split_once('/')?;
     let addr: IpAddr = addr.trim().parse().ok()?;
     IpCidr::try_new(addr, prefix.trim().parse().ok()?).ok()
+}
+
+/// A plugin asks for a password it already had only when the server refused it.
+fn asks_again(fields: &[PromptField], given: &BTreeSet<String>) -> bool {
+    fields.iter().any(|f| f.kind == PromptFieldKind::Password && given.contains(&f.name))
 }
 
 fn error_end(err: &StateError) -> RunEnd {
@@ -189,6 +197,8 @@ async fn run_once(
         }
     }
 
+    // Names of the passwords the plugin has had, to tell a second question from a first.
+    let mut given: BTreeSet<String> = secrets.iter().filter(|(_, v)| !v.is_empty()).map(|(k, _)| k.clone()).collect();
     let start = HostToPlugin::Start(StartMessage {
         config,
         secrets,
@@ -279,6 +289,7 @@ async fn run_once(
                 let (prompt_id, _) = pending.take().expect("guarded");
                 match reply {
                     Ok(Some(values)) => {
+                        given.extend(values.keys().cloned());
                         let answer = HostToPlugin::Answer(AnswerMessage { id: prompt_id, values });
                         if let Err(e) = writer.write_message(&answer).await {
                             break RunEnd::Retry(e.to_string());
@@ -314,6 +325,7 @@ async fn run_once(
                         if let Err(e) = state.db.set_vpn_networks(id, &nets) {
                             log::warn!("vpn {id}: cannot record its networks: {e}");
                         }
+                        crate::tun::refresh(app);
                         let servers = net.dns_servers.iter().filter_map(|s| s.parse().ok()).collect();
                         state.vpns.set_net(id, servers);
                         network = Some(net);
@@ -350,12 +362,14 @@ async fn run_once(
                             vpn_name: vpn_name.clone(),
                             prompt_id: p.id.clone(),
                             message: p.message,
+                            refused: asks_again(&p.fields, &given),
                             fields: p.fields,
                         };
                         let rx = state.vpns.add_prompt(prompt.clone());
                         pending = Some((p.id, rx));
                         prompt_deadline.as_mut().reset(tokio::time::Instant::now() + PROMPT_TIMEOUT);
                         let _ = tauri::Emitter::emit(app, VPN_PROMPT_EVENT, prompt);
+                        crate::commands::show_for_question(app, false);
                     }
                     PluginToHost::AuthWebview(_) => {
                         break RunEnd::Fatal("this VPN asks for a browser sign-in, which protunel cannot show yet".into());
@@ -384,4 +398,19 @@ async fn run_once(
     bridge.0.abort();
     bridge.1.abort();
     end
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_password_already_given_was_refused() {
+        let field = |name: &str, kind| PromptField { name: name.into(), kind, label: String::new(), options: None, default: None, required: None };
+        let given = BTreeSet::from(["password".to_string(), "otp".to_string()]);
+        let password = field("password", PromptFieldKind::Password);
+        assert!(asks_again(std::slice::from_ref(&password), &given));
+        assert!(!asks_again(&[password], &BTreeSet::new()), "nothing saved: the first question");
+        assert!(!asks_again(&[field("otp", PromptFieldKind::Otp)], &given), "codes are asked for every time");
+    }
 }

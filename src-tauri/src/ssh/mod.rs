@@ -28,6 +28,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::db::{AuthMethod, PortForward, Tunnel};
+use crate::network::Way;
 use crate::events::{
     StatsEvent, StatusEvent, TunnelStatus, STATS_EVENT, STATUS_EVENT,
 };
@@ -279,8 +280,8 @@ pub async fn run_tunnel(
             result = connecting => result,
         };
 
-        let session = match result {
-            Ok(session) => session,
+        let (session, way) = match result {
+            Ok(connected) => connected,
             Err(e) => {
                 attempt += 1;
                 if !should_retry(&app, &e, attempt) {
@@ -307,6 +308,7 @@ pub async fn run_tunnel(
             &app,
             &tunnel,
             &session,
+            way,
             &cancel,
             &mut forward_rx,
             &mut listeners,
@@ -394,6 +396,7 @@ async fn run_session(
     app: &AppHandle,
     tunnel: &Tunnel,
     session: &Arc<client::Handle<SshHandler>>,
+    way: Option<Way>,
     cancel: &CancellationToken,
     forward_rx: &mut mpsc::UnboundedReceiver<ForwardCommand>,
     listeners: &mut Listeners,
@@ -407,6 +410,7 @@ async fn run_session(
     let started = Instant::now();
     let mut stats_tick = tokio::time::interval(Duration::from_secs(1));
     let mut health_tick = tokio::time::interval(HEALTH_CHECK_INTERVAL);
+    let mut moved = false;
 
     let mut forward_tasks: HashMap<Uuid, CancellationToken> = HashMap::new();
     for (listener, fwd) in listeners.forwards.values() {
@@ -432,6 +436,14 @@ async fn run_session(
                 if session.is_closed() {
                     break SessionEnd::Lost(SESSION_CLOSED.to_string());
                 }
+                // Keepalives would take a minute to notice another network. Twice in a
+                // row: an address may be away for a moment, and the session outlives that.
+                let gone = way.is_some_and(|w| w.is_gone());
+                if gone && moved {
+                    log::info!("tunnel {}: this computer moved to another network", tunnel.name);
+                    break SessionEnd::Lost(SESSION_CLOSED.to_string());
+                }
+                moved = gone;
             }
             cmd = forward_rx.recv() => {
                 match cmd {
@@ -608,13 +620,14 @@ fn spawn_forward_listener(
     });
 }
 
+/// Also which way it went, unless that was through a jump host or a VPN.
 async fn connect_and_authenticate(
     app: &AppHandle,
     tunnel: &Tunnel,
     secret: Option<String>,
     known_hosts: Arc<known_hosts::KnownHosts>,
     pending: PendingHostKeyRequests,
-) -> Result<client::Handle<SshHandler>, String> {
+) -> Result<(client::Handle<SshHandler>, Option<Way>), String> {
     // Without keepalives a session that lost its underlying network never
     // notices — it just sits there looking connected. russh sends these on an
     // idle link and kills the session after `keepalive_max` go unanswered.
@@ -636,6 +649,7 @@ async fn connect_and_authenticate(
         pending,
     };
 
+    let mut way = None;
     let mut session = if let Some(jump_id) = tunnel.jump_tunnel_id {
         if jump_id == tunnel.id {
             return Err("tunnel cannot jump through itself".to_string());
@@ -658,8 +672,14 @@ async fn connect_and_authenticate(
             .await
             .map_err(|e| format!("connect through the VPN failed: {e}"))?
     } else {
-        let addr: (&str, u16) = (&tunnel.host, tunnel.port);
-        client::connect(config, addr, handler)
+        // Not `client::connect`: a server inside a network that All apps sends
+        // to the router would wait for this very tunnel.
+        let stream = crate::tun::connect_direct(app, &tunnel.host, tunnel.port)
+            .await
+            .map_err(|e| format!("connect failed: {e}"))?;
+        let _ = stream.set_nodelay(true);
+        way = Way::of(&stream);
+        client::connect_stream(config, stream, handler)
             .await
             .map_err(|e| format!("connect failed: {e}"))?
     };
@@ -669,7 +689,7 @@ async fn connect_and_authenticate(
         return Err("authentication failed".to_string());
     }
 
-    Ok(session)
+    Ok((session, way))
 }
 
 async fn authenticate(

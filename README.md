@@ -14,9 +14,9 @@
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20x86__64-lightgrey?style=flat">
 </p>
 
-protunel manages SSH tunnels for Windows and Linux (x86_64). Add a host, switch it on, and reach internal sites through it: the proxy router picks a tunnel per connection, and a tunnel can also expose its own local `socks5://127.0.0.1:<port>` proxy (tick "Enable local SOCKS5 proxy") for apps pointed straight at it. No PuTTY or plink. The same hosts open in a tabbed, split-pane SSH terminal with broadcast typing.
+protunel manages SSH tunnels for Windows and Linux (x86_64). Add a host, switch it on, and reach internal sites through it: each connection lists the networks it leads to, and one switch opens them to the programs on your computer. No PuTTY or plink. The same hosts open in a tabbed, split-pane SSH terminal with broadcast typing.
 
-Contents: [Download](#download) | [Features](#features) | [Installation](#installation) | [Linux notes](#linux-notes) | [Proxy router](#proxy-router) | [Process capture](#process-capture) | [SSH terminal](#ssh-terminal) | [Export and import](#export-and-import) | [License](#license)
+Contents: [Download](#download) | [Features](#features) | [Installation](#installation) | [Linux notes](#linux-notes) | [Internal networks](#internal-networks) | [SSH terminal](#ssh-terminal) | [Export and import](#export-and-import) | [FAQ](docs/faq.md) ([Tiếng Việt](docs/faq.vi.md)) | [License](#license)
 
 ## Download
 
@@ -41,10 +41,12 @@ Get the latest build from the [Releases page](https://github.com/vrykolakas166/p
 - Live per-tunnel stats, connect/disconnect all, search, clone and drag to reorder.
 - Host groups, shown as sections in the tunnel list and the terminal; import sessions, folders and saved passwords from WinSCP.
 
-### Proxy router
+### Internal networks
 
-- One local SOCKS5 port. Ordered rules pick a tunnel per destination instead of per app.
-- Process capture: launch any `.exe` with a hook DLL that forces its outbound TCP through the router, with no system proxy change.
+- Each SSH or VPN connection lists the address ranges and domains it leads to. The narrowest one wins.
+- One switch. A virtual network card opens those networks to every program, with no setup in the program.
+- One local SOCKS5 address for command-line tools and programs with their own proxy setting.
+- Simple mode, for people who only open internal sites: import the administrator's file, turn on one switch.
 
 ### Terminal
 
@@ -190,47 +192,70 @@ The AppImage updates itself from inside the app. It bundles its own WebKit, whic
 ## Linux notes
 
 - Vault: needs a running Secret Service (`gnome-keyring`, or KeePassXC with Secret Service on). The app checks at startup and shows the fix if it is missing.
-- Tray: StatusNotifierItem. Works on KDE, XFCE and waybar's `tray` module. GNOME needs the AppIndicator extension. Left-click toggles the window.
-- Proxy for other apps: there is no system-wide proxy setting to write, so the router panel provides ready-to-paste lines instead. These are `env` lines for `hyprland.conf` (or `export` for a shell profile), a Chromium flag, and Firefox steps, all filled in with the router port.
-- Browsers: point them at `http://127.0.0.1:1090/protunel.pac` (the router port, which answers this one URL itself). While protunel runs they follow the router rules; once it is closed they connect directly, so nothing needs switching back. Firefox takes it under Network Settings, Chromium-based browsers via `--proxy-pac-url`. They do not accept a `file://` PAC.
-- Hyprland: ignores XDG autostart. Settings shows the `exec-once` line when start-at-login is on. On the NVIDIA driver the app disables WebKit's DMA-BUF renderer itself, which otherwise draws a blank window.
+- Tray: StatusNotifierItem. Works on KDE, XFCE and waybar's `tray` module. GNOME needs the AppIndicator extension. Without a tray protunel still runs, and closing its window quits it. Left-click toggles the window.
+- Internal networks: the switch needs polkit (`pkexec`) and an installed package. The AppImage has no switch.
+- Without the switch: there is no system-wide proxy setting to write, so Settings › Network provides ready-to-paste lines instead. These are `env` lines for Hyprland's config (`hyprland.lua` or `hyprland.conf`, or `export` for a shell profile), a Chromium flag, and Firefox steps, all filled in with the router port.
+- Browsers: point them at `http://127.0.0.1:1090/protunel.pac` (the router port, which answers this one URL itself). While protunel runs they reach your internal networks; once it is closed they connect directly, so nothing needs switching back. Firefox takes it under Network Settings, Chromium-based browsers via `--proxy-pac-url`. They do not accept a `file://` PAC.
+- Hyprland: ignores XDG autostart. Settings shows the line to add to its config when start-at-login is on. On the NVIDIA driver the app disables WebKit's DMA-BUF renderer itself, which otherwise draws a blank window.
 - Laggy window on Wayland: if the log shows `Disabled hardware acceleration because GTK failed to initialize GL: No available configurations for the given pixel format`, GTK3 found no usable EGL config, so WebKit draws everything on the CPU. Running through XWayland restores acceleration. Use `exec-once = env GDK_BACKEND=x11 protunel` in `hyprland.conf`, or copy protunel's `.desktop` file to `~/.local/share/applications/` and set `Exec=env GDK_BACKEND=x11 protunel`.
-- Process capture and the automatic system-proxy toggle are Windows-only.
 
-## Proxy router
+## Internal networks
 
-One SOCKS5 port on `127.0.0.1`. Rules are evaluated top to bottom, and the first enabled match wins.
+Edit a connection and list the networks it leads to, one per line:
 
-| Kind | Example | Matches |
-| --- | --- | --- |
-| Host wildcard | `*.corp.example.com` | Domain and subdomains |
-| Host regex | `\.internal$` | Unanchored, case-insensitive |
-| IP CIDR | `10.0.0.0/8` | Literal IPs, and hostnames when local resolution is on |
-| Everything | n/a | Catch-all |
+| Example | Covers |
+| --- | --- |
+| `10.20.0.0/16` | An IPv4 or IPv6 range |
+| `10.20.5.7` | One address |
+| `corp.example` | A domain and everything under it |
 
-Each rule may require a destination port and resolves to tunnel, direct (bypass tunnels) or block. Unmatched traffic takes the default action. A rule targeting a down tunnel connects it on demand and holds the request until the session authenticates.
+The narrowest network wins: `10.20.5.0/24` over `10.20.0.0/16`, `git.corp.example` over `corp.example`. A network belongs to one connection; saving it on another asks first. Networks under Settings › Network › "Always direct" never go through a connection. Everything else goes direct.
 
-Point apps at the router manually (`curl --socks5-hostname 127.0.0.1:1090 ...`), or tick "Point the Windows system proxy here". In that case the app serves a PAC script and sets only WinINET's `AutoConfigURL`. It restores the setting on stop, and replays the backup on next startup after a crash. PAC is required because Windows' plain `ProxyServer` setting means SOCKS4, which the listener refuses. The script forwards everything (minus the bypass list) with no `DIRECT` fallback, so a stopped router fails closed.
+"Internal network access" in the main window turns it all on. A connection that is needed comes up by itself, and the request waits until it is authenticated.
 
-The router port also serves a script at `http://127.0.0.1:<port>/protunel.pac`, for browsers configured by hand (mainly on Linux). That copy ends `; DIRECT`: with protunel closed the SOCKS port refuses connections and the browser connects directly, so it behaves as if no proxy were set. Browsers keep a failed proxy marked bad for a while (Firefox: `network.proxy.failover_timeout`, 30 minutes by default), so after starting protunel again, lower that value or restart the browser to reach internal sites right away. While protunel is closed, any local program could bind that port and serve its own PAC; on a machine shared with other users, prefer the manual SOCKS setting.
+### On Windows
 
-The panel also has a rule test box and a decision log of recent connections. The router only binds `127.0.0.1`.
+With the protunel network service installed, every program is covered. protunel creates a network card, `protunel0`, and routes the listed ranges into it. Windows is told to look the listed domains up through protunel, also when only the VPN's or server's own DNS knows them. Other traffic is not touched, and the card, its routes and its DNS rules go away when the switch is turned off or protunel closes. The service runs only while the switch is on. Installing it needs administrator permission once: during setup, or later with "Open to all programs".
+
+Limits: TCP over IPv4 only (no UDP or ping). A browser set to always use its own secure DNS cannot find internal names unless you add an exception there. Networks this computer is already attached to are skipped.
+
+Without the service, the switch uses the Windows proxy setting, which browsers and many programs follow. protunel serves a PAC script and sets only WinINET's `AutoConfigURL`. It restores the setting when the switch is turned off or the app exits, and on the next start after a crash. That script has no `DIRECT` fallback, so a stopped protunel fails closed.
+
+### On Linux
+
+Installing the package needs an administrator password. After that the person at the computer turns the switch on without one, except once for each new domain or public range (see [Approval](#approval)). Over SSH, or in a copy you built yourself, your system asks each time. A small helper creates the card `protunel0`, its routes and its name lookups, and ends when the switch is turned off or protunel closes. Nothing stays installed or running, and no setting of yours is changed. If the switch was on, it comes back on with protunel.
+
+This also means that any program you run can start that helper, and so redirect private ranges and what you already approved, without a password. To be asked each time, put this in `/etc/polkit-1/rules.d/10-protunel.rules`:
+
+```js
+polkit.addRule(function (action) {
+  if (action.id == "com.admin.protunel.network") return polkit.Result.AUTH_ADMIN;
+});
+```
+
+Listed domains are looked up through protunel: with systemd-resolved, by telling it which domains belong to the card; otherwise with an nftables rule (Linux 5.12 or later) that covers the servers in `/etc/resolv.conf`.
+
+The limits above apply too. If a connection to an address inside a listed network has to go direct and the log asks for `rp_filter`, your system drops such answers: set the named setting to 2.
+
+### Approval
+
+When the switch opens networks to every program, domains and public ranges need an administrator's yes once per account. protunel asks right after you turn the switch on or save new networks, and lists what is still waiting. Private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`) and names under `.internal` and `.home.arpa` need none.
+
+### The local address
+
+`127.0.0.1:1090` (Settings › Network) is a SOCKS5 proxy that follows the same networks and is open whenever protunel runs: `curl --socks5-hostname 127.0.0.1:1090 ...`. It only listens on this computer.
+
+The same port serves a script at `http://127.0.0.1:<port>/protunel.pac`, for browsers configured by hand (mainly on Linux). That copy ends `; DIRECT`: with protunel closed the browser connects directly, as if no proxy were set. Browsers keep a failed proxy marked bad for a while (Firefox: `network.proxy.failover_timeout`, 30 minutes by default), so after starting protunel again, lower that value or restart the browser to reach internal sites right away. While protunel is closed, any local program could bind that port and serve its own PAC; on a machine shared with other users, prefer the manual SOCKS setting.
 
 ### DNS
 
-Hostnames are still sent unresolved to the SSH server. The name goes down the tunnel and the server resolves it (`ssh -D` behavior), so internal names work. Use `--socks5-hostname`, not `--socks5`.
+Names are sent unresolved to the SSH server, which resolves them (`ssh -D` behavior), so internal names work. Use `--socks5-hostname`, not `--socks5`. A VPN resolves names with its own DNS servers.
 
-The router is the one place that resolves locally. IP and CIDR rules need an address, so with the "Resolve hostnames locally so IP/CIDR rules can match" setting on (default), the router does one lookup per connection, only when it reaches such a rule, and only to match it. The connection itself still carries the name. With the setting off, CIDR rules never match hostnames. That lookup goes to your local DNS, so it can reveal the name there.
-
-## Process capture
-
-Windows only. For apps that ignore proxy settings. Capture launches the target with a hook DLL injected before its first instruction. The hook redirects `connect`, `WSAConnect`, `ConnectEx` and `getaddrinfo` to the router's SOCKS5 port, with hostnames preserved.
-
-Capture fails closed: if the hook is not installed before the main thread runs, the process is killed rather than resumed unhooked. Captures survive an unclean shutdown and are re-adopted on restart (PID reuse is guarded by an exe-path check).
+A name that matches no listed domain is looked up once on this computer, only to see whether its address is in a listed range. The connection still carries the name.
 
 ## SSH terminal
 
-The Terminal button in the header opens a separate window (**Ctrl+T** opens it and hides the main window). Every tunnel is a host there (add one with SOCKS off if you only want a shell); right-click a host or a pane for **Edit host…**. Drag the sidebar's right edge to resize it.
+The Terminal button in the header opens a separate window (**Ctrl+T** opens it and hides the main window). Every tunnel is a host there (leave its networks empty if you only want a shell); right-click a host or a pane for **Edit host…**. Drag the sidebar's right edge to resize it.
 
 A terminal opens a PTY channel on the tunnel's existing session, connecting it and its jump chain if needed. It therefore shares credentials, host-key checks and the connection itself. If the session drops, press Enter to reconnect.
 
@@ -285,14 +310,14 @@ The folder icon on a pane's header (or the toolbar, or Ctrl+Shift+O) opens the f
 
 ## Export and import
 
-Settings, then Export / import config, writes one JSON file: tunnels, forwards, router config and rules, settings (including theme) and known hosts. Terminal hosts are tunnels, so they are included. Tunnels are written in display order, and new ones are imported in that order.
+Settings, then Export / import config, writes one JSON file: tunnels, forwards, networks, settings (including theme) and known hosts. Terminal hosts are tunnels, so they are included. Tunnels are written in display order, and new ones are imported in that order.
 
 Secrets are handled separately. With a blank passphrase, passwords and key passphrases are not written. They stay in the OS vault, so the file is safe to share. With a passphrase, they go in a sealed block: Argon2id derives the key, AES-256-GCM seals it, and each export uses a fresh salt and nonce. There is no recovery if the passphrase is forgotten.
 
 Import shows a preview and is section-scoped:
 
 - Tunnels match by id (update in place) or by name. Jump hosts imported under a new id take the hosts that go through them along. On a name conflict you can replace the tunnel or import it alongside as `... (imported)`.
-- Router rules replace the existing list rather than merge. Tunnel targets are rewritten to follow any re-id'd tunnel.
+- Networks replace the existing ones rather than merge, and rules from older versions are converted. Their connections are rewritten to follow any re-id'd tunnel.
 - Known hosts merge, and your existing entries win (TOFU).
 
 ### From WinSCP

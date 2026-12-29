@@ -1,9 +1,15 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
-    "resources": ["resources/capture_hook.dll"],
+    "resources": [
+      "resources/protunel-network-service.exe",
+      "resources/protunel-tun-engine.exe",
+      "resources/wintun.dll",
+      "resources/tun-licenses.txt"
+    ],
     "windows": {
       "nsis": {
+        "installerHooks": "installer/hooks.nsh",
         "installerIcon": "installer/installer.ico",
         "uninstallerIcon": "installer/uninstaller.ico",
         "headerImage": "installer/nsis-header.bmp",
@@ -11,6 +17,8 @@
         "sidebarImage": "installer/nsis-sidebar.bmp"
       },
       "wix": {
+        "fragmentPaths": ["installer/network-service.wxs"],
+        "componentGroupRefs": ["NetworkService"],
         "bannerPath": "installer/wix-banner.bmp",
         "dialogImagePath": "installer/wix-dialog.bmp"
       }

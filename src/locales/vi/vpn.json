@@ -1,7 +1,5 @@
 {
   "title": "VPN",
-  "newVpn": "VPN mới…",
-  "emptySimple": "Chưa có VPN. Thêm VPN để kết nối với mạng của bạn.",
   "status": {
     "connected": "Đã kết nối · {{addresses}}",
     "connecting": "Đang kết nối…",
@@ -9,6 +7,7 @@
   },
   "connect": "Kết nối",
   "disconnect": "Ngắt kết nối",
+  "reconnect": "Kết nối lại ngay",
   "disconnectDependentsTitle_one": "Ngắt kết nối {{count}} tunnel đang dùng {{name}}?",
   "disconnectDependentsTitle_other": "Ngắt kết nối {{count}} tunnel đang dùng {{name}}?",
   "disconnectAll": "Ngắt kết nối tất cả",
@@ -16,10 +15,10 @@
   "renameTitle": "Đổi tên VPN",
   "nameLabel": "Tên",
   "deleteTitle": "Xóa VPN?",
-  "deleteMessage": "Xóa “{{name}}” cùng các khóa đã lưu? Các quy tắc router gửi lưu lượng qua VPN này sẽ bị tắt.",
+  "deleteMessage": "Xóa “{{name}}” cùng khóa đã lưu và các mạng của VPN này?",
   "imported": "Đã nhập “{{name}}”.",
-  "importedRules_one": "Đã nhập “{{name}}” và thêm {{count}} quy tắc router cho mạng của nó.",
-  "importedRules_other": "Đã nhập “{{name}}” và thêm {{count}} quy tắc router cho các mạng của nó.",
+  "importedRules_one": "Đã nhập “{{name}}” với {{count}} mạng.",
+  "importedRules_other": "Đã nhập “{{name}}” với {{count}} mạng.",
   "add": {
     "title": "Thêm VPN",
     "intro": "Chọn plugin VPN để nhập hồ sơ hoặc điền thông tin kết nối.",
@@ -75,9 +74,13 @@
     "dns": "Máy chủ DNS (không bắt buộc)",
     "dnsHelp": "Dùng cho tên nội bộ. Để trống: dùng DNS mà máy chủ VPN gửi. Nếu không có, việc tra cứu tên qua VPN này sẽ thất bại.",
     "cancel": "Hủy",
-    "save": "Lưu"
+    "save": "Lưu",
+    "networks": "Các mạng mà VPN này dẫn tới",
+    "networksHelp": "Mỗi dòng một dải địa chỉ hoặc tên miền (gồm cả tên miền con).",
+    "saveAndMove": "Lưu và chuyển"
   },
   "prompt": {
+    "refused": "Máy chủ VPN từ chối mật khẩu. Nhập lại, hoặc bấm Hủy: sai nhiều lần có thể làm khóa tài khoản.",
     "title": "Đăng nhập {{name}}",
     "remember": "Ghi nhớ trên máy này (mã một lần không bao giờ được lưu)",
     "cancel": "Hủy",
@@ -93,13 +96,13 @@
   "identity": {
     "untrustedTitle": "Tin cậy chứng chỉ máy chủ?",
     "changedTitle": "Chứng chỉ máy chủ đã thay đổi",
-    "untrustedBody": "“{{name}}” tại {{gateway}} cung cấp chứng chỉ máy chủ mà máy tính chưa tin cậy. Hãy kiểm tra mã pin trước khi tin cậy.",
-    "changedBody": "“{{name}}” tại {{gateway}} cung cấp chứng chỉ máy chủ khác. Hãy hỏi quản trị viên trước khi quên mã pin đã lưu.",
+    "untrustedBody": "“{{name}}” tại {{gateway}} cung cấp chứng chỉ máy chủ mà máy tính chưa tin cậy. Hãy đối chiếu vân tay chứng chỉ trước khi tin cậy.",
+    "changedBody": "“{{name}}” tại {{gateway}} cung cấp chứng chỉ máy chủ khác. Hãy hỏi quản trị viên trước khi quên vân tay đã lưu.",
     "subject": "Chủ thể chứng chỉ: {{subject}}",
-    "savedPin": "Mã pin đã lưu: {{pin}}",
-    "offeredPin": "Mã pin mới: {{pin}}",
-    "warning": "Quên mã pin đã lưu không tin cậy chứng chỉ mới. Lần kết nối tiếp theo sẽ hỏi lại.",
+    "savedPin": "Vân tay đã lưu: {{pin}}",
+    "offeredPin": "Vân tay mới: {{pin}}",
+    "warning": "Quên vân tay đã lưu không có nghĩa là tin cậy chứng chỉ mới. Lần kết nối tiếp theo sẽ hỏi lại.",
     "trust": "Tin cậy và kết nối",
-    "forget": "Quên mã pin đã lưu"
+    "forget": "Quên vân tay đã lưu"
   }
 }

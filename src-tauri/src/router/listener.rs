@@ -17,7 +17,6 @@ use super::pac;
 use super::rules::{RuleAction, Target};
 use super::RoutingDecision;
 use super::RouterState;
-use crate::capture::CaptureState;
 use crate::db::Db;
 use crate::events::{RouterStatsEvent, ROUTER_STATS_EVENT};
 use crate::ssh::counting_stream::CountingStream;
@@ -37,8 +36,14 @@ const FIRST_BYTE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Starts the accept loop and the stats ticker. Both stop when `cancel` fires.
 ///
 /// `pac_response` is the full HTTP response for `GET /protunel.pac`, served on
-/// this same port (see [`dispatch`]).
-pub fn spawn(app: AppHandle, listener: TcpListener, cancel: CancellationToken, pac_response: Arc<str>) {
+/// this same port (see [`dispatch`]). The port is free again once the returned
+/// task has ended.
+pub fn spawn(
+    app: AppHandle,
+    listener: TcpListener,
+    cancel: CancellationToken,
+    pac_response: Arc<str>,
+) -> tokio::task::JoinHandle<()> {
     let stats_app = app.clone();
     let stats_cancel = cancel.clone();
     tokio::spawn(async move {
@@ -82,7 +87,7 @@ pub fn spawn(app: AppHandle, listener: TcpListener, cancel: CancellationToken, p
                 }
             }
         }
-    });
+    })
 }
 
 /// Tells a SOCKS5 client from a PAC fetch by the first byte, without consuming
@@ -134,12 +139,6 @@ async fn handle_connection(app: AppHandle, stream: TcpStream) {
 }
 
 async fn route(app: &AppHandle, state: &AppState, stream: TcpStream) -> anyhow::Result<()> {
-    // Captured processes reach the router over loopback, so the ephemeral
-    // port the OS assigned their socket is exactly the peer port seen here —
-    // grabbed before `stream` moves into the SOCKS5 protocol wrapper below,
-    // since TcpStream itself is what exposes peer_addr().
-    let peer_port = stream.peer_addr().ok().map(|a| a.port());
-
     // No `resolve_dns()`: the hostname the client asked for is exactly what the
     // rules match on, and what the SSH server should resolve on the far side.
     let (proto, cmd, target_addr) = Socks5ServerProtocol::accept_no_auth(stream)
@@ -174,11 +173,10 @@ async fn route(app: &AppHandle, state: &AppState, stream: TcpStream) -> anyhow::
         RuleAction::Block => {
             proto.reply_error(&ReplyError::ConnectionNotAllowed).await?;
             decision.outcome = "blocked by rule".to_string();
-            attribute_to_capture(&state.capture, peer_port, &decision);
             state.router.record_decision(decision);
             return Ok(());
         }
-        RuleAction::Direct => serve_direct(&state.router, proto, &target).await,
+        RuleAction::Direct => serve_direct(app, &state.router, proto, &target).await,
         RuleAction::Tunnel => match outcome.target_tunnel_id {
             Some(tunnel_id) => serve_via_tunnel(app, state, proto, tunnel_id, &host, port).await,
             None => Err(anyhow::anyhow!("rule routes to a tunnel but names none")),
@@ -193,7 +191,6 @@ async fn route(app: &AppHandle, state: &AppState, stream: TcpStream) -> anyhow::
         Ok(()) => {}
         Err(e) => decision.outcome = e.to_string(),
     }
-    attribute_to_capture(&state.capture, peer_port, &decision);
     state.router.record_decision(decision);
     served
 }
@@ -201,13 +198,14 @@ async fn route(app: &AppHandle, state: &AppState, stream: TcpStream) -> anyhow::
 /// Bypasses every tunnel and dials from this machine. Traffic still counts
 /// toward the router's own totals so the panel shows the full picture.
 async fn serve_direct(
+    app: &AppHandle,
     router: &RouterState,
     proto: Socks5ServerProtocol<TcpStream, fast_socks5::server::states::CommandRead>,
     target: &Target,
 ) -> anyhow::Result<()> {
     let connected = match target {
-        Target::Ip(ip, port) => TcpStream::connect((*ip, *port)).await,
-        Target::Domain(host, port) => TcpStream::connect((host.as_str(), *port)).await,
+        Target::Ip(ip, port) => crate::tun::connect_direct(app, &ip.to_string(), *port).await,
+        Target::Domain(host, port) => crate::tun::connect_direct(app, host, *port).await,
     };
     let remote = match connected {
         Ok(remote) => remote,
@@ -387,19 +385,6 @@ fn jump_chain(db: &Db, tunnel_id: Uuid) -> Result<Vec<Uuid>, String> {
         current = db.get(id).map_err(|e| e.to_string())?.and_then(|tunnel| tunnel.jump_tunnel_id);
     }
     Ok(chain)
-}
-
-/// Attributes a routed connection to a captured process, if any capture is
-/// active — gated behind `has_active()` so ordinary SOCKS5 clients (browsers,
-/// tools using `--socks5-hostname`) never pay for a PID-table walk.
-fn attribute_to_capture(capture: &CaptureState, peer_port: Option<u16>, decision: &RoutingDecision) {
-    if !capture.has_active() {
-        return;
-    }
-    let Some(port) = peer_port else { return };
-    if let Some(pid) = crate::capture::pid_lookup::owning_pid(port) {
-        capture.record_connection(pid, decision);
-    }
 }
 
 fn now_secs() -> u64 {

@@ -8,6 +8,51 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ## [Unreleased]
 
+### Highlights
+
+- One switch, "Internal network access", replaces the Router panel in Full mode. Each SSH or VPN connection now lists the networks it leads to: address ranges and domains, which include their subdomains. The narrowest network wins, so there is no rule order to keep.
+- On Windows the switch opens those networks to every program, with no setup in the program (TCP over IPv4). This needs the protunel network service, installed once with administrator permission. Without it, browsers and programs that use the Windows proxy still work, and protunel offers to open the networks to all programs.
+- On Linux the same switch opens your internal networks to every program (.deb, .rpm and Arch packages). It needs no password beyond the one for installing the package, except once for each domain or public range, and nothing keeps running once it is off. The AppImage has no switch: programs use the address in the main window, as before.
+- Simple mode has a new window. It says whether internal sites really open: connecting, ready, some won't open, or none, instead of staying green while every server is down. When something fails it says what to do and copies the details for your administrator.
+- In Simple mode, "A page won't open?" checks an address you paste: whether it is part of the internal network, whether its server is connected, and whether the site answers.
+
+### Improvements
+
+- Router rules are moved to your connections the first time this version starts. protunel shows once what could not be moved: regular expressions, wildcards inside a name, rules for one port, blocking, turned-off rules and a default route through a connection. A copy of the old configuration is kept in the backups folder.
+- Settings has a new Network page: networks that always go direct, the SOCKS5 address for programs with their own proxy setting, and recent connections with the way they took.
+- With the switch open to every program, domains and public address ranges need an administrator's approval once. protunel lists the ones that wait and asks for them together. Private ranges such as 10.0.0.0/8 need none.
+- Saving a network that already belongs to another connection asks before moving it.
+- The tunnel form no longer offers a SOCKS5 port per tunnel. Tunnels that have one keep it until you turn it off.
+- The Windows installer (.exe) has a new Options page: install the network service, and pick the OpenVPN and FortiGate plugins, which protunel downloads when it first starts. The .msi installs the network service for everyone on the computer.
+- After moving to another network, such as from Ethernet to Wi-Fi, tunnels reconnect in about 10 seconds instead of a minute.
+- Process capture has been removed; the new switch replaces it.
+- When protunel's local port is in use, the main window says so and offers Retry, and keeps the port you chose.
+- On Hyprland, the lines protunel gives you to paste follow the config you have: hyprland.lua or hyprland.conf.
+- Settings › Backup has "Remove all data": it deletes every connection, saved password and setting on the computer and starts protunel as if newly installed.
+- In Full mode, turning on internal network access no longer connects every VPN. Each one connects when a program first needs its networks. To have them ready beforehand, turn on "Connect VPNs when protunel starts" in Settings › Network.
+- A VPN that is down or still trying has a button to reconnect at once, without waiting for the next try.
+- Simple mode lists and adds VPNs the way Full mode does. If your networks are reached only through VPNs, the main switch is gone: each VPN's own switch is all you need.
+- In Simple mode the switch also opens the internal network to programs other than the browser, where the protunel network service is installed. Internal domains need administrator permission once, asked for when you turn the switch on.
+- In Simple mode, setting up from the administrator's file is one step: open it or drop it on the window, enter the passphrase, and the internal network turns on. Your own theme and language stay.
+- The Windows uninstaller now says what its checkbox deletes: connections, passwords, settings and plugins.
+
+- Deleting a workspace, or replacing it with the open tabs, asks first.
+- Esc closes the dialog on top, and only that one.
+- Exporting takes your VPNs' networks and shared settings along unless you choose "Plugin only".
+
+### Fixes
+
+- A VPN's sign-in or an unknown host key now brings the window up when protunel is in the tray. Before, the question waited unseen until it timed out.
+- After you cancelled a VPN's certificate question, it did not come back until protunel was restarted.
+- Quitting or updating protunel no longer drops unsaved edits in the file editor: it asks about them first.
+- Importing a file that was exported without router rules or settings no longer replaces yours with empty ones.
+- When a VPN server refuses your password, the sign-in window that opens again now says so.
+- A VPN whose sign-in was refused no longer signs in again for every connection to its networks, or for each try of an SSH tunnel through it, which could lock the account. It waits until you reconnect it or change its settings.
+- Uninstalling the .exe version with "Delete the application data" ticked left saved passwords in Windows' credential store. They are removed now. With the .msi, use "Remove all data" before uninstalling.
+- Uninstalling after protunel had been killed could leave the Windows proxy pointing at it, which cut browsers off.
+- protunel's local port could stay closed with "Address already in use" after switching between Simple and Full mode or importing a configuration.
+- On Linux desktops without a system tray, such as GNOME without the AppIndicator extension, protunel did not start at all. It also failed at login when it was faster than the desktop's panel. It now starts, and the tray icon appears once there is a tray.
+
 ## [0.14.6] - 2026-12-21
 
 ### Fixes
