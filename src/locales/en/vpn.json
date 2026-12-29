@@ -80,6 +80,7 @@
     "saveAndMove": "Save and move"
   },
   "prompt": {
+    "refused": "The VPN server refused the password. Enter it again, or cancel: several wrong tries can lock the account.",
     "title": "Sign in to {{name}}",
     "remember": "Remember on this computer (one-time codes never are)",
     "cancel": "Cancel",

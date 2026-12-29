@@ -63,6 +63,8 @@ pub struct VpnPrompt {
     pub prompt_id: String,
     pub message: Option<String>,
     pub fields: Vec<PromptField>,
+    /// It asks again for a password it was given: the server refused that one.
+    pub refused: bool,
 }
 
 /// The person's reply: the values, or `None` for cancel.

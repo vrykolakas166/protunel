@@ -46,6 +46,7 @@ export function VpnPromptDialog({ prompt, onDone, onError }: Props) {
           if (!missing) void send(values);
         }}
       >
+        {prompt.refused && <p role="alert" className="text-sm text-coral">{t("prompt.refused")}</p>}
         {prompt.message && <p className="text-sm text-text">{prompt.message}</p>}
         {prompt.fields.map((f, i) => (
           <label key={f.name} className="flex flex-col gap-1 text-xs text-muted">

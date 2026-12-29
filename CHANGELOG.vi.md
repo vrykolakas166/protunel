@@ -38,6 +38,7 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ### Sửa lỗi
 
+- Khi máy chủ VPN từ chối mật khẩu, cửa sổ đăng nhập mở lại giờ nói rõ lý do.
 - VPN bị từ chối đăng nhập không còn tự đăng nhập lại theo từng kết nối tới mạng của nó, hoặc mỗi lần một tunnel SSH đi qua nó thử lại, việc có thể làm khóa tài khoản. VPN chờ đến khi bạn kết nối lại hoặc đổi cài đặt của nó.
 - Gỡ bản .exe có tích ô xóa dữ liệu ứng dụng vẫn để lại mật khẩu trong kho thông tin đăng nhập của Windows. Giờ các mật khẩu này cũng được xóa. Với bản .msi, hãy dùng "Xóa toàn bộ dữ liệu" trước khi gỡ.
 - Gỡ protunel sau khi app bị tắt đột ngột có thể để proxy của Windows trỏ vào protunel, khiến trình duyệt mất mạng.

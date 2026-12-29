@@ -80,6 +80,7 @@
     "saveAndMove": "Lưu và chuyển"
   },
   "prompt": {
+    "refused": "Máy chủ VPN từ chối mật khẩu. Nhập lại, hoặc bấm Hủy: sai nhiều lần có thể làm khóa tài khoản.",
     "title": "Đăng nhập {{name}}",
     "remember": "Ghi nhớ trên máy này (mã một lần không bao giờ được lưu)",
     "cancel": "Hủy",

@@ -611,6 +611,8 @@ export interface VpnPrompt {
   promptId: string;
   message: string | null;
   fields: PromptField[];
+  /** It asks again for a password it was given: the server refused that one. */
+  refused: boolean;
 }
 
 export interface VpnConfigField {

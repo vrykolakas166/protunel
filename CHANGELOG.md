@@ -38,6 +38,7 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ### Fixes
 
+- When a VPN server refuses your password, the sign-in window that opens again now says so.
 - A VPN whose sign-in was refused no longer signs in again for every connection to its networks, or for each try of an SSH tunnel through it, which could lock the account. It waits until you reconnect it or change its settings.
 - Uninstalling the .exe version with "Delete the application data" ticked left saved passwords in Windows' credential store. They are removed now. With the .msi, use "Remove all data" before uninstalling.
 - Uninstalling after protunel had been killed could leave the Windows proxy pointing at it, which cut browsers off.

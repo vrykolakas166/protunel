@@ -1,13 +1,15 @@
 //! The per-VPN supervisor: runs the plugin, bridges its packet channel to a
 //! userspace network stack, and restarts it after a retryable failure.
 
+use std::collections::BTreeSet;
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
 use protunel_netstack::{IpCidr, NetStack, StackConfig};
 use protunel_plugin::{
     encode_frame, host_handshake_async, AnswerMessage, AsyncControlReader, AsyncControlWriter,
-    FrameDecoder, HostToPlugin, NetworkMessage, Phase, PluginToHost, ProtocolRange, StartMessage, StateError,
+    FrameDecoder, HostToPlugin, NetworkMessage, Phase, PluginToHost, PromptField,
+    PromptFieldKind, ProtocolRange, StartMessage, StateError,
 };
 use tauri::{AppHandle, Manager};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
@@ -101,6 +103,11 @@ fn parse_cidr(text: &str) -> Option<IpCidr> {
     IpCidr::try_new(addr, prefix.trim().parse().ok()?).ok()
 }
 
+/// A plugin asks for a password it already had only when the server refused it.
+fn asks_again(fields: &[PromptField], given: &BTreeSet<String>) -> bool {
+    fields.iter().any(|f| f.kind == PromptFieldKind::Password && given.contains(&f.name))
+}
+
 fn error_end(err: &StateError) -> RunEnd {
     if matches!(err.code.as_str(), "untrusted_server" | "server_identity_changed") {
         return RunEnd::Identity(err.clone());
@@ -189,6 +196,8 @@ async fn run_once(
         }
     }
 
+    // Names of the passwords the plugin has had, to tell a second question from a first.
+    let mut given: BTreeSet<String> = secrets.iter().filter(|(_, v)| !v.is_empty()).map(|(k, _)| k.clone()).collect();
     let start = HostToPlugin::Start(StartMessage {
         config,
         secrets,
@@ -279,6 +288,7 @@ async fn run_once(
                 let (prompt_id, _) = pending.take().expect("guarded");
                 match reply {
                     Ok(Some(values)) => {
+                        given.extend(values.keys().cloned());
                         let answer = HostToPlugin::Answer(AnswerMessage { id: prompt_id, values });
                         if let Err(e) = writer.write_message(&answer).await {
                             break RunEnd::Retry(e.to_string());
@@ -351,6 +361,7 @@ async fn run_once(
                             vpn_name: vpn_name.clone(),
                             prompt_id: p.id.clone(),
                             message: p.message,
+                            refused: asks_again(&p.fields, &given),
                             fields: p.fields,
                         };
                         let rx = state.vpns.add_prompt(prompt.clone());
@@ -385,4 +396,19 @@ async fn run_once(
     bridge.0.abort();
     bridge.1.abort();
     end
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_password_already_given_was_refused() {
+        let field = |name: &str, kind| PromptField { name: name.into(), kind, label: String::new(), options: None, default: None, required: None };
+        let given = BTreeSet::from(["password".to_string(), "otp".to_string()]);
+        let password = field("password", PromptFieldKind::Password);
+        assert!(asks_again(std::slice::from_ref(&password), &given));
+        assert!(!asks_again(&[password], &BTreeSet::new()), "nothing saved: the first question");
+        assert!(!asks_again(&[field("otp", PromptFieldKind::Otp)], &given), "codes are asked for every time");
+    }
 }
