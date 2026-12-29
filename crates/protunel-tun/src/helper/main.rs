@@ -43,7 +43,9 @@ fn main() {
         _ => Err(failed("usage: protunel-network-service install|uninstall|approve".into())),
     };
     if let Err((code, message)) = result {
-        eprintln!("{message}");
+        // Not eprintln: the question let go of the console, and it would panic, which
+        // turns a "no" into a failure.
+        let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("{message}\n").as_bytes());
         std::process::exit(code as i32);
     }
 }
