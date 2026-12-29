@@ -130,7 +130,7 @@ export type OldOutcome = "block" | { route: NetworkRoute };
 export type DropReason =
   | "disabled" | "regex" | "wildcard" | "port" | "block" | "everything" | "noTarget" | "taken" | "invalid";
 
-/** What became of the ordered rules from before 1.0 (`networks.rs`). */
+/** What became of the ordered rules from before 0.15 (`networks.rs`). */
 export interface NetworkConversion {
   entries: NetworkEntry[];
   dropped: { rule: RouterRule; reason: DropReason }[];

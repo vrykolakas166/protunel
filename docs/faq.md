@@ -1,6 +1,6 @@
 # Frequently asked questions
 
-Written for protunel 1.0. Vietnamese: [faq.vi.md](faq.vi.md).
+Written for protunel 0.15. Vietnamese: [faq.vi.md](faq.vi.md).
 
 - [Getting started](#getting-started)
 - [Internal networks](#internal-networks)
@@ -108,7 +108,7 @@ UDP, ping (ICMP) and IPv6 through the switch. A `ping` without an answer does no
 
 ### Where did my router rules go?
 
-The first time version 1.0 starts in Full mode, it moves them into the connections and shows once what could not be moved. A copy of the old configuration is in the `backups` folder of the [data folder](#where-are-the-data-and-the-log).
+The first time version 0.15 starts in Full mode, it moves them into the connections and shows once what could not be moved. A copy of the old configuration is in the `backups` folder of the [data folder](#where-are-the-data-and-the-log).
 
 ## Browsers, databases and command-line tools
 

@@ -1,6 +1,6 @@
 //! Networks that belong to connections (docs/one-switch.md): each SSH or VPN
 //! connection lists what it leads to, and the narrowest match decides. Replaces
-//! the ordered rules people wrote before 1.0; `convert` carries those over.
+//! the ordered rules people wrote before 0.15; `convert` carries those over.
 //!
 //! The router still runs on rules: `as_rules` writes the networks as an ordered
 //! list, narrowest first, so matching, All apps and Simple mode have one engine.

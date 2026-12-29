@@ -5,7 +5,7 @@
 <h1 align="center">protunel</h1>
 
 <p align="center">
-  Desktop SSH tunnel manager and terminal for Windows and Linux.
+  Desktop SSH tunnel manager, VPN client and terminal for Windows and Linux.
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20x86__64-lightgrey?style=flat">
 </p>
 
-protunel manages SSH tunnels for Windows and Linux (x86_64). Add a host, switch it on, and reach internal sites through it: each connection lists the networks it leads to, and one switch opens them to the programs on your computer. No PuTTY or plink. The same hosts open in a tabbed, split-pane SSH terminal with broadcast typing.
+protunel manages SSH tunnels and VPN connections (OpenVPN, FortiGate SSL VPN) for Windows and Linux (x86_64). Add a connection, switch it on, and reach internal sites through it: each connection lists the networks it leads to, and one switch opens them to the programs on your computer. No PuTTY or plink. The same hosts open in a tabbed, split-pane SSH terminal with broadcast typing.
 
 Contents: [Download](#download) | [Features](#features) | [Installation](#installation) | [Linux notes](#linux-notes) | [Internal networks](#internal-networks) | [SSH terminal](#ssh-terminal) | [Export and import](#export-and-import) | [FAQ](docs/faq.md) ([Tiếng Việt](docs/faq.vi.md)) | [License](#license)
 
@@ -35,11 +35,17 @@ Get the latest build from the [Releases page](https://github.com/vrykolakas166/p
 ### Tunnels
 
 - Password, private-key or SSH-agent authentication (Pageant on Windows, `$SSH_AUTH_SOCK` on Linux).
-- Per-tunnel SOCKS5 proxy and static local forwards (`-D`, `-L`).
+- Static local port forwards (`-L`). One [local SOCKS5 address](#the-local-address) serves all connections.
 - Jump tunnels: a tunnel connects through another tunnel's live session. Connecting the inner one dials the whole chain.
 - Auto-reconnect with backoff, keepalive dead-peer detection, and local ports held across outages.
 - Live per-tunnel stats, connect/disconnect all, search, clone and drag to reorder.
 - Host groups, shown as sections in the tunnel list and the terminal; import sessions, folders and saved passwords from WinSCP.
+
+### VPN
+
+- OpenVPN and FortiGate SSL VPN, through plugins that protunel downloads and checks. No separate VPN program to install.
+- Several VPNs and SSH tunnels at the same time, each carrying only its own networks. An SSH tunnel can go through a VPN.
+- A VPN connects by itself when a program needs its networks, and asks for a password or one-time code when the server wants one.
 
 ### Internal networks
 
@@ -74,6 +80,10 @@ Get the latest build from the [Releases page](https://github.com/vrykolakas166/p
 ### Windows
 
 Download `protunel_<version>_x64-setup.exe` (or the `.msi`) from [Releases](https://github.com/vrykolakas166/protunel/releases/latest) and run it. New versions are offered inside the app.
+
+The `.exe` has an Options page: install the network service, which opens your internal networks to every program (see [On Windows](#on-windows)), and choose the OpenVPN and FortiGate plugins, which protunel downloads when it first starts. The `.msi` always installs the service.
+
+To uninstall, remove protunel like any other program, and answer **Yes** when Windows asks for administrator permission: that removes the network service too. A checkbox in the `.exe` uninstaller also deletes your connections, passwords, settings and plugins. With the `.msi`, use Settings › Backup › **Remove all data** first.
 
 ### Arch Linux and derivatives
 
@@ -292,7 +302,7 @@ The folder icon on a pane's header (or the toolbar, or Ctrl+Shift+O) opens the f
 - A floating panel per shell: keep typing in the shell while it is open. Drag its header anywhere, or let it snap to a corner of its shell; resize from any edge or corner; maximize with its button or a double-click on the header. Each panel stays bound to the shell that opened it, and its header shows `user@host` so files never go to the wrong server.
 - Create, rename, delete, copy/cut/paste, properties, and a filter. Deleting a folder says how many files go; large deletes ask for the name. Servers have no trash.
 - Text files up to 2 MB open in an editor (Ctrl+S saves; if someone changed the file meanwhile you are asked before overwriting). Bigger logs: view the last 1 MB. Images preview up to 10 MB. Anything else: download, or open a temporary copy with the system app.
-- Upload: drop files or folders from your file manager onto the panel (it shows where they will land), or use the upload button. Existing names are skipped unless you choose Overwrite.
+- Upload: drop files or folders from your file manager onto the panel (it shows where they will land), or use the upload button. If a name is taken, you choose for each file: skip, replace or keep both.
 - Download goes to your Downloads folder and never overwrites a local file; "Download to folder…" (the arrow next to Download, or the right-click menu) asks where and remembers the folder. Transfers keep running when the panel is closed (see the footer).
 - Drag rows between panels or onto a folder row. On the same server a drop moves (hold Ctrl to copy). Onto another server it always copies, and Copy in one panel then Paste in another does the same. The copy goes straight from server A to server B when A can log in to B with a key (rsync, or scp); otherwise it passes through this computer, and the panel offers to type `ssh-copy-id` into A's shell (you press Enter) so the next copy is direct.
 - Windows: drag rows out of the window onto Explorer, the Desktop or any app that takes files. The copy starts at the drop, shows in Explorer's progress dialog and in the panel's queue, and can be cancelled from either.
@@ -310,7 +320,7 @@ The folder icon on a pane's header (or the toolbar, or Ctrl+Shift+O) opens the f
 
 ## Export and import
 
-Settings, then Export / import config, writes one JSON file: tunnels, forwards, networks, settings (including theme) and known hosts. Terminal hosts are tunnels, so they are included. Tunnels are written in display order, and new ones are imported in that order.
+Settings › Backup › **Export** writes one JSON file: tunnels, forwards, networks, settings (including theme), known hosts and, for VPNs, the plugin, its shared settings and the networks. It never holds a VPN profile, user name or password: each person adds their own. Terminal hosts are tunnels, so they are included. Tunnels are written in display order, and new ones are imported in that order.
 
 Secrets are handled separately. With a blank passphrase, passwords and key passphrases are not written. They stay in the OS vault, so the file is safe to share. With a passphrase, they go in a sealed block: Argon2id derives the key, AES-256-GCM seals it, and each export uses a fresh salt and nonce. There is no recovery if the passphrase is forgotten.
 

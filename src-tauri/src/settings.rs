@@ -205,7 +205,7 @@ pub struct RouterConfig {
     #[serde(default)]
     pub always_on: bool,
     /// The router runs on networks that belong to connections (`networks`), not
-    /// on the ordered rules from before 1.0. Set once Full mode converted them.
+    /// on the ordered rules from before 0.15. Set once Full mode converted them.
     #[serde(default)]
     pub networks: bool,
 }
