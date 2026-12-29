@@ -1,6 +1,6 @@
 use super::*;
 use crate::commands::{confirm_host_key, reject_host_key};
-use crate::db::{PortForward, VpnConnection};
+use crate::db::PortForward;
 use crate::events::{TunnelStatus, HOST_KEY_PENDING_EVENT, STATUS_EVENT};
 use crate::router::{
     self,
@@ -496,7 +496,7 @@ read stop
         let count = || std::fs::read_to_string(&signs_in).unwrap_or_default().lines().count();
 
         let state = case.state();
-        let vpn = VpnConnection {
+        let vpn = crate::db::VpnConnection {
             id: Uuid::new_v4(), name: "Refused".into(), plugin_id: "refused".into(), config: serde_json::json!({}),
             group: None, ready: true, dns_servers: vec![], networks: vec!["192.0.2.0/24".into()], manual_on: false,
         };

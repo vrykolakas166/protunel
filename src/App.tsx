@@ -693,6 +693,7 @@ function App() {
 
       {addVpnPath !== undefined && (
         <AddVpnDialog
+          showNetworks={!simple}
           droppedPath={addVpnPath ?? undefined}
           onClose={() => setAddVpnPath(undefined)}
           onDone={(text) => setMessage({ text, isError: false })}

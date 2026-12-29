@@ -35,7 +35,7 @@
     },
     "add-jump": {
       "title": "Kết nối qua jump host",
-      "body": "Lưu jump host thành một tunnel riêng trước, rồi chọn nó ở mục Kết nối qua. Jump host không cần bật SOCKS5. Kết nối tunnel này sẽ tự dựng cả chuỗi jump."
+      "body": "Lưu jump host thành một tunnel riêng trước, rồi chọn nó ở mục Kết nối qua. Jump host không cần bật SOCKS5. Kết nối tunnel này sẽ tự dựng cả chuỗi jump. Máy chủ nằm sau VPN thì không cần chọn ở đây: chỉ cần khai báo mạng của nó ở VPN."
     },
     "add-group": {
       "title": "Xếp máy chủ vào nhóm",
@@ -139,7 +139,7 @@
     },
     "vpns": {
       "title": "Kết nối VPN",
-      "body": "Công tắc của VPN chỉ kết nối VPN đó. Khai báo các mạng nó dẫn tới trong cài đặt của VPN (nhấp chuột phải). Khi VPN mất kết nối hoặc đang thử lại, bấm mũi tên tròn để kết nối lại ngay."
+      "body": "Công tắc của VPN chỉ kết nối VPN đó. Khai báo các mạng nó dẫn tới khi thêm VPN, hoặc sau đó trong cài đặt của VPN (nhấp chuột phải). Khi VPN mất kết nối hoặc đang thử lại, bấm mũi tên tròn để kết nối lại ngay."
     },
     "access": {
       "title": "Mở các mạng nội bộ",

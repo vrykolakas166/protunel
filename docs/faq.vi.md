@@ -153,7 +153,7 @@ OpenVPN (tệp `.ovpn`) và FortiGate SSL VPN, dưới dạng plugin. protunel t
 ### Thêm VPN thế nào?
 
 - **OpenVPN**: bấm **Mới** › **VPN mới…** và chọn tệp, hoặc kéo tệp `.ovpn` vào cửa sổ. Các mạng ghi trong tệp được thêm sẵn.
-- **FortiGate**: điền địa chỉ gateway, tên đăng nhập và mật khẩu. Mã OTP được hỏi khi kết nối và không bao giờ được lưu.
+- **FortiGate**: điền địa chỉ gateway, tên đăng nhập, mật khẩu và các mạng phía sau nó. Mã OTP được hỏi khi kết nối và không bao giờ được lưu.
 
 ### VPN có cần bật trước không?
 

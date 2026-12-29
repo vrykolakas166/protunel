@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { createVpn, importVpn, installPlugin, listPlugins } from "../api";
+import { createVpn, importVpn, installPlugin, listPlugins, setNetworks } from "../api";
 import type { PluginInfo } from "../types";
 import { matchingVpnPlugins, profileFileName } from "../vpnPluginMatch";
 import { Modal } from "./Modal";
+import { NetworksField, useNetworksDraft } from "./NetworksField";
 import { inputClass, primaryButton, ghostButton } from "./config/parts";
 import { VpnConfigFields } from "./VpnConfigFields";
 import { usePluginInstalls } from "../hooks/usePluginInstalls";
@@ -14,9 +15,11 @@ interface Props {
   onClose: () => void;
   onDone: (message: string) => void;
   onError: (message: string) => void;
+  /** Simple mode does not show networks: an administrator set them up. */
+  showNetworks?: boolean;
 }
 
-export function AddVpnDialog({ droppedPath, onClose, onDone, onError }: Props) {
+export function AddVpnDialog({ droppedPath, onClose, onDone, onError, showNetworks = true }: Props) {
   const { t } = useTranslation("vpn");
   const jobs = usePluginInstalls();
   const [installing, setInstalling] = useState(false);
@@ -27,12 +30,15 @@ export function AddVpnDialog({ droppedPath, onClose, onDone, onError }: Props) {
   const [name, setName] = useState("");
   const [config, setConfig] = useState<Record<string, unknown>>({});
   const [secrets, setSecrets] = useState<Record<string, string>>({});
+  const networks = useNetworksDraft(null);
   const mounted = useRef(true);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
 
   useEffect(() => {
     let active = true;
+    // Development mounts twice, and the first cleanup would leave it false for good.
+    mounted.current = true;
     listPlugins()
       .then((list) => {
         if (!active) return;
@@ -90,8 +96,14 @@ export function AddVpnDialog({ droppedPath, onClose, onDone, onError }: Props) {
     if (!selected) return;
     setBusy(selected.id);
     try {
+      const list = showNetworks ? await networks.commit() : [];
+      if (!list) return;
       const result = await createVpn(selected.id, name, config, secrets);
-      if (result) { onDone(t("created", { name: result.name })); onClose(); }
+      if (!result) return;
+      onClose();
+      // Left empty, a VPN that this one replaces keeps the networks it has.
+      if (list.length > 0) await setNetworks({ kind: "vpn", id: result.id }, list);
+      onDone(t("created", { name: result.name }));
     } catch (error) { onError(String(error)); }
     finally { setBusy(null); }
   };
@@ -106,8 +118,9 @@ export function AddVpnDialog({ droppedPath, onClose, onDone, onError }: Props) {
           </label>
           <VpnConfigFields fields={selected.configFields} values={config} onValues={setConfig}
             secrets={secrets} onSecrets={setSecrets} />
+          {showNetworks && <NetworksField draft={networks} label={t("settings.networks")} hint={t("settings.networksHelp")} disabled={busy !== null} />}
           <div className="flex justify-end gap-2"><button type="button" className={ghostButton} onClick={() => setSelected(null)}>{t("settings.cancel")}</button>
-            <button type="submit" disabled={busy !== null} className={primaryButton}>{t("add.create")}</button></div>
+            <button type="submit" disabled={busy !== null} className={primaryButton}>{t(networks.conflicts.length > 0 ? "settings.saveAndMove" : "add.create")}</button></div>
         </form> : <>
         <p className="text-sm text-muted">
           {droppedPath ? t("add.droppedFile", { name: profileFileName(droppedPath) }) : t("add.intro")}

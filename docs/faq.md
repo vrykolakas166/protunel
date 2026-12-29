@@ -153,7 +153,7 @@ OpenVPN (`.ovpn` files) and FortiGate SSL VPN, as plugins. protunel downloads th
 ### How do I add one?
 
 - **OpenVPN**: click **New** › **New VPN…** and choose the file, or drop the `.ovpn` file on the window. The networks named in the file are added for you.
-- **FortiGate**: enter the gateway, user name and password. One-time codes are asked for when connecting and never saved.
+- **FortiGate**: enter the gateway, user name, password and the networks behind it. One-time codes are asked for when connecting and never saved.
 
 ### Do I have to connect the VPN first?
 

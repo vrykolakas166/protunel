@@ -35,7 +35,7 @@
     },
     "add-jump": {
       "title": "Connect through a jump host",
-      "body": "Save the jump host as its own tunnel first, then pick it under Connect via. It doesn’t need SOCKS5. Connecting this tunnel brings up the jump chain for you."
+      "body": "Save the jump host as its own tunnel first, then pick it under Connect via. It doesn’t need SOCKS5. Connecting this tunnel brings up the jump chain for you. A server behind a VPN needs no choice here: list its network on the VPN."
     },
     "add-group": {
       "title": "Organize hosts in groups",
@@ -139,7 +139,7 @@
     },
     "vpns": {
       "title": "Connect a VPN",
-      "body": "A VPN’s switch only connects it. List the networks it leads to in its settings (right-click). While it is down or trying again, the round arrow reconnects it at once."
+      "body": "A VPN’s switch only connects it. List the networks it leads to when you add it, or later in its settings (right-click). While it is down or trying again, the round arrow reconnects it at once."
     },
     "access": {
       "title": "Open your internal networks",
