@@ -8,10 +8,12 @@ Anh: [CHANGELOG.md](CHANGELOG.md). Các bản trước 0.10.0 xem ở
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-30
+
 ### Sửa lỗi
 
 - Terminal: khi mở nhiều shell trong một tab, shell nào có khung bị đổi kích thước lúc còn đang kết nối thì vẽ sai vị trí con trỏ và các lệnh dài.
-- Terminal: khi gõ đồng thời, câu trả lời của terminal cho chương trình trong một khung (ví dụ vị trí con trỏ) bị gửi tới mọi shell, có thể chèn ký tự lạ vào các shell khác.
+- Terminal: khi gõ đồng thời, câu trả lời của terminal cho chương trình trong một khung (ví dụ vị trí con trỏ) bị gửi tới mọi shell, có thể chèn ký tự lạ vào các shell khác. Click chuột trong một chương trình giờ cũng chỉ tác động tới khung đó.
 
 ## [0.15.0] - 2026-12-29
 

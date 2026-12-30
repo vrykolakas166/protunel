@@ -8,10 +8,12 @@ follow [Semantic Versioning](https://semver.org/). Vietnamese:
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-30
+
 ### Fixes
 
 - Terminal: with several shells in one tab, a shell whose pane was resized while it was still connecting drew the cursor and long commands in the wrong place.
-- Terminal: while broadcasting, a program's question to one pane's terminal (such as the cursor position) was answered to every shell, which could type stray characters into the others.
+- Terminal: while broadcasting, a program's question to one pane's terminal (such as the cursor position) was answered to every shell, which could type stray characters into the others. Mouse clicks inside a program now also stay in their own pane.
 
 ## [0.15.0] - 2026-12-29
 
