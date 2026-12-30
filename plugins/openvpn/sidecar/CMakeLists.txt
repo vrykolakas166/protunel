@@ -82,7 +82,9 @@ else()
     if(NOT asio_POPULATED)
         FetchContent_Populate(asio)
     endif()
-    set(ASIO_INCLUDE_DIR "${asio_SOURCE_DIR}/asio/include")
+    # Not asio/include: that is a symlink to this folder, which git on Windows
+    # checks out as a text file unless symlinks are enabled.
+    set(ASIO_INCLUDE_DIR "${asio_SOURCE_DIR}/include")
     message(STATUS "Fetched Asio include dir: ${ASIO_INCLUDE_DIR}")
 endif()
 

@@ -7,6 +7,7 @@
 #include <cctype>
 #include <condition_variable>
 #include <iostream>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -204,9 +205,11 @@ class ExternTunClient : public TunClient
                                        nullptr,
                                        false);
             // Host packets arrive on the channel thread; OpenVPN wants them
-            // on its own io_context.
-            packets_.attach([self = Ptr(this), ioc = &ioc_](std::vector<uint8_t> &&pkt) {
-                openvpn_io::post(*ioc, [self, pkt = std::move(pkt)]() { self->deliver(pkt); });
+            // on its own io_context. RCPtr counts without atomics, so the
+            // channel thread must never copy or drop one: it only copies the
+            // shared_ptr around it.
+            packets_.attach([self = std::make_shared<Ptr>(this), ioc = &ioc_](std::vector<uint8_t> &&pkt) {
+                openvpn_io::post(*ioc, [self, pkt = std::move(pkt)]() { (*self)->deliver(pkt); });
             });
             set_established_(true);
             parent_.tun_connected();
