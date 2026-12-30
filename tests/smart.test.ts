@@ -190,6 +190,7 @@ describe("isTerminalReport", () => {
     expect(isTerminalReport("\x1b[?1;2c")).toBe(true);
     expect(isTerminalReport("\x1b[12;40R")).toBe(true);
     expect(isTerminalReport("\x1b[I")).toBe(true);
+    expect(isTerminalReport("\x1b[?2026;2$y")).toBe(true);
     expect(isTerminalReport("\x1b[<0;10;5M")).toBe(true);
   });
   test("typing is not", () => {

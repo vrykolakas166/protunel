@@ -37,12 +37,12 @@ const ANY_SHELL_PROMPT = /[$#%❯]\s*$/;
 const NOT_A_SHELL = /=[#>]\s*$/;
 
 /**
- * Replies xterm sends on its own (device attributes, cursor position, focus
- * and mouse reports) arrive through `onData` like typing; they are not the
+ * Replies xterm sends on its own (device attributes, cursor position, modes,
+ * focus and mouse reports) arrive through `onData` like typing; they are not the
  * user typing and must not count as such.
  */
 export function isTerminalReport(data: string): boolean {
-  return /^\x1b\[[?>]?[\d;]*[cRnIOt]$|^\x1b\[<[\d;]+[mM]$|^\x1b\[M[\s\S]{3}$|^\x1b\][\s\S]*(\x07|\x1b\\)$|^\x1bP[\s\S]*\x1b\\$/.test(data);
+  return /^\x1b\[[?>]?[\d;]*[cRnIOt]$|^\x1b\[\??[\d;]+\$y$|^\x1b\[<[\d;]+[mM]$|^\x1b\[M[\s\S]{3}$|^\x1b\][\s\S]*(\x07|\x1b\\)$|^\x1bP[\s\S]*\x1b\\$/.test(data);
 }
 
 export class ShellWatcher {

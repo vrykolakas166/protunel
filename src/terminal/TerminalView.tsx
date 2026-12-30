@@ -400,13 +400,20 @@ export function TerminalView({
       };
 
       try {
-        const id = await terminalOpen(tunnelRef.current.id, term.cols, term.rows, output, exit);
+        const { cols, rows } = term;
+        const id = await terminalOpen(tunnelRef.current.id, cols, rows, output, exit);
         if (disposed) {
           void terminalClose(id);
           return;
         }
         if (ended) return;
         setTerminalId(id);
+        // Resized while connecting (more panes opened beside it): `onResize` had
+        // no shell to tell. A shell with the wrong width puts the cursor in the
+        // wrong place as soon as a line wraps.
+        if (term.cols !== cols || term.rows !== rows) {
+          terminalResize(id, term.cols, term.rows).catch(() => {});
+        }
         phase = "open";
         clockRef.current.arm(performance.now());
         smart.opened();
@@ -447,7 +454,13 @@ export function TerminalView({
 
     term.onData((data) => {
       if (phase === "open" && terminalId) {
-        if (!isTerminalReport(data)) smart.onInput(data);
+        // xterm's own replies answer this pane's shell; broadcast, the other
+        // shells would take them for typing.
+        if (isTerminalReport(data)) {
+          terminalWrite(terminalId, data).catch(() => {});
+          return;
+        }
+        smart.onInput(data);
         if (keyAt === null) keyAt = performance.now();
         callbacks.current.send(data, terminalId);
       } else if (phase === "closed" && data.includes("\r")) {
